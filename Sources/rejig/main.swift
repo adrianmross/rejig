@@ -157,14 +157,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let screens = NSScreen.screens.filter { $0.localizedName != AgentScreen.name }.sorted { $0.frame.minX < $1.frame.minX }
     let focused = manager.lastScreen ?? screens.first
     let c = manager.config
-    let numbers =
-      c.menuBar == "icon"
-      ? ""
-      : c.menuBar == "focused"
-        ? focused.map { spaces.shown[$0].map(String.init) ?? "?" } ?? "?"
-        : screens.map { s in
-          (spaces.shown[s].map(String.init) ?? "?") + (s == focused && screens.count > 1 ? "*" : "")
-        }.joined(separator: "|")
+    // a switch, not nested ternaries: Swift 6.3 gives up type-checking those in reasonable time
+    func shown(_ s: NSScreen) -> String { spaces.shown[s].map(String.init) ?? "?" }
+    let numbers: String
+    switch c.menuBar {
+    case "icon":
+      numbers = ""
+    case "focused":
+      numbers = focused.map(shown) ?? "?"
+    default:
+      let star = screens.count > 1
+      numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
+    }
     let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode
     // a template symbol, so it follows the menu bar's colour like every other item
     // only when it reads differently: every change redraws the item, and a redraw mid-drag makes it stutter
