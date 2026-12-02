@@ -162,14 +162,23 @@ extension Manager {
       bind()
     case "marks":
       // for testing: where each tiled window's mark is drawn right now, by window number
+      let fresh = Dictionary(windowNumbers().map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
       result = (
         true,
         json(
           rects.compactMap { id, r -> [String: Any]? in
-            guard let n = numbers[id] else { return nil }
+            guard let n = fresh[id] ?? numbers[id] else { return nil }
             let m = markAt[id] ?? r
             return ["id": Int(n), "x": m.minX, "y": m.minY, "w": m.width, "h": m.height]
-          })
+          }
+            // and what is known of every window, for when the two disagree
+            + wins.keys.sorted().map { id in
+              [
+                "known": id, "pid": Int(wins[id]!.pid), "number": numbers[id].map { Int($0) as Any } ?? NSNull(),
+                "laidOut": rects[id] != nil, "trees": trees.values.filter { $0.contains(id) }.count,
+                "alive": wins[id]!.frame != nil,
+              ]
+            })
       )
     case "press":
       Hotkeys.press(a.last ?? "")  // for testing: a key combination typed by the app itself

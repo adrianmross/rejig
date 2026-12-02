@@ -146,6 +146,7 @@ final class Manager {
   }()
   var savedFloating: [String: Int] = [:]
   var markAt: [Int: CGRect] = [:]  // where a window really is while that is not its tile: late, or as small as it goes
+  var numberTries = 0
   let began = Date()
   static let hole = -1  // stands in the layout for the window a split is waiting on: its half, kept empty
   var picking = false  // a menu of ours is up to fill the split: what gets focus meanwhile is not the pick
@@ -756,7 +757,14 @@ final class Manager {
     relayout()
     if let dropped { activate(dropped) }
 
-    if !opened.isEmpty {
+    // a window is matched to its number by its frame, which fails while it is still moving: tried again a
+    // few times for one in use, since a floating window with no number is not remembered across a restart
+    let unnumbered = wins.keys.contains { id in
+      numbers[id] == nil && (userFloat.contains(id) || trees.values.contains { $0.contains(id) })
+    }
+    if !opened.isEmpty { numberTries = 0 }
+    if !opened.isEmpty || unnumbered && numberTries < 5 {
+      if opened.isEmpty { numberTries += 1 }
       for (n, id) in windowNumbers() { numbers[id] = n }
       for id in opened where wins[id] != nil { onEvent("window-opened", describe(id)) }
       opened = []

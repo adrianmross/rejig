@@ -43,7 +43,7 @@ def look(n):
 def mark(n):
     ok, out = rejig("marks")
     for m in json.loads(out) if ok else []:
-        if m["id"] == n:
+        if m.get("id") == n:
             return tuple(round(m[k]) for k in "xywh")
     return None
 
