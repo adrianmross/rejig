@@ -19,3 +19,7 @@ notarize it and leaves `build/Rejig.zip` to hand to another Mac. Rejig asks
 GitHub once at launch and daily whether a newer release exists (`"updates":
 false` stops that) and says so in its menu; "Check for Updates…" opens the
 release page. Nothing installs itself: the new zip replaces the old app by hand.
+
+## Releasing to Homebrew
+
+After a GitHub release with `Rejig.zip`, run `Scripts/bump-cask.sh <version>` to open the cask bump PR in adrianmross/homebrew-tap.
