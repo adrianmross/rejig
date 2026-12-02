@@ -98,6 +98,14 @@ final class TreeTests: XCTestCase {
     XCTAssertEqual(nearest(from: rects[2]!, .down, in: rects), 3)
   }
 
+  func testPileIsTheAccordionAWindowIsIn() {
+    let t = Tree(orientation: .h)
+    [1, 2, 3].forEach(t.insert)
+    XCTAssertEqual(t.pile(2), [])  // plain tiles share no spot
+    t.cycle(2, .accordion)
+    XCTAssertEqual(t.pile(2), [1, 2, 3])
+  }
+
   func testSplitPutsTheNewWindowBesideOrBelow() {
     let t = tree(1, 2)
     t.split(2, with: 3, .v)  // [1 | (2 over 3)]

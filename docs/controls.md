@@ -39,8 +39,11 @@ The ▦ menu's "Snap This Window" lists every place with its picture and keys, a
 "Move in Layout" and "Join With" do the same for a tile. Also:
 left or right half pressed again goes to two thirds, then a third (`cycle`);
 `snap almost-maximize` and `snap maximize-height`; `move-to-display next|prev`
-(Control-Option-Command-arrows); `stack next|prev` steps through windows piled on
-the same spot; a snapped window dragged away takes back its earlier size
+(Control-Option-Command-arrows); `stack next|prev` steps through windows sharing
+a spot, an accordion's or several snapped to the same place. A tiled window moved
+past the edge of its workspace stays put: another display is `move-to-display`.
+`focus` looks on its own display first, then goes to the window last used on the
+display that side; a snapped window dragged away takes back its earlier size
 (`restoreOnDrag`). `edgeSnap` (off by default) snaps a window dragged to a screen
 edge or corner, showing where it will land; turn off "Drag windows to screen
 edges to tile" in System Settings › Desktop & Dock first, or both will act.
