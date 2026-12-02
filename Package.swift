@@ -8,6 +8,7 @@ let package = Package(
     .target(name: "TileCore"),
     .target(name: "CVirtualDisplay"),
     .executableTarget(name: "rejig", dependencies: ["TileCore", "CVirtualDisplay"]),
+    .executableTarget(name: "awkward"),
     .testTarget(name: "TileCoreTests", dependencies: ["TileCore"]),
     .testTarget(name: "RejigTests", dependencies: ["rejig"]),
   ]

@@ -74,6 +74,12 @@ final class Spaces {
     }
   }()
 
+  /// Whether macOS has a desktop `n`, counted afresh: one may have just been added in Mission Control.
+  func exists(_ n: Int) -> Bool {
+    _ = savedNumbers()
+    return desktops == 0 || (1...desktops).contains(n)
+  }
+
   /// The desktop a window is on, showing or not; nil for one on a full-screen Space, or when unknown.
   func desktop(of window: CGWindowID) -> Int? {
     _ = savedNumbers()  // desktops may have been added or removed since
@@ -302,7 +308,7 @@ final class Spaces {
   }
 
   func describe() -> String {
-    let shortcuts = (1...6).map { "\($0):\(shortcut($0) == nil ? "off" : "on")" }.joined(separator: " ")
+    let shortcuts = (1...9).map { "\($0):\(shortcut($0) == nil ? "off" : "on")" }.joined(separator: " ")
     return """
       separate Spaces per display: \(NSScreen.screensHaveSeparateSpaces)
       "Switch to Desktop N" shortcuts: \(shortcuts)

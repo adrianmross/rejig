@@ -19,7 +19,7 @@ logic, but not yet exercised live.
 | Fullscreen | built | fills the workspace, not a native full-screen Space |
 | Float toggle, float rules, Ghostty tile rule | built | |
 | Move a floating window | working | steps through halves, quarters and displays (unit-tested; left, up, right seen live) |
-| Workspace 1 to 6 | working, partial | needs the desktop shortcuts on (one button); plays the Space slide animation; this Mac has 5 desktops, so 6 does nothing yet |
+| Workspace 1 to 9 | working, partial | needs the desktop shortcuts on (one button); plays the Space slide animation; a number with no desktop behind it beeps and is refused. Desktops are added in Mission Control: macOS has no public way to create one |
 | Move window to workspace | working, partial | UI automation: grabs a bare part of the title bar and moves the pointer briefly. Carried a Rex window there and back; a QuickTime video window (no title bar) stayed behind |
 | Back and forth | working | |
 | Split right / down | working | split-down with the real hotkey put a newly launched app under the focused tile |

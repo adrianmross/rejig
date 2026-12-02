@@ -128,6 +128,36 @@ final class Manager {
   // `split` was just pressed: the next window to appear or be chosen lands beside this one
   var armed: (beside: Int, tree: Tree, axis: Orientation, at: Date)?
   var splitting: Bool { armed.map { Date().timeIntervalSince($0.at) < 30 } ?? false }
+  var closedTiled: [pid_t: [Date]] = [:]  // when each app's tiled windows closed: at quit, the recent ones count
+  var retile: [String: Int] = [:]  // by bundle: windows that were tiled when the app quit, owed a tile on its return
+  /// Windows that were floating when Rejig last ran, window number to owner: they float again when met,
+  /// so a restart (an upgrade, say) leaves them where they are. The owner tells a number reused after a reboot.
+  var floatOnSight: [Int: Int] = {
+    let saved = UserDefaults.standard.dictionary(forKey: "floating") as? [String: Int] ?? [:]
+    var out: [Int: Int] = [:]
+    for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [] {
+      if let n = w[kCGWindowNumber as String] as? Int, let pid = w[kCGWindowOwnerPID as String] as? Int,
+        saved["\(n)"] == pid
+      {
+        out[n] = pid
+      }
+    }
+    return out
+  }()
+  var savedFloating: [String: Int] = [:]
+  var markAt: [Int: CGRect] = [:]  // where a window really is while that is not its tile: late, or as small as it goes
+  var numberTries = 0
+  let began = Date()
+  static let hole = -1  // stands in the layout for the window a split is waiting on: its half, kept empty
+  var picking = false  // a menu of ours is up to fill the split: what gets focus meanwhile is not the pick
+
+  /// Escape, or nothing arriving in time: the empty half goes back to the window that gave it up.
+  func cancelSplit() {
+    guard armed != nil else { return }
+    armed = nil
+    trees.values.forEach { $0.remove(Manager.hole) }
+    relayout()
+  }
   // what each app last said about its windows; only apps that raised an event are asked again
   typealias Seen = (id: Int, frame: CGRect, fullscreen: Bool, resizable: Bool, standard: Bool)
   var cache: [pid_t: [Seen]] = [:]
@@ -137,6 +167,9 @@ final class Manager {
   var launched = Set<pid_t>()  // apps started after us: all their windows are new
   var stubborn = Set<Int>()  // refused their tile (fixed or minimum size): floated
   var wrote: [Int: CGRect] = [:]  // frames asked for, awaiting a check
+  var doubted = Set<Int>()  // the wrong size at the first check: looked at once more before being called stubborn
+  var nudged = Set<Int>()  // sent their frame a second time after landing in the wrong place
+  var roomy: [Int: Int] = [:]  // the layout made room for these, when the workspace held this many windows
   var settled: [Int: (asked: CGRect, got: CGRect)] = [:]  // fixed-size windows kept in the layout
   var seen: [Int: CGRect] = [:]  // every window on the visible Spaces, tiled or not
   var adopt = false  // a manual drag just ended: take its result into the layout
@@ -165,6 +198,7 @@ final class Manager {
   var appMs: [String: Double] = [:]  // time spent asking each app, last reconcile
   // too slow to answer on the main thread: asked in the background instead, and not laid out meanwhile
   var silent = Set<pid_t>()
+  var onScreen: [pid_t: Set<Int>] = [:]  // each app's windows in the window server's list, last reconcile
   var probing = Set<pid_t>()  // being asked in the background right now
   // While the screen is locked Accessibility says a window exists but not where it is, so
   // nothing can be laid out, found by number or moved: we wait, and say so when asked.
@@ -275,6 +309,12 @@ final class Manager {
     // Command-M: the same, for a window minimized from the keyboard
     NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [unowned self] e in
       if e.keyCode == 46, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command { self.unmark() }
+      if e.keyCode == 53 { self.cancelSplit() }  // Escape, in the launcher or anywhere else
+      // Command-W: some apps (Safari) are slow to say a window closed, or never do. The window server's
+      // list shows it gone once the fade is over, so look then rather than wait for the app
+      if e.keyCode == 13, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+        for wait in [0.3, 0.7, 1.55] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.schedule() } }
+      }
     }
     // never run two window managers against the same windows
     if !NSRunningApplication.runningApplications(withBundleIdentifier: "bobko.aerospace").isEmpty { paused = true }
@@ -349,6 +389,10 @@ final class Manager {
         }
       } else if Date().timeIntervalSince(lastLayout) > 0.5 {  // not the echo of our own write
         schedule()
+      } else if let id = ids[Win(el: el, pid: pid)], markAt[id] != nil, let now = wins[id]?.frame {
+        // the echo of our write, from a window that was late: its mark goes with it
+        markAt[id] = rects[id].map { Manager.close(now, $0) } == true ? nil : now
+        drawBorders()
       }
     case kAXFocusedWindowChangedNotification:
       focusChanged()
@@ -388,6 +432,9 @@ final class Manager {
       launched.remove(pid)
       born = born.filter { $0.pid != pid }
       ids.keys.filter { $0.pid == pid }.forEach(forget)
+      // an app that quit with windows in the layout (to update itself, say) gets as many back in when it returns
+      let tiled = closedTiled.removeValue(forKey: pid)?.filter { Date().timeIntervalSince($0) < 5 }.count ?? 0
+      if let bundle = app?.bundleIdentifier { retile[bundle] = tiled > 0 ? tiled : nil }
     case NSWorkspace.didActivateApplicationNotification:
       focusChanged()
       if let pid = app?.processIdentifier, silent.remove(pid) == nil { return }
@@ -436,6 +483,8 @@ final class Manager {
     }
     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
     observers[pid] = observer
+    // windows met while the app was too slow to observe
+    for w in ids.keys where w.pid == pid { AXObserverAddNotification(observer, w.el, kAXUIElementDestroyedNotification as CFString, nil) }
   }
 
   func identify(_ w: Win, _ app: NSRunningApplication) -> Int {
@@ -445,7 +494,9 @@ final class Manager {
     wins[id] = w
     names[id] = app.localizedName ?? "?"
     opened.append(id)
-    if born.remove(w) != nil || launched.contains(w.pid) || w.pid == getpid() { floatIfNew(id, w.pid) }
+    // new if its app started after we did, whichever of the window and the launch notice reaches us first
+    let young = app.launchDate.map { $0 > began } ?? false
+    if born.remove(w) != nil || launched.contains(w.pid) || young || w.pid == getpid() { floatIfNew(id, w.pid) }
     if let o = observers[w.pid] { AXObserverAddNotification(o, w.el, kAXUIElementDestroyedNotification as CFString, nil) }
     return id
   }
@@ -455,6 +506,9 @@ final class Manager {
     let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
     if splitting {
       userTile.insert(id)
+    } else if pid != getpid(), let n = retile[bundle] {
+      // ponytail: counted, not matched: a dialog shown first on relaunch uses one up. Match by title if it matters
+      retile[bundle] = n > 1 ? n - 1 : nil
     } else if pid == getpid() || config.newWindows == "float" && !config.tile.contains(bundle) && !userTile.contains(id) {
       // a practice window always floats: it sits on top of the user's layout, not in it
       userFloat.insert(id)
@@ -475,6 +529,10 @@ final class Manager {
     before[id] = nil
     stubborn.remove(id)
     settled[id] = nil
+    doubted.remove(id)
+    nudged.remove(id)
+    roomy[id] = nil
+    if trees.values.contains(where: { $0.contains(id) }) { closedTiled[w.pid, default: []].append(Date()) }
     trees.values.forEach { $0.remove(id) }
   }
 
@@ -558,7 +616,12 @@ final class Manager {
       let answer = Manager.ask(pid, patience: 3)
       DispatchQueue.main.async {
         self.probing.remove(pid)
-        guard answer.error != .cannotComplete, !app.isTerminated else { return }
+        guard !app.isTerminated else { return }
+        // still not itself (hung, or busy): asked again, or it would stay out of the layout until it next spoke
+        if answer.error == .cannotComplete || answer.ms >= 250 {
+          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if self.silent.contains(pid) { self.probe(app) } }
+        }
+        guard answer.error != .cannotComplete else { return }
         self.cache[pid] = self.adopt(answer.windows, app)
         if answer.ms < 250 {
           self.silent.remove(pid)
@@ -596,24 +659,30 @@ final class Manager {
     appMs = [:]
     seen = [:]
     // a menu-bar-only app is asked only while the window server shows a window of its own: most never have one
-    let windowed = Set(
-      (CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []).compactMap {
-        w -> pid_t? in
-        guard w[kCGWindowLayer as String] as? Int == 0,
-          let b = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
-          b.width > 100, b.height > 100
-        else { return nil }
-        return w[kCGWindowOwnerPID as String] as? pid_t
-      })
+    var windowed: [pid_t: Set<Int>] = [:]
+    for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {
+      guard w[kCGWindowLayer as String] as? Int == 0,
+        let b = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
+        b.width > 100, b.height > 100, let pid = w[kCGWindowOwnerPID as String] as? pid_t,
+        let n = w[kCGWindowNumber as String] as? Int
+      else { continue }
+      windowed[pid, default: []].insert(n)
+    }
+    // a window that closed or opened without the app saying so (a notification lost, or never signed up
+    // for) still shows in the window server's list: an app whose windows there changed is asked again
+    let changed = Set(windowed.keys).union(onScreen.keys).filter { windowed[$0] != onScreen[$0] }
+    onScreen = windowed
     let apps = NSWorkspace.shared.runningApplications.filter {
       ($0.processIdentifier == getpid()
         ? practising || ownWindows
         : $0.activationPolicy == .regular
-          || $0.activationPolicy == .accessory && windowed.contains($0.processIdentifier)) && !$0.isHidden
+          || $0.activationPolicy == .accessory && windowed[$0.processIdentifier] != nil) && !$0.isHidden
         && !$0.isTerminated && !silent.contains($0.processIdentifier)
     }
     // the apps that need asking are asked all at once: the wait is the slowest of them, not their sum
-    let stale = apps.filter { full || ask.contains($0.processIdentifier) || cache[$0.processIdentifier] == nil }
+    let stale = apps.filter {
+      full || ask.contains($0.processIdentifier) || changed.contains($0.processIdentifier) || cache[$0.processIdentifier] == nil
+    }
     let pids = stale.map(\.processIdentifier)
     var answers = [(error: AXError, windows: [Raw], ms: Double)](repeating: (.success, [], 0), count: pids.count)
     answers.withUnsafeMutableBufferPointer { out in
@@ -639,6 +708,9 @@ final class Manager {
     }
     if full {
       for app in NSWorkspace.shared.runningApplications where silent.contains(app.processIdentifier) { probe(app) }
+    }
+    if !floatOnSight.isEmpty, !opened.isEmpty {
+      for (n, id) in windowNumbers() where floatOnSight.removeValue(forKey: Int(n)) != nil { userFloat.insert(id) }
     }
     for app in apps {
       let pid = app.processIdentifier
@@ -667,10 +739,11 @@ final class Manager {
       let showing = active.contains { $0.tree === tree }
       // an app that stopped answering (Mail napping) keeps its tiles until it speaks again
       for id in tree.windows
-      where home[id].map({ $0 !== tree }) ?? (showing && !silent.contains(wins[id]?.pid ?? 0)) { tree.remove(id) }
+      where !(id == Manager.hole && splitting) && home[id].map({ $0 !== tree }) ?? (showing && !silent.contains(wins[id]?.pid ?? 0)) { tree.remove(id) }
     }
     for (id, tree) in home.sorted(by: { $0.key < $1.key }) where tree.enabled {
       if splitting, let s = armed, s.tree === tree, !tree.contains(id), tree.contains(s.beside) {
+        tree.remove(Manager.hole)
         tree.split(s.beside, with: id, s.axis)
         armed = nil
       } else {
@@ -684,10 +757,26 @@ final class Manager {
     relayout()
     if let dropped { activate(dropped) }
 
-    if !opened.isEmpty {
+    // a window is matched to its number by its frame, which fails while it is still moving: tried again a
+    // few times for one in use, since a floating window with no number is not remembered across a restart
+    let unnumbered = wins.keys.contains { id in
+      numbers[id] == nil && (userFloat.contains(id) || trees.values.contains { $0.contains(id) })
+    }
+    if !opened.isEmpty { numberTries = 0 }
+    if !opened.isEmpty || unnumbered && numberTries < 5 {
+      if opened.isEmpty { numberTries += 1 }
       for (n, id) in windowNumbers() { numbers[id] = n }
       for id in opened where wins[id] != nil { onEvent("window-opened", describe(id)) }
       opened = []
+    }
+    // written when it changes, not at quit: an upgrade ends us without a goodbye
+    var floating = Dictionary(uniqueKeysWithValues: floatOnSight.map { ("\($0.key)", $0.value) })
+    for id in userFloat.union(stubborn) {
+      if let n = numbers[id], let pid = wins[id]?.pid, pid != getpid() { floating["\(n)"] = Int(pid) }
+    }
+    if floating != savedFloating {
+      savedFloating = floating
+      UserDefaults.standard.set(floating, forKey: "floating")
     }
     let ms = Date().timeIntervalSince(t0) * 1000
     stats = (stats.count + 1, ms, max(stats.maxMs, ms))
@@ -695,11 +784,15 @@ final class Manager {
 
   /// After a mouse drag: a resized window keeps its new size (its neighbours
   /// give way), and a window dropped onto another trades places with it.
+  /// Not where its tile is, and by our doing: on its way there, or being checked for refusing its size.
+  /// A mouse button let go meanwhile, anywhere, is not the user moving this window.
+  func inFlight(_ id: Int) -> Bool { wrote[id] != nil || doubted.contains(id) || markAt[id] != nil }
+
   func adoptManualChanges() {
     if config.drag == "float" {
       // moved or resized by hand: the window is yours now, out of the layout at the frame you gave it
       for (_, tree) in active where tree.enabled {
-        for id in tree.windows {
+        for id in tree.windows where !inFlight(id) {
           guard let was = rects[id], let now = wins[id]?.frame,
             abs(now.minX - was.minX) > 5 || abs(now.minY - was.minY) > 5 || abs(now.width - was.width) > 5
               || abs(now.height - was.height) > 5
@@ -712,7 +805,7 @@ final class Manager {
       return
     }
     for (_, tree) in active where tree.enabled {
-      for id in tree.windows {
+      for id in tree.windows where !inFlight(id) {
         guard let was = rects[id], let now = wins[id]?.frame else { continue }
         let dw = now.width - was.width
         let dh = now.height - was.height
@@ -734,11 +827,51 @@ final class Manager {
   func checkWrites() {
     let asked = wrote
     wrote = [:]
+    if !markAt.isEmpty {  // a late window that never said it arrived
+      for id in markAt.keys {
+        if let now = wins[id]?.frame { markAt[id] = rects[id].map { Manager.close(now, $0) } == true ? nil : now }
+      }
+      drawBorders()
+    }
+    var again = false
     for (id, r) in asked {
-      guard let now = wins[id]?.frame, abs(now.width - r.width) > 10 || abs(now.height - r.height) > 10 else { continue }
-      if config.fixedSize == "tile" || userTile.contains(id) { settled[id] = (r, now) } else { stubborn.insert(id) }
+      guard let now = wins[id]?.frame else { continue }
+      guard abs(now.width - r.width) > 10 || abs(now.height - r.height) > 10 else {
+        doubted.remove(id)
+        // the right size in the wrong place: a write the app dropped (busy, or mid-animation). Sent once more
+        if abs(now.minX - r.minX) > 10 || abs(now.minY - r.minY) > 10, rects[id] == r, nudged.insert(id).inserted {
+          wins[id]?.setFrame(r)
+          wrote[id] = r
+          again = true
+        } else {
+          nudged.remove(id)
+        }
+        continue
+      }
+      // a slow app is still on its way at the first look: only one that is wrong twice has refused
+      if doubted.insert(id).inserted {
+        wrote[id] = r
+        again = true
+        continue
+      }
+      doubted.remove(id)
+      if config.fixedSize == "tile" || userTile.contains(id) {
+        // kept in the layout at its own size. The layout makes room for it, so it lies beside its
+        // neighbours rather than across them: once for each number of windows it shares the workspace
+        // with, or two that cannot both fit would take the room from each other for ever
+        if let tree = trees.values.first(where: { $0.contains(id) }), roomy[id] != tree.windows.count {
+          roomy[id] = tree.windows.count
+          if abs(now.width - r.width) > 10 { tree.resize(id, by: now.width - r.width, inner: config.gaps.inner, axis: .h) }
+          if abs(now.height - r.height) > 10 { tree.resize(id, by: now.height - r.height, inner: config.gaps.inner, axis: .v) }
+        } else {
+          settled[id] = (r, now)
+        }
+      } else {
+        stubborn.insert(id)
+      }
       schedule()
     }
+    if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.checkWrites() } }
   }
 
   /// Drops the focused window's mark at once, then looks again when things have settled.
@@ -759,7 +892,7 @@ final class Manager {
     // by window, and for as long as the slowest animation: macOS still calls it focused on the way down
     let front = focusedID()
     let focused = front == leavingID && Date().timeIntervalSince(leaving) < 1.5 ? nil : front
-    var marked = rects.map { ($0.value, $0.key == focused) }
+    var marked = rects.map { (markAt[$0.key] ?? $0.value, $0.key == focused) }
     // a floating window is marked too while it has focus: it is in front then, so its outline covers
     // nothing. Not mid-drag, when its frame is ahead of what we know; and only a real window, not a
     // preview or a panel, which come and go faster than we hear of it.
@@ -774,11 +907,33 @@ final class Manager {
     }
     lit = marked.first { $0.1 }?.0
     litID = lit == nil ? nil : focused
-    borders.update(config.style == "plain" ? [] : marked, config.border, glow: config.style == "shadow")
+    // the focused window's mark is drawn above every window: one in front of it (a floating one that
+    // overlaps, a window raised without taking focus) would get the mark painted across it
+    var covers: [CGRect] = []
+    if lit != nil, let n = focused.flatMap({ numbers[$0] }) {
+      var front: [CGRect] = []
+      for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {
+        if w[kCGWindowNumber as String] as? Int == Int(n) {  // front to back: the rest are behind it
+          covers = front
+          break
+        }
+        if w[kCGWindowLayer as String] as? Int == 0, w[kCGWindowOwnerPID as String] as? pid_t != getpid(),
+          let b = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) })
+        {
+          front.append(b)
+        }
+      }
+    }
+    borders.update(config.style == "plain" ? [] : marked, config.border, glow: config.style == "shadow", covers: covers)
+  }
+
+  static func close(_ a: CGRect, _ b: CGRect) -> Bool {
+    abs(a.minX - b.minX) <= 2 && abs(a.minY - b.minY) <= 2 && abs(a.width - b.width) <= 2 && abs(a.height - b.height) <= 2
   }
 
   func relayout() {
     rects = [:]
+    markAt = [:]
     let checking = !wrote.isEmpty
     for (screen, tree) in active where tree.enabled {
       for (id, exact) in tree.layout(in: workArea(screen), gaps: config.gaps) {
@@ -786,7 +941,15 @@ final class Manager {
           x: exact.minX.rounded(), y: exact.minY.rounded(), width: exact.width.rounded(),
           height: exact.height.rounded())
         rects[id] = r
-        guard let w = wins[id], !silent.contains(w.pid), let now = w.frame else { continue }
+        guard let w = wins[id], !silent.contains(w.pid) else { continue }
+        guard let now = w.frame else {
+          // it did not answer: the frame it was owed is written when it does, not forgotten
+          if let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated {
+            silent.insert(w.pid)
+            probe(app)
+          }
+          continue
+        }
         if let s = settled[id], s.asked == r, s.got == now {  // as close as this window gets
           rects[id] = now
           continue
@@ -797,6 +960,9 @@ final class Manager {
         {
           w.setFrame(r)
           wrote[id] = r
+          // marked where it really is, not where it was sent: a window with a smallest size of its own (an
+          // App Store page) stops short of its tile, and a slow app gets there a moment after being asked
+          if let got = w.frame, !Manager.close(got, r) { markAt[id] = got }
         }
       }
     }
@@ -830,7 +996,7 @@ final class Manager {
   func focusChanged() {
     guard !paused, let id = focusedID(), let f = wins[id]?.frame else { return }
     // mid-split, picking a window that is already open (from the Dock, Cmd-Tab) brings it in
-    if splitting, let s = armed, id != s.beside, !s.tree.contains(id) {
+    if splitting, !picking, let s = armed, id != s.beside, !s.tree.contains(id) {
       userFloat.remove(id)
       stubborn.remove(id)
       userTile.insert(id)
