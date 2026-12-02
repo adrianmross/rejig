@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/adrianmross/rejig/main/config.schema.json",
+  "title": "Rejig config",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "gaps": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inner": {
+          "type": "number"
+        },
+        "top": {
+          "type": "number"
+        },
+        "left": {
+          "type": "number"
+        },
+        "bottom": {
+          "type": "number"
+        },
+        "right": {
+          "type": "number"
+        },
+        "accordion": {
+          "type": "number"
+        }
+      }
+    },
+    "float": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Case-insensitive regex substrings of app names that float."
+    },
+    "tile": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Bundle IDs that always tile."
+    },
+    "unmanagedDisplays": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Displays, by name, left entirely alone."
+    },
+    "startup": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Shell commands run once at launch."
+    },
+    "border": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "inactive": {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "fixedSize": {
+      "enum": [
+        "float",
+        "tile"
+      ],
+      "description": "A window that won't take its tile's size."
+    },
+    "menuBar": {
+      "enum": [
+        "all",
+        "focused",
+        "icon"
+      ],
+      "description": "Menu bar readout."
+    },
+    "menuBarIcon": {
+      "type": "boolean",
+      "description": "Put the icon before the numbers."
+    },
+    "newWindows": {
+      "enum": [
+        "float",
+        "tile"
+      ],
+      "description": "A window opened after launch."
+    },
+    "drag": {
+      "enum": [
+        "float",
+        "adjust"
+      ],
+      "description": "Moving or resizing a tiled window with the mouse."
+    },
+    "edgeSnap": {
+      "type": "boolean",
+      "description": "Snap a window dragged to a screen edge."
+    },
+    "cycle": {
+      "type": "boolean",
+      "description": "Half again goes to two thirds, then a third."
+    },
+    "restoreOnDrag": {
+      "type": "boolean",
+      "description": "A snapped window dragged away takes back its size."
+    },
+    "cursorFollows": {
+      "type": "boolean",
+      "description": "The pointer goes with a window sent to another display."
+    },
+    "haptics": {
+      "type": "boolean",
+      "description": "Trackpad tap at a snap place."
+    },
+    "stageStrip": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Width kept clear for Stage Manager's strip."
+    },
+    "updates": {
+      "type": "boolean",
+      "description": "Check GitHub for a newer release."
+    },
+    "animate": {
+      "type": "boolean",
+      "description": "Glide floating windows when snapping."
+    },
+    "style": {
+      "enum": [
+        "highlight",
+        "shadow",
+        "plain"
+      ],
+      "description": "How tiled windows are marked."
+    },
+    "launcher": {
+      "type": "string",
+      "description": "Keys pressed after split."
+    },
+    "keys": {
+      "type": "string",
+      "description": "Keybinding preset: macos, vim, rex, or a saved preset's name."
+    },
+    "presets": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "description": "Saved presets: name to a whole modes table."
+    },
+    "modes": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "key to commands, per mode; an empty list unbinds a default key."
+    }
+  }
+}

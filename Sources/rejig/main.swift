@@ -301,10 +301,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }.resume()
   }
 
+  /// Installed by `brew install --cask`: brew owns the upgrade, so say that instead of opening the page.
+  private var viaBrew: Bool {
+    ["/opt/homebrew/Caskroom/rejig", "/usr/local/Caskroom/rejig"].contains { FileManager.default.fileExists(atPath: $0) }
+  }
+
+  private func offerUpdate() {
+    guard viaBrew else { return _ = NSWorkspace.shared.open(releases) }
+    let alert = NSAlert()
+    alert.messageText = "Rejig \(newer ?? "") is available"
+    alert.informativeText = "Installed with Homebrew. Update with:\n\nbrew upgrade --cask rejig"
+    NSApp.activate(ignoringOtherApps: true)
+    alert.runModal()
+  }
+
   @objc private func checkForUpdates() {
-    if newer != nil { return _ = NSWorkspace.shared.open(releases) }
+    if newer != nil { return offerUpdate() }
     lookForUpdate { reached in
-      if self.newer != nil { return _ = NSWorkspace.shared.open(self.releases) }
+      if self.newer != nil { return self.offerUpdate() }
       let alert = NSAlert()
       alert.messageText = reached ? "Rejig is up to date" : "Couldn't reach GitHub to check"
       NSApp.activate(ignoringOtherApps: true)

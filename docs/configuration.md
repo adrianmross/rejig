@@ -6,7 +6,19 @@
 "Settings…" in the ▦ menu (or `rejig settings`) covers gaps, borders, float rules, the menu-bar readout,
 new and fixed-size windows, borders, the direction-key preset, and every shortcut: click one, press
 the new keys. It writes `~/.config/rejig/config.json`, which can also be edited
-by hand; the file holds only the keys that differ from the defaults:
+by hand; the file holds only the keys that differ from the defaults.
+
+The file is read as JSON5, so comments, trailing commas and unquoted keys are
+fine. Add a `$schema` line and editors that understand JSON Schema (VS Code,
+Neovim with `jsonls`) complete and check every key:
+
+```json
+{ "$schema": "https://raw.githubusercontent.com/adrianmross/rejig/main/config.schema.json" }
+```
+
+Saving from Settings rewrites the file without its comments; a file that had
+comments is copied to `config.bak.json` first.
+
 
 ```json
 {
