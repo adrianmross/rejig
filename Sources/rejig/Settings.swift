@@ -153,7 +153,7 @@ private struct SettingsView: View {
           panel.allowedContentTypes = [.json]
           // only a file that reads as a config; the one it replaces is kept beside it
           guard panel.runModal() == .OK, let from = panel.url, let data = try? Data(contentsOf: from),
-            (try? JSONDecoder().decode(Config.self, from: data)) != nil
+            (try? Config.decode(data)) != nil
           else { return NSSound.beep() }
           try? FileManager.default.createDirectory(at: Config.url.deletingLastPathComponent(), withIntermediateDirectories: true)
           let backup = Config.url.deletingPathExtension().appendingPathExtension("backup.json")

@@ -195,8 +195,13 @@ struct Config: Decodable {
   static func edit(_ change: (inout [String: Any]) -> Void) -> Bool {
     var json: [String: Any] = [:]
     if let data = try? Data(contentsOf: url) {
-      guard let old = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+      guard let old = try? JSONSerialization.jsonObject(with: data, options: .json5Allowed) as? [String: Any]
+      else { return false }
       json = old
+      // rewriting drops comments: keep the hand-written copy beside it
+      if String(decoding: data, as: UTF8.self).contains("//") || String(decoding: data, as: UTF8.self).contains("/*") {
+        try? data.write(to: url.deletingPathExtension().appendingPathExtension("bak.json"))
+      }
     }
     change(&json)
     try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -204,10 +209,17 @@ struct Config: Decodable {
     return true
   }
 
+  /// JSON5: comments, trailing commas and unquoted keys are fine; plain JSON still reads.
+  static func decode(_ data: Data) throws -> Config {
+    let decoder = JSONDecoder()
+    decoder.allowsJSON5 = true
+    return try decoder.decode(Config.self, from: data)
+  }
+
   /// A missing file means defaults. A broken file also means defaults, plus the error to show.
   static func load() -> (Config, String?) {
     guard let data = try? Data(contentsOf: url) else { return (Config(), nil) }
-    do { return (try JSONDecoder().decode(Config.self, from: data), nil) } catch {
+    do { return (try decode(data), nil) } catch {
       return (Config(), "\(url.path): \(error)")
     }
   }
