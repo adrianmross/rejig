@@ -15,7 +15,10 @@ import AppKit
 final class Borders {
   private var overlays: [(window: NSWindow, view: BorderView, screen: Int)] = []
 
-  func update(_ rects: [(rect: CGRect, active: Bool)], _ style: Config.Border, glow: Bool = false) {
+  /// `covers`: the windows in front of the focused one, which its mark must not be painted across.
+  func update(
+    _ rects: [(rect: CGRect, active: Bool)], _ style: Config.Border, glow: Bool = false, covers: [CGRect] = []
+  ) {
     let screens = NSScreen.screens
     if overlays.map(\.window.frame) != screens.flatMap({ [$0.frame, $0.frame] }) {
       overlays.forEach { $0.window.close() }
@@ -26,6 +29,7 @@ final class Borders {
       let origin = area.origin
       o.view.style = style
       o.view.glow = glow
+      o.view.covers = o.view.above ? covers.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) } : []
       // each display draws its own windows only: a halo at the edge would spill onto the display next door
       o.view.rects = rects.filter { ($0.active || !o.view.above) && area.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) }
         .map { ($0.rect.offsetBy(dx: -origin.x, dy: -origin.y), $0.active) }
@@ -62,6 +66,7 @@ private final class BorderView: NSView {
   var above = false
   var style = Config.Border()
   var glow = false  // a soft halo round the focused window instead of hard borders
+  var covers: [CGRect] = []
   var rects: [(CGRect, Bool)] = [] {
     didSet { needsDisplay = true }
   }
@@ -71,6 +76,13 @@ private final class BorderView: NSView {
     // ponytail: macOS doesn't report a window's corner radius. 18 is a guess on
     // the round side, so the top overlay never paints over a window's corner.
     let radius: CGFloat = 18
+    // one clip per window in front, each cutting its own frame out: they may overlap one another
+    for cover in covers {
+      let clip = NSBezierPath(rect: bounds)
+      clip.append(NSBezierPath(rect: cover))
+      clip.windingRule = .evenOdd
+      clip.addClip()
+    }
     // inactive first, so the active colour wins where neighbours share a gap
     for (rect, active) in rects.sorted(by: { !$0.1 && $1.1 }) {
       if glow {

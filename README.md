@@ -43,7 +43,7 @@ Details and recommended System Settings: [docs/setup.md](docs/setup.md).
 |---|---|
 | Control-Option-arrows | focus left/down/up/right |
 | Control-Option-Shift-arrows | move window |
-| Control-1 to Control-6 | workspace 1 to 6 |
+| Control-1 to Control-9 | workspace 1 to 9 |
 | Option-[ and Option-] | previous / next workspace |
 | Option-D / Option-Shift-D | split right / down |
 | Option-Control-F | float or tile the focused window |

@@ -189,6 +189,12 @@ public final class Tree {
     }
   }
 
+  /// The windows of the accordion `id` is in, front to back as laid out; empty when it is in none.
+  public func pile(_ id: Int) -> [Int] {
+    guard let p = leaf(id)?.parent, p.layout == .accordion else { return [] }
+    return p.leaves.compactMap(\.window)
+  }
+
   /// `layout tiles horizontal vertical` / `layout accordion horizontal vertical`.
   public func cycle(_ id: Int, _ layout: Layout) {
     guard let p = leaf(id)?.parent else { return }
@@ -245,6 +251,7 @@ public final class Tree {
       root.parent = nil
     }
     if root.children.count <= 1 { root.orientation = defaultOrientation }
+    if root.children.isEmpty { root.layout = .tiles }  // an emptied workspace starts over as plain tiles
     alternate(root)
   }
 
