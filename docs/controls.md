@@ -1,0 +1,73 @@
+# Controls
+
+[Back to the README](../README.md)
+
+
+Option-h/j/k/l with `"keys": "vim"`, Control-Option-arrows by default, and
+workspaces 1 to 6. Service mode
+(`Option-Shift-;`) shows `▦ service` in the menu bar; every service key returns
+to main mode.
+
+`Option-Control-T` (or "Tile This Workspace" in the menu) turns tiling off for
+the workspace you are in: its windows stay where they are and macOS handles them
+as usual until you turn it back on, when the previous layout returns. Other
+workspaces are unaffected.
+
+The menu bar shows the workspace on each display, left to right, with a star on
+the display that has keyboard focus: `3|2*|5`. A `?` appears only if the private call for desktop numbers stops working
+and a desktop's number hasn't been learned yet.
+
+Split: `Option-D` (right) or `Option-Shift-D` (down) halves the focused tile and
+opens the launcher (`launcher`, Command-Space by default); whatever window opens
+next, or whichever open window you pick from the Dock or Cmd-Tab within 30
+seconds, takes the new half. `Option-[` and `Option-]` step through workspaces.
+
+Floating windows: the focus keys reach them like any other window. The move keys
+step a floating window around its display: each press moves
+it one step along that axis through near half, full span, far half. So left then
+up is the top-left quarter, right from there is the top half, right again the
+top-right quarter, and one more carries on to the next display. `fullscreen` on a
+floating window fills the display; again puts it back.
+
+Named places work on any window: Control-Option
+with `U` `I` `J` `K` for the quarters, `D` `S` `G` for thirds, `E` `R` for two
+thirds, `C` to centre, Return to maximise and Delete to restore the size from
+before the first snap. (`F` and `T` are already taken here, hence `S` and `R`.)
+A tiled window leaves the layout to take a place.
+
+The ▦ menu's "Snap This Window" lists every place with its picture and keys, and
+"Move in Layout" and "Join With" do the same for a tile. Also:
+left or right half pressed again goes to two thirds, then a third (`cycle`);
+`snap almost-maximize` and `snap maximize-height`; `move-to-display next|prev`
+(Control-Option-Command-arrows); `stack next|prev` steps through windows piled on
+the same spot; a snapped window dragged away takes back its earlier size
+(`restoreOnDrag`). `edgeSnap` (off by default) snaps a window dragged to a screen
+edge or corner, showing where it will land; turn off "Drag windows to screen
+edges to tile" in System Settings › Desktop & Dock first, or both will act.
+`haptics` taps the trackpad at a snap place, `cursorFollows` takes the pointer to
+the other display with the window, and `stageStrip` keeps that many points clear
+for Stage Manager's strip while Stage Manager is on. The grow and shrink keys
+repeat while held, and work on floating windows too. Settings › General exports
+and imports the config file. With `"style": "shadow"` the glow's size is
+`border.width` ("Shadow size" in Settings › Appearance › Advanced).
+macOS's own keys work on them too (Cmd-Tab, Cmd-`, and Window > Move & Resize).
+
+With the mouse: moving or resizing a tiled window takes it out of the layout,
+floating exactly as you left it (`"drag": "float"`, the default). With
+`"drag": "adjust"` it stays tiled instead: resize it and its neighbours give way,
+drop it onto another tiled window and they trade places. The ▦ menu has "Float
+This Window" / "Tile This Window" for the focused window; macOS gives no way to
+add that to a window's own right-click menu. A window that will not take the size
+of its tile (System Settings has a fixed width) floats automatically, unless
+`fixedSize` is `"tile"`; `Option-Control-F` forces one back into the layout.
+
+Any command can also be sent from a terminal:
+
+```sh
+rejig focus left
+```
+
+`Backspace` in service mode closes every other tiled window on the
+workspace by pressing each window's own close button, so apps still show their
+unsaved-changes prompts and nothing is discarded silently.
+
