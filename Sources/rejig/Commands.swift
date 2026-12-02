@@ -160,6 +160,17 @@ extension Manager {
       Hotkeys.press(a.last ?? "")  // for testing: a key combination typed by the app itself
     case "enable-desktop-shortcuts":
       spaces.enableShortcuts()
+    case "marks":
+      // for testing: where each tiled window's mark is drawn right now, by window number
+      result = (
+        true,
+        json(
+          rects.compactMap { id, r -> [String: Any]? in
+            guard let n = numbers[id] else { return nil }
+            let m = markAt[id] ?? r
+            return ["id": Int(n), "x": m.minX, "y": m.minY, "w": m.width, "h": m.height]
+          })
+      )
       onChange()
     case "reload-config":
       reload()
@@ -192,7 +203,13 @@ extension Manager {
     case "split":
       // the focused window gives up half its tile to whatever is opened or picked next
       guard let id, let tree else { break }
-      armed = (id, tree, a.last == "down" ? .v : .h, Date())
+      cancelSplit()
+      let at = Date()
+      armed = (id, tree, a.last == "down" ? .v : .h, at)
+      // room is made at once: the empty half shows how the split will sit, and Escape gives it back
+      tree.split(id, with: Manager.hole, a.last == "down" ? .v : .h)
+      relayout()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.armed?.at == at { self.cancelSplit() } }
       if let onSplit { onSplit() } else { Hotkeys.press(config.launcher) }
     case "move-node-to-workspace":
       // --stay: the window goes, the user's workspace, focus and pointer come back
