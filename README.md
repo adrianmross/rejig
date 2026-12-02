@@ -8,7 +8,7 @@ a CLI with JSON for scripts and agents. No scripting addition, SIP stays on.
 ## Install
 
 ```sh
-brew install adrianmross/tap/rejig
+brew install --cask adrianmross/tap/rejig
 ```
 
 Or from source (needs the Swift toolchain), which builds `Rejig.app`, signs it,
