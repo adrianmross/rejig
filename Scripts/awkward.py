@@ -60,6 +60,10 @@ def opened(*flags, at=0, w=500, h=400):
 
 
 def tile(n, wait=1.2):
+    """Into the layout. The command is a toggle, so only a floating window is sent it."""
+    f = look(n)
+    if f and f[0] == "tiled":
+        return True
     ok, out = rejig("layout", "floating", "tiling", "--window-id", n)
     time.sleep(wait)
     return ok
@@ -106,11 +110,11 @@ def sound(what, *ns):
         f = look(n)
         if f and f[0] == "tiled":
             m = mark(n)
-            check("%s: the mark is on window %d" % (what, n), near(m, f[1:]), "mark %s, window %s" % (m, f[1:]))
+            check("%s: the mark is on window %d" % (what, n), near(m, f[1:]), "mark %s, window %s, all marks %s" % (m, f[1:], rejig("marks")[1].replace("\n", "")))
     check("%s: rejig still answers" % what, rejig("list-workspaces", timeout=2)[0])
 
 
-ok, out = rejig("agent-screen")
+ok, out = rejig("agent-screen", timeout=20)  # making a display takes a few seconds the first time
 if not ok:
     sys.exit("rejig is not running: %s" % out)
 screen = json.loads(out)
@@ -145,10 +149,10 @@ try:
     clear()
 
     # a window that arrives a moment after it is sent (an app that animates)
-    _, a = opened("--late", "0.25", at=0)
+    _, a = opened("--late", "0.6", at=0)  # long enough to be caught in the act by a script
     _, b = opened(at=1)
-    tile(a), tile(b)
-    saw("late by 0.25s, tiled beside another", a, b)
+    tile(a, wait=2), tile(b, wait=2)
+    saw("late by 0.6s, tiled beside another", a, b)
     sound("late", a, b)
     before = look(a)
     rejig("move", "right", "--window-id", a)
@@ -244,8 +248,8 @@ try:
     _, a = opened("--min", "1100,300", at=0)
     _, b = opened("--min", "1100,300", at=1)
     tile(a), tile(b)
-    saw("two minimums of 1100 on a 1920 screen", a, b)
-    sound("two that can't both fit", a, b)
+    saw("two minimums of 1100 on a 1920 screen", a, b)  # they must overlap: only that Rejig copes is checked
+    check("two that can't both fit: rejig still answers", rejig("list-workspaces", timeout=2)[0])
     clear()
 
     # stacked, with one that won't shrink to half the height

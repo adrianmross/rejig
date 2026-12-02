@@ -251,6 +251,7 @@ public final class Tree {
       root.parent = nil
     }
     if root.children.count <= 1 { root.orientation = defaultOrientation }
+    if root.children.isEmpty { root.layout = .tiles }  // an emptied workspace starts over as plain tiles
     alternate(root)
   }
 

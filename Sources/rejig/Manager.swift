@@ -146,6 +146,7 @@ final class Manager {
   }()
   var savedFloating: [String: Int] = [:]
   var markAt: [Int: CGRect] = [:]  // where a window really is while that is not its tile: late, or as small as it goes
+  let began = Date()
   static let hole = -1  // stands in the layout for the window a split is waiting on: its half, kept empty
   var picking = false  // a menu of ours is up to fill the split: what gets focus meanwhile is not the pick
 
@@ -165,6 +166,9 @@ final class Manager {
   var launched = Set<pid_t>()  // apps started after us: all their windows are new
   var stubborn = Set<Int>()  // refused their tile (fixed or minimum size): floated
   var wrote: [Int: CGRect] = [:]  // frames asked for, awaiting a check
+  var doubted = Set<Int>()  // the wrong size at the first check: looked at once more before being called stubborn
+  var nudged = Set<Int>()  // sent their frame a second time after landing in the wrong place
+  var roomy: [Int: Int] = [:]  // the layout made room for these, when the workspace held this many windows
   var settled: [Int: (asked: CGRect, got: CGRect)] = [:]  // fixed-size windows kept in the layout
   var seen: [Int: CGRect] = [:]  // every window on the visible Spaces, tiled or not
   var adopt = false  // a manual drag just ended: take its result into the layout
@@ -489,7 +493,9 @@ final class Manager {
     wins[id] = w
     names[id] = app.localizedName ?? "?"
     opened.append(id)
-    if born.remove(w) != nil || launched.contains(w.pid) || w.pid == getpid() { floatIfNew(id, w.pid) }
+    // new if its app started after we did, whichever of the window and the launch notice reaches us first
+    let young = app.launchDate.map { $0 > began } ?? false
+    if born.remove(w) != nil || launched.contains(w.pid) || young || w.pid == getpid() { floatIfNew(id, w.pid) }
     if let o = observers[w.pid] { AXObserverAddNotification(o, w.el, kAXUIElementDestroyedNotification as CFString, nil) }
     return id
   }
@@ -522,6 +528,9 @@ final class Manager {
     before[id] = nil
     stubborn.remove(id)
     settled[id] = nil
+    doubted.remove(id)
+    nudged.remove(id)
+    roomy[id] = nil
     if trees.values.contains(where: { $0.contains(id) }) { closedTiled[w.pid, default: []].append(Date()) }
     trees.values.forEach { $0.remove(id) }
   }
@@ -606,7 +615,12 @@ final class Manager {
       let answer = Manager.ask(pid, patience: 3)
       DispatchQueue.main.async {
         self.probing.remove(pid)
-        guard answer.error != .cannotComplete, !app.isTerminated else { return }
+        guard !app.isTerminated else { return }
+        // still not itself (hung, or busy): asked again, or it would stay out of the layout until it next spoke
+        if answer.error == .cannotComplete || answer.ms >= 250 {
+          DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if self.silent.contains(pid) { self.probe(app) } }
+        }
+        guard answer.error != .cannotComplete else { return }
         self.cache[pid] = self.adopt(answer.windows, app)
         if answer.ms < 250 {
           self.silent.remove(pid)
@@ -762,11 +776,15 @@ final class Manager {
 
   /// After a mouse drag: a resized window keeps its new size (its neighbours
   /// give way), and a window dropped onto another trades places with it.
+  /// Not where its tile is, and by our doing: on its way there, or being checked for refusing its size.
+  /// A mouse button let go meanwhile, anywhere, is not the user moving this window.
+  func inFlight(_ id: Int) -> Bool { wrote[id] != nil || doubted.contains(id) || markAt[id] != nil }
+
   func adoptManualChanges() {
     if config.drag == "float" {
       // moved or resized by hand: the window is yours now, out of the layout at the frame you gave it
       for (_, tree) in active where tree.enabled {
-        for id in tree.windows {
+        for id in tree.windows where !inFlight(id) {
           guard let was = rects[id], let now = wins[id]?.frame,
             abs(now.minX - was.minX) > 5 || abs(now.minY - was.minY) > 5 || abs(now.width - was.width) > 5
               || abs(now.height - was.height) > 5
@@ -779,7 +797,7 @@ final class Manager {
       return
     }
     for (_, tree) in active where tree.enabled {
-      for id in tree.windows {
+      for id in tree.windows where !inFlight(id) {
         guard let was = rects[id], let now = wins[id]?.frame else { continue }
         let dw = now.width - was.width
         let dh = now.height - was.height
@@ -807,11 +825,45 @@ final class Manager {
       }
       drawBorders()
     }
+    var again = false
     for (id, r) in asked {
-      guard let now = wins[id]?.frame, abs(now.width - r.width) > 10 || abs(now.height - r.height) > 10 else { continue }
-      if config.fixedSize == "tile" || userTile.contains(id) { settled[id] = (r, now) } else { stubborn.insert(id) }
+      guard let now = wins[id]?.frame else { continue }
+      guard abs(now.width - r.width) > 10 || abs(now.height - r.height) > 10 else {
+        doubted.remove(id)
+        // the right size in the wrong place: a write the app dropped (busy, or mid-animation). Sent once more
+        if abs(now.minX - r.minX) > 10 || abs(now.minY - r.minY) > 10, rects[id] == r, nudged.insert(id).inserted {
+          wins[id]?.setFrame(r)
+          wrote[id] = r
+          again = true
+        } else {
+          nudged.remove(id)
+        }
+        continue
+      }
+      // a slow app is still on its way at the first look: only one that is wrong twice has refused
+      if doubted.insert(id).inserted {
+        wrote[id] = r
+        again = true
+        continue
+      }
+      doubted.remove(id)
+      if config.fixedSize == "tile" || userTile.contains(id) {
+        // kept in the layout at its own size. The layout makes room for it, so it lies beside its
+        // neighbours rather than across them: once for each number of windows it shares the workspace
+        // with, or two that cannot both fit would take the room from each other for ever
+        if let tree = trees.values.first(where: { $0.contains(id) }), roomy[id] != tree.windows.count {
+          roomy[id] = tree.windows.count
+          if abs(now.width - r.width) > 10 { tree.resize(id, by: now.width - r.width, inner: config.gaps.inner, axis: .h) }
+          if abs(now.height - r.height) > 10 { tree.resize(id, by: now.height - r.height, inner: config.gaps.inner, axis: .v) }
+        } else {
+          settled[id] = (r, now)
+        }
+      } else {
+        stubborn.insert(id)
+      }
       schedule()
     }
+    if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.checkWrites() } }
   }
 
   /// Drops the focused window's mark at once, then looks again when things have settled.
@@ -881,7 +933,15 @@ final class Manager {
           x: exact.minX.rounded(), y: exact.minY.rounded(), width: exact.width.rounded(),
           height: exact.height.rounded())
         rects[id] = r
-        guard let w = wins[id], !silent.contains(w.pid), let now = w.frame else { continue }
+        guard let w = wins[id], !silent.contains(w.pid) else { continue }
+        guard let now = w.frame else {
+          // it did not answer: the frame it was owed is written when it does, not forgotten
+          if let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated {
+            silent.insert(w.pid)
+            probe(app)
+          }
+          continue
+        }
         if let s = settled[id], s.asked == r, s.got == now {  // as close as this window gets
           rects[id] = now
           continue

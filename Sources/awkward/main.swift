@@ -65,6 +65,7 @@ final class Late: NSObject, NSWindowDelegate {
 
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)  // a menu-bar-only app is never tiled unasked: not what is being tested
+app.finishLaunching()  // as real apps do: launched first, then a window
 
 let f = numbers("--frame")
 let frame = f.count == 4 ? CGRect(x: f[0], y: f[1], width: f[2], height: f[3]) : CGRect(x: 100, y: 100, width: 500, height: 400)

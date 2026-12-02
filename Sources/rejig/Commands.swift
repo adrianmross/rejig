@@ -628,6 +628,7 @@ extension Manager {
         result = (false, tiled.contains(a.first ?? "") ? "no tiled window to act on" : "unknown command: \(command)")
         break
       }
+      roomy = [:]  // the layout is being changed by hand: a window that won't fit is given room afresh
       switch a.first {
       case "move":
         guard let dir else { break }
