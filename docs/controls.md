@@ -4,7 +4,7 @@
 
 
 Option-h/j/k/l with `"keys": "vim"`, Control-Option-arrows by default, and
-workspaces 1 to 6. Service mode
+workspaces 1 to 9. Service mode
 (`Option-Shift-;`) shows `▦ service` in the menu bar; every service key returns
 to main mode.
 

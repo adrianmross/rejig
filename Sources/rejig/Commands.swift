@@ -59,6 +59,10 @@ extension Manager {
       schedule()
       return then(nil)
     }
+    guard spaces.exists(n) else {
+      NSSound.beep()
+      return then("no desktop \(n): this Mac has \(spaces.desktops). Add one in Mission Control")
+    }
     guard spaces.shortcut(n) != nil else {
       shortcutMissing(n)
       return then("the Switch to Desktop \(n) shortcut is off")
@@ -156,10 +160,6 @@ extension Manager {
     case "mode":
       mode = a.last ?? "main"
       bind()
-    case "press":
-      Hotkeys.press(a.last ?? "")  // for testing: a key combination typed by the app itself
-    case "enable-desktop-shortcuts":
-      spaces.enableShortcuts()
     case "marks":
       // for testing: where each tiled window's mark is drawn right now, by window number
       result = (
@@ -171,6 +171,10 @@ extension Manager {
             return ["id": Int(n), "x": m.minX, "y": m.minY, "w": m.width, "h": m.height]
           })
       )
+    case "press":
+      Hotkeys.press(a.last ?? "")  // for testing: a key combination typed by the app itself
+    case "enable-desktop-shortcuts":
+      spaces.enableShortcuts()
       onChange()
     case "reload-config":
       reload()
@@ -186,6 +190,11 @@ extension Manager {
       }
       guard let to else {
         result = (false, "no workspace to go to")
+        break
+      }
+      guard spaces.exists(to) else {
+        NSSound.beep()
+        result = (false, "no desktop \(to): this Mac has \(spaces.desktops). Add one in Mission Control")
         break
       }
       if spaces.switchTo(to, then: { reply($0, $0 ? "" : "workspace \(to) did not appear") }) {

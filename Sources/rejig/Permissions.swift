@@ -51,7 +51,7 @@ final class Onboarding: ObservableObject {
   }
 
   /// Desktops whose "Switch to Desktop N" shortcut is off.
-  var missing: [Int] { (1...max(spaces.desktops, 1)).prefix(6).filter { spaces.shortcut($0) == nil } }
+  var missing: [Int] { (1...max(spaces.desktops, 1)).prefix(9).filter { spaces.shortcut($0) == nil } }
 
   func check() {
     trusted = AXIsProcessTrusted()
