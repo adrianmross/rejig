@@ -3,7 +3,7 @@ APP := build/Rejig.app
 # signatures change with every build and macOS asks again.
 SIGN_ID ?= $(shell security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $$2; exit}')
 
-.PHONY: app test smoke install uninstall clean icon notarize
+.PHONY: app test smoke awkward install uninstall clean icon notarize
 
 app:
 	swift build -c release
@@ -41,6 +41,11 @@ test:
 smoke:
 	Scripts/smoke.sh
 
+# typical situations with windows that misbehave on purpose, on the agent screen
+awkward:
+	swift build
+	python3 Scripts/awkward.py
+
 install: app
 	-pkill -x rejig && sleep 1
 	mkdir -p ~/Applications
@@ -48,7 +53,7 @@ install: app
 	cp -R $(APP) ~/Applications/
 	mkdir -p ~/.local/bin
 	ln -sf ~/Applications/Rejig.app/Contents/MacOS/rejig ~/.local/bin/rejig
-	open ~/Applications/Rejig.app
+	open -g ~/Applications/Rejig.app
 
 uninstall:
 	-pkill -x rejig && sleep 1

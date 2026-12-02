@@ -59,6 +59,10 @@ extension Manager {
       schedule()
       return then(nil)
     }
+    guard spaces.exists(n) else {
+      NSSound.beep()
+      return then("no desktop \(n): this Mac has \(spaces.desktops). Add one in Mission Control")
+    }
     guard spaces.shortcut(n) != nil else {
       shortcutMissing(n)
       return then("the Switch to Desktop \(n) shortcut is off")
@@ -156,6 +160,26 @@ extension Manager {
     case "mode":
       mode = a.last ?? "main"
       bind()
+    case "marks":
+      // for testing: where each tiled window's mark is drawn right now, by window number
+      let fresh = Dictionary(windowNumbers().map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
+      result = (
+        true,
+        json(
+          rects.compactMap { id, r -> [String: Any]? in
+            guard let n = fresh[id] ?? numbers[id] else { return nil }
+            let m = markAt[id] ?? r
+            return ["id": Int(n), "x": m.minX, "y": m.minY, "w": m.width, "h": m.height]
+          }
+            // and what is known of every window, for when the two disagree
+            + wins.keys.sorted().map { id in
+              [
+                "known": id, "pid": Int(wins[id]!.pid), "number": numbers[id].map { Int($0) as Any } ?? NSNull(),
+                "laidOut": rects[id] != nil, "trees": trees.values.filter { $0.contains(id) }.count,
+                "alive": wins[id]!.frame != nil,
+              ]
+            })
+      )
     case "press":
       Hotkeys.press(a.last ?? "")  // for testing: a key combination typed by the app itself
     case "enable-desktop-shortcuts":
@@ -177,6 +201,11 @@ extension Manager {
         result = (false, "no workspace to go to")
         break
       }
+      guard spaces.exists(to) else {
+        NSSound.beep()
+        result = (false, "no desktop \(to): this Mac has \(spaces.desktops). Add one in Mission Control")
+        break
+      }
       if spaces.switchTo(to, then: { reply($0, $0 ? "" : "workspace \(to) did not appear") }) {
         result = nil
         // the marks belong to the desktop being left: off before the slide, not after it
@@ -192,7 +221,13 @@ extension Manager {
     case "split":
       // the focused window gives up half its tile to whatever is opened or picked next
       guard let id, let tree else { break }
-      armed = (id, tree, a.last == "down" ? .v : .h, Date())
+      cancelSplit()
+      let at = Date()
+      armed = (id, tree, a.last == "down" ? .v : .h, at)
+      // room is made at once: the empty half shows how the split will sit, and Escape gives it back
+      tree.split(id, with: Manager.hole, a.last == "down" ? .v : .h)
+      relayout()
+      DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.armed?.at == at { self.cancelSplit() } }
       if let onSplit { onSplit() } else { Hotkeys.press(config.launcher) }
     case "move-node-to-workspace":
       // --stay: the window goes, the user's workspace, focus and pointer come back
@@ -459,7 +494,20 @@ extension Manager {
     case "focus":
       // tiled and floating windows alike: whichever lies nearest that way
       if let dir, let id, let from = seen[id] {
-        if let to = nearest(from: from, dir, in: seen) {
+        // this display first: a window on another display is never "nearer" than one here. Past the edge,
+        // the display on that side, at the window last used there
+        let screens = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
+        func on(_ area: CGRect?) -> [Int: CGRect] {
+          seen.filter { area?.contains(CGPoint(x: $0.value.midX, y: $0.value.midY)) ?? true }
+        }
+        let here = screens.first { $0.value.contains(CGPoint(x: from.midX, y: from.midY)) }
+        var to = nearest(from: from, dir, in: on(here?.value))
+        if to == nil, let here, let i = nearest(from: here.value, dir, in: screens) {
+          let there = on(screens[i])
+          let last = active.first { $0.screen == NSScreen.screens[i] }?.tree.focused
+          to = last.flatMap { there[$0] == nil ? nil : $0 } ?? nearest(from: from, dir, in: there) ?? there.keys.min()
+        }
+        if let to {
           activate(to)
         } else {
           // nothing that way. A window lying over or under this one has no direction to it: step through those
@@ -542,12 +590,9 @@ extension Manager {
       }
       if config.cursorFollows { CGWarpMouseCursorPosition(CGPoint(x: r.midX, y: r.midY)) }
     case "stack":
-      // windows piled on the same spot, as snapping several to one place leaves them: next or prev of the pile
-      guard let id, let f = seen[id] else { break }
-      let pile = seen.filter {
-        abs($0.value.minX - f.minX) < 20 && abs($0.value.minY - f.minY) < 20 && abs($0.value.width - f.width) < 20
-          && abs($0.value.height - f.height) < 20
-      }.keys.sorted()
+      // windows sharing a spot, whether an accordion or several snapped to one place: next or prev of them
+      guard let id else { break }
+      let pile = pile(id)
       if pile.count > 1, let i = pile.firstIndex(of: id) {
         activate(pile[(i + (a.last == "prev" ? pile.count - 1 : 1)) % pile.count])
       }
@@ -592,10 +637,13 @@ extension Manager {
         result = (false, tiled.contains(a.first ?? "") ? "no tiled window to act on" : "unknown command: \(command)")
         break
       }
+      roomy = [:]  // the layout is being changed by hand: a window that won't fit is given room afresh
       switch a.first {
       case "move":
         guard let dir else { break }
-        if !tree.move(id, dir) { send([id], from: tree, toward: dir) }
+        // at the edge of the workspace it stays: another display is a key of its own (move-to-display),
+        // not what the same key does once a tile runs out of room
+        _ = tree.move(id, dir)
       case "join-with":
         if let dir { _ = tree.join(id, dir) }
       case "resize":
@@ -662,14 +710,14 @@ extension Manager {
   }
 
   /// At the edge of a workspace, "move" carries on to the monitor in that direction.
-  func send(_ windows: [Int], from tree: Tree, toward dir: Direction) {
-    guard let here = active.first(where: { $0.tree === tree })?.screen else { return }
-    let frames = Dictionary(uniqueKeysWithValues: active.indices.map { ($0, active[$0].screen.axFrame) })
-    guard let i = nearest(from: here.axFrame, dir, in: frames) else { return }
-    for w in windows {
-      tree.remove(w)
-      active[i].tree.insert(w)
-    }
+  /// The windows sharing a spot with `id`, in a steady order: its accordion, else those piled on its frame.
+  func pile(_ id: Int) -> [Int] {
+    if let p = trees.values.lazy.map({ $0.pile(id) }).first(where: { $0.count > 1 }) { return p }
+    guard let f = seen[id] else { return [] }
+    return seen.filter {
+      abs($0.value.minX - f.minX) < 20 && abs($0.value.minY - f.minY) < 20 && abs($0.value.width - f.width) < 20
+        && abs($0.value.height - f.height) < 20
+    }.keys.sorted()
   }
 
   func shortcutMissing(_: Int) {

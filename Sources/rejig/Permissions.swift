@@ -31,6 +31,16 @@ final class Onboarding: ObservableObject {
     self.spaces = spaces
     self.granted = granted
     self.changed = changed
+    // as in any app: Cmd-N opens another practice window, Cmd-W closes the one in front
+    NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] e in
+      guard manager.practising, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else { return e }
+      switch e.charactersIgnoringModifiers {
+      case "n": self.addPractice()
+      case "w" where self.practice.contains { $0 === e.window }: e.window?.close()
+      default: return e
+      }
+      return nil
+    }
     // macOS posts this whenever the Accessibility list changes: no polling
     DistributedNotificationCenter.default().addObserver(
       forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
@@ -41,7 +51,7 @@ final class Onboarding: ObservableObject {
   }
 
   /// Desktops whose "Switch to Desktop N" shortcut is off.
-  var missing: [Int] { (1...max(spaces.desktops, 1)).prefix(6).filter { spaces.shortcut($0) == nil } }
+  var missing: [Int] { (1...max(spaces.desktops, 1)).prefix(9).filter { spaces.shortcut($0) == nil } }
 
   func check() {
     trusted = AXIsProcessTrusted()
@@ -107,7 +117,7 @@ final class Onboarding: ObservableObject {
       w.setFrame(CGRect(x: v.maxX - 340, y: v.maxY - 420, width: 320, height: 400), display: true, animate: true)
       done = []
       // a split needs something to fill its new half: here a practice window, not the launcher
-      manager.onSplit = { [unowned self] in self.addPractice() }
+      manager.onSplit = { [unowned self] in self.fillSplit() }
       addPractice()
       return
     }
@@ -141,10 +151,60 @@ final class Onboarding: ObservableObject {
       rootView: PracticeView(o: self, n: n + 1, guide: guide, basics: step == .play && window != nil && n == 0))
     w.setContentSize(NSSize(width: 460, height: guide ? 360 : 300))
     practice.append(w)
+    // a window of ours is kept after closing, so Accessibility never calls it destroyed: we say so ourselves
+    NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
+      DispatchQueue.main.async {
+        manager.dirty.insert(getpid())
+        manager.schedule()
+      }
+    }
     manager.practising = true
     // one opened on another screen, for a script, must not take the keyboard from whoever is typing
     if screen == nil { w.makeKeyAndOrderFront(nil) } else { w.orderFrontRegardless() }
     return w
+  }
+
+  /// In place of the launcher: the new half goes to a practice window, picked from
+  /// the spare ones by number, or to a new one. Escape gives the half back.
+  private func fillSplit() {
+    practice.removeAll { !$0.isVisible }
+    guard let s = manager.armed else { return }
+    let tiled = Set(s.tree.windows.compactMap { manager.numbers[$0].map { Int($0) } })
+    let spare = practice.filter { !tiled.contains($0.windowNumber) }
+    manager.picking = true  // coming forward for the menu gives one of ours the focus: not the pick
+    resume = { manager.armed = (s.beside, s.tree, s.axis, Date()) }
+    let menu = NSMenu()
+    for w in spare + [nil] {
+      let item = NSMenuItem(
+        title: w?.title ?? "New Practice Window", action: #selector(pick(_:)),
+        keyEquivalent: w.map { String($0.title.suffix(1)) } ?? "n")
+      item.keyEquivalentModifierMask = []
+      item.target = self
+      item.representedObject = w
+      menu.addItem(item)
+    }
+    let f = manager.wins[s.beside]?.frame ?? .zero  // top-left origin: turned over for AppKit
+    let at = CGPoint(x: f.midX, y: (NSScreen.screens.first?.frame.height ?? 0) - f.midY)
+    // the menu holds the main thread while it is up: opened once the split command has returned
+    DispatchQueue.main.async {
+      NSApp.activate(ignoringOtherApps: true)
+      let picked = menu.popUp(positioning: nil, at: at, in: nil)
+      manager.picking = false
+      if !picked { manager.cancelSplit() }
+    }
+  }
+
+  private var resume: (() -> Void)?
+
+  @objc private func pick(_ item: NSMenuItem) {
+    resume?()
+    resume = nil
+    if let w = item.representedObject as? NSWindow {
+      w.makeKeyAndOrderFront(nil)
+      DispatchQueue.main.async { manager.focusChanged() }  // it may have been key already: no event then
+    } else {
+      addPractice()
+    }
   }
 
   func endPractice() {

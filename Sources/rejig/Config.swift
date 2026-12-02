@@ -135,7 +135,7 @@ struct Config: Decodable {
       main[move] = ["move \(dir)"]
       service[move] = ["join-with \(dir)", "mode main"]
     }
-    for n in 1...6 {
+    for n in 1...9 {
       main["\(mod)-\(n)"] = ["workspace \(n)"]
       main["\(mod)-shift-\(n)"] = ["move-node-to-workspace \(n)"]
     }
