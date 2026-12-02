@@ -4,7 +4,7 @@ import XCTest
 
 final class ConfigTests: XCTestCase {
   private func config(_ json: String) throws -> Config {
-    try JSONDecoder().decode(Config.self, from: Data(json.utf8))
+    try Config.decode(Data(json.utf8))
   }
 
   func testAnEmptyFileIsTheDefaults() throws {
@@ -14,6 +14,17 @@ final class ConfigTests: XCTestCase {
     XCTAssertFalse(c.edgeSnap)
     XCTAssertEqual(c.gaps.top, 7)
     XCTAssertEqual(c.modes["main"]?["ctrl-alt-left"], ["focus left"])
+  }
+
+  func testJSON5CommentsAndTrailingCommasRead() throws {
+    let c = try config("""
+      {
+        "$schema": "https://raw.githubusercontent.com/adrianmross/rejig/main/config.schema.json",
+        // a comment
+        gaps: { inner: 12, },
+      }
+      """)
+    XCTAssertEqual(c.gaps.inner, 12)
   }
 
   func testOneGapLeavesTheOthers() throws {
