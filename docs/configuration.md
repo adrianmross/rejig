@@ -1,0 +1,49 @@
+# Configuration
+
+[Back to the README](../README.md)
+
+
+"Settings…" in the ▦ menu (or `rejig settings`) covers gaps, borders, float rules, the menu-bar readout,
+new and fixed-size windows, borders, the direction-key preset, and every shortcut: click one, press
+the new keys. It writes `~/.config/rejig/config.json`, which can also be edited
+by hand; the file holds only the keys that differ from the defaults:
+
+```json
+{
+  "gaps": { "inner": 5, "top": 7, "left": 5, "bottom": 5, "right": 5, "accordion": 30 },
+  "float": ["keepassxc", "messages"],
+  "tile": ["com.mitchellh.ghostty"],
+  "border": { "active": "#E1E3E4", "inactive": "#494D64", "width": 5 },
+  "fixedSize": "float",
+  "menuBar": "all",
+  "menuBarIcon": false,
+  "keys": "macos",
+  "newWindows": "float",
+  "style": "highlight",
+  "launcher": "cmd-space",
+  "startup": [],
+  "modes": { "main": { "alt-enter": ["fullscreen"] } }
+}
+```
+
+`fixedSize` decides what happens to a window that won't take the size of its
+tile, like System Settings with its fixed width: `"float"` (default) takes it out
+of the layout, `"tile"` keeps it in at whatever size it does take. `menuBar` is
+`"all"` (every display's workspace), `"focused"` (one number) or `"icon"`;
+`menuBarIcon` adds the icon before the numbers. `animate` (default on) glides
+floating windows to where the snap keys send them; turn it off if an app stutters. `style` is `"highlight"` (borders),
+`"shadow"` (a glow round the focused window) or `"plain"`. `keys` picks the
+keybinding preset: `"macos"` (default) is Control-Option-arrows to focus and
+Control-Option-Shift-arrows to move, `"vim"` is Option-h/j/k/l,
+`"rex"` puts everything on Control-Command (numbers, `[` `]`, `D`), and presets
+saved from Settings live under `presets`. `newWindows` is what happens to a window opened after Rejig started:
+`"float"` (default) leaves it where and at the size macOS restored it until you
+toggle it into the layout (`Option-Control-F`), `"tile"` lays it out at once, which
+shows as a jump because a window can only be resized after it appears. Windows
+already open at launch, and apps in `tile`, are tiled either way. `highlight`
+turns the borders off. In
+`modes`, an empty list (`"alt-tab": []`) unbinds a default key.
+
+Bindings and commands are plain words (`alt-shift-h`, `move left`,
+`resize smart -50`, ...). Reload from Settings > General, or `Option-Shift-;` then `Esc`.
+
