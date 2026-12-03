@@ -97,6 +97,10 @@
       "type": "boolean",
       "description": "Put the icon before the numbers."
     },
+    "menuBarTiled": {
+      "type": "boolean",
+      "description": "Always show the icon, drawn with a hollow tile while the focused window floats."
+    },
     "newWindows": {
       "enum": [
         "float",
