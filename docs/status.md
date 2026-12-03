@@ -11,6 +11,7 @@ logic, but not yet exercised live.
 |---|---|---|
 | Tiles, auto root orientation | built | |
 | Accordion, 30 pt padding | built | |
+| Updating itself (Sparkle) | built | 2026-12-02: the signed bundle and feed are checked; no update has been taken yet |
 | Gaps 5 / top 7 | built | unit-tested |
 | Flatten and opposite-orientation normalization | built | unit-tested |
 | Focus h/j/k/l | working, partial | geometric nearest window, not a walk of the layout tree; includes floating windows |

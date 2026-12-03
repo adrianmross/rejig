@@ -22,7 +22,9 @@ notarize it and leaves `build/Rejig.zip` and `build/appcast.xml`.
 Rejig updates itself with [Sparkle](https://sparkle-project.org). Once a day it
 reads the feed at `releases/latest/download/appcast.xml`, downloads a newer
 release in the background, checks it against the public key in `Info.plist`
-(`SUPublicEDKey`) and installs it when Rejig next quits, or asks to restart.
+(`SUPublicEDKey`) and installs it when Rejig next quits. A build made with
+`make install` is replaced the same way once a release has a higher build
+number.
 `"updates": false` stops the daily look; "Check for Updates…" in the menu
 always works. The Homebrew cask is marked `auto_updates`, so brew leaves
 upgrades to the app.
