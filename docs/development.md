@@ -15,11 +15,28 @@ holds state, events and reconciling; `Commands.swift` is everything `rejig
 <command>` can do.
 
 `make notarize` builds, signs with the Developer ID in the keychain, has Apple
-notarize it and leaves `build/Rejig.zip` to hand to another Mac. Rejig asks
-GitHub once at launch and daily whether a newer release exists (`"updates":
-false` stops that) and says so in its menu; "Check for Updates…" opens the
-release page. Nothing installs itself: the new zip replaces the old app by hand.
+notarize it and leaves `build/Rejig.zip` and `build/appcast.xml`.
 
-## Releasing to Homebrew
+## Updates
 
-After a GitHub release with `Rejig.zip`, run `Scripts/bump-cask.sh <version>` to open the cask bump PR in adrianmross/homebrew-tap.
+Rejig updates itself with [Sparkle](https://sparkle-project.org). Once a day it
+reads the feed at `releases/latest/download/appcast.xml`, downloads a newer
+release in the background, checks it against the public key in `Info.plist`
+(`SUPublicEDKey`) and installs it when Rejig next quits. A build made with
+`make install` is replaced the same way once a release has a higher build
+number.
+`"updates": false` stops the daily look; "Check for Updates…" in the menu
+always works. The Homebrew cask is marked `auto_updates`, so brew leaves
+upgrades to the app.
+
+The private half of the signing key is in the login keychain of the Mac that
+releases ("Private key for signing Sparkle updates"). Without it no installed
+copy will accept a new release: export a copy with
+`.build/artifacts/sparkle/Sparkle/bin/generate_keys -x <file>` and keep it safe.
+
+## Releasing
+
+`make release`, on `main` after `CFBundleShortVersionString` and
+`CFBundleVersion` in `Info.plist` have both been raised, notarizes, signs the
+feed, publishes `Rejig.zip` and `appcast.xml` as GitHub release `v<version>`
+and starts the tap's bump job, which moves the cask to it for new installs.
