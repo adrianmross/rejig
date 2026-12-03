@@ -350,6 +350,30 @@ public func snap(_ frame: CGRect, in area: CGRect, _ dir: Direction, inner: CGFl
   return CGRect(x: x, y: y, width: w, height: height)
 }
 
+/// Two floating windows lying side by side act as tiles do: moving one toward the other trades their
+/// places, each keeping its size. Given the mover's `frame` and the `others`, the neighbour that lies
+/// directly beside it in `dir` (the same extent across, edges meeting within `gap`) and where both end up.
+public func trade(_ frame: CGRect, _ dir: Direction, with others: [Int: CGRect], gap: CGFloat) -> (id: Int, mover: CGRect, other: CGRect)? {
+  let h = dir.axis == .h
+  for (id, o) in others.sorted(by: { $0.key < $1.key }) {
+    let across = h ? abs(o.minY - frame.minY) + abs(o.height - frame.height) : abs(o.minX - frame.minX) + abs(o.width - frame.width)
+    let meet = h ? (dir.sign > 0 ? o.minX - frame.maxX : frame.minX - o.maxX) : (dir.sign > 0 ? o.minY - frame.maxY : frame.minY - o.maxY)
+    guard across < 12, meet > -12, meet < gap + 12 else { continue }
+    var (mover, other) = (frame, o)
+    if h {
+      let (lo, hi) = (min(frame.minX, o.minX), max(frame.maxX, o.maxX))
+      mover.origin.x = dir.sign > 0 ? hi - frame.width : lo
+      other.origin.x = dir.sign > 0 ? lo : hi - o.width
+    } else {
+      let (lo, hi) = (min(frame.minY, o.minY), max(frame.maxY, o.maxY))
+      mover.origin.y = dir.sign > 0 ? hi - frame.height : lo
+      other.origin.y = dir.sign > 0 ? lo : hi - o.height
+    }
+    return (id, mover, other)
+  }
+  return nil
+}
+
 /// Named places for a floating window: halves, quarters, thirds, two thirds,
 /// the whole area, or centred at its own size. Nil for a name it doesn't know.
 public func place(_ name: String, in area: CGRect, inner: CGFloat, size: CGSize) -> CGRect? {

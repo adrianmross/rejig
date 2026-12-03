@@ -26,8 +26,10 @@ Floating windows: the focus keys reach them like any other window. The move keys
 step a floating window around its display: each press moves
 it one step along that axis through near half, full span, far half. So left then
 up is the top-left quarter, right from there is the top half, right again the
-top-right quarter, and one more carries on to the next display. `fullscreen` on a
-floating window fills the display; again puts it back.
+top-right quarter, and one more carries on to the next display. Moved toward
+another floating window lying right beside it, the two trade places instead, as
+tiles would. `fullscreen` on a floating window fills the display; again puts it
+back.
 
 Named places work on any window: Control-Option
 with `U` `I` `J` `K` for the quarters, `D` `S` `G` for thirds, `E` `R` for two
