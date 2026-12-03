@@ -138,7 +138,7 @@
     },
     "updates": {
       "type": "boolean",
-      "description": "Check GitHub for a newer release."
+      "description": "Look daily for a newer release and install it."
     },
     "animate": {
       "type": "boolean",

@@ -15,9 +15,17 @@
   <key>CFBundleIconName</key>
   <string>AppIcon</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.3.0</string>
+  <string>0.3.1</string>
   <key>CFBundleVersion</key>
-  <string>3</string>
+  <string>4</string>
+  <key>SUFeedURL</key>
+  <string>https://github.com/adrianmross/rejig/releases/latest/download/appcast.xml</string>
+  <key>SUPublicEDKey</key>
+  <string>TgEqJpGiKMwG+h0bkxV4I8QAE3zvxClU54qLTM3Jqrk=</string>
+  <key>SUEnableAutomaticChecks</key>
+  <true/>
+  <key>SUAutomaticallyUpdate</key>
+  <true/>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
   <key>LSUIElement</key>

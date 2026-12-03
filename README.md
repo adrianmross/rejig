@@ -19,8 +19,9 @@ make install
 ```
 
 A notarized `Rejig.zip` is also attached to each
-[GitHub release](https://github.com/adrianmross/rejig/releases) (latest v0.2.0);
-unzip it and move it to `~/Applications`. Requires macOS 13 or later.
+[GitHub release](https://github.com/adrianmross/rejig/releases) (latest v0.3.1);
+unzip it and move it to `~/Applications`. Requires macOS 13 or later. Either
+way Rejig then looks daily for a newer release and installs it.
 
 ## First run
 

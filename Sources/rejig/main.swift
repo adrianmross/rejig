@@ -1,4 +1,5 @@
 import AppKit
+import Sparkle
 
 // `rejig focus left`: hand a command to the running app over its socket, like
 // the `rex` CLI, and wait for the answer: output on stdout, or the reason on
@@ -40,12 +41,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let menu = NSMenu()
     menu.delegate = self
     item.menu = menu
-    manager.onChange = { [unowned self] in self.refresh() }
-    // one question to GitHub at launch and each day after; "updates": false in the config asks nothing
-    if manager.config.updates {
-      lookForUpdate()
-      Timer.scheduledTimer(withTimeInterval: 86400, repeats: true) { [unowned self] _ in self.lookForUpdate() }
+    manager.onChange = { [unowned self] in
+      self.refresh()
+      if self.updater.updater.automaticallyChecksForUpdates != manager.config.updates {
+        self.updater.updater.automaticallyChecksForUpdates = manager.config.updates
+      }
     }
+    updater.updater.automaticallyChecksForUpdates = manager.config.updates
     manager.onShortcutMissing = { [unowned self] in self.onboarding.show() }
     manager.onRun = { [unowned self] in self.onboarding.ran($0) }
     manager.onEvent = { [unowned self] event, info in
@@ -265,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     menu.addItem(.separator())
     add("Settings…", #selector(openSettings), key: "cmd-comma")
     add("Copy Diagnostics", #selector(copyDiagnostics))
-    add(newer.map { "Update Available: \($0)…" } ?? "Check for Updates…", #selector(checkForUpdates))
+    add("Check for Updates…", #selector(checkForUpdates))
     menu.addItem(.separator())
     add("Quit", #selector(quit), key: "cmd-q")
   }
@@ -283,47 +285,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc private func quit() { NSApp.terminate(nil) }
 
   /// The newest release's tag, when it is past this build; the page it can be had from.
-  // ponytail: tells and shows the download, installs nothing. Replacing a running app safely is
-  // Sparkle's job; take that dependency if dragging a new copy into Applications gets tiresome.
-  private var newer: String?
-  private let releases = URL(string: "https://github.com/adrianmross/rejig/releases/latest")!
-
-  private func lookForUpdate(then: ((Bool) -> Void)? = nil) {
-    let api = URL(string: "https://api.github.com/repos/adrianmross/rejig/releases/latest")!
-    URLSession.shared.dataTask(with: api) { data, _, _ in
-      let tag = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["tag_name"] as? String
-      DispatchQueue.main.async {
-        let mine = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
-        let theirs = tag.map { $0.hasPrefix("v") ? String($0.dropFirst()) : $0 }
-        self.newer = theirs.flatMap { $0.compare(mine, options: .numeric) == .orderedDescending ? $0 : nil }
-        then?(tag != nil)
-      }
-    }.resume()
-  }
-
-  /// Installed by `brew install --cask`: brew owns the upgrade, so say that instead of opening the page.
-  private var viaBrew: Bool {
-    ["/opt/homebrew/Caskroom/rejig", "/usr/local/Caskroom/rejig"].contains { FileManager.default.fileExists(atPath: $0) }
-  }
-
-  private func offerUpdate() {
-    guard viaBrew else { return _ = NSWorkspace.shared.open(releases) }
-    let alert = NSAlert()
-    alert.messageText = "Rejig \(newer ?? "") is available"
-    alert.informativeText = "Installed with Homebrew. Update with:\n\nbrew upgrade --cask rejig"
-    NSApp.activate(ignoringOtherApps: true)
-    alert.runModal()
-  }
+  // Sparkle looks daily, downloads a newer release, checks its signature against SUPublicEDKey and swaps
+  // the app. "updates": false in the config stops the looking; the menu item still works.
+  private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
   @objc private func checkForUpdates() {
-    if newer != nil { return offerUpdate() }
-    lookForUpdate { reached in
-      if self.newer != nil { return self.offerUpdate() }
-      let alert = NSAlert()
-      alert.messageText = reached ? "Rejig is up to date" : "Couldn't reach GitHub to check"
-      NSApp.activate(ignoringOtherApps: true)
-      alert.runModal()
-    }
+    NSApp.activate(ignoringOtherApps: true)
+    updater.checkForUpdates(nil)
   }
 
   @objc private func copyDiagnostics() {

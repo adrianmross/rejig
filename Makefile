@@ -12,7 +12,11 @@ ifeq ($(strip $(SIGN_ID)),)
 SIGN_ID := $(shell security find-certificate -c "Rejig Local Code Signing" >/dev/null 2>&1 && echo "Rejig Local Code Signing")
 endif
 
-.PHONY: app test smoke awkward install uninstall clean icon notarize
+SIGN = $(if $(SIGN_ID),$(SIGN_ID),-)
+SPARKLE = $(APP)/Contents/Frameworks/Sparkle.framework
+TOOLS = .build/artifacts/sparkle/Sparkle/bin
+
+.PHONY: app test smoke awkward install uninstall clean icon notarize release
 
 app:
 	swift build -c release
@@ -22,7 +26,13 @@ app:
 	cp Info.plist $(APP)/Contents/Info.plist
 	mkdir -p $(APP)/Contents/Resources
 	cp Resources/AppIcon.icns Resources/Assets.car $(APP)/Contents/Resources/
-	codesign --force --options runtime --sign "$(if $(SIGN_ID),$(SIGN_ID),-)" $(APP)
+	mkdir -p $(APP)/Contents/Frameworks
+	cp -R .build/release/Sparkle.framework $(APP)/Contents/Frameworks/
+	install_name_tool -add_rpath @executable_path/../Frameworks $(APP)/Contents/MacOS/rejig
+	# Sparkle's helpers are signed inside out, as its documentation orders, then the app around them
+	for f in XPCServices/Installer.xpc XPCServices/Downloader.xpc Autoupdate Updater.app ""; do \
+		codesign --force --options runtime --sign "$(SIGN)" $(SPARKLE)/Versions/B/$$f || exit 1; done
+	codesign --force --options runtime --sign "$(SIGN)" $(APP)
 
 # Redraws the icon's layers from Scripts/icon.swift and compiles Resources/AppIcon.icon
 # (an Icon Composer document) into Assets.car, plus AppIcon.icns for macOS before 26.
@@ -41,7 +51,17 @@ notarize: app
 	ditto -c -k --keepParent $(APP) build/Rejig.zip
 	xcrun notarytool submit build/Rejig.zip $(NOTARY) --wait
 	xcrun stapler staple $(APP)
-	ditto -c -k --keepParent $(APP) build/Rejig.zip
+	rm -rf build/feed && mkdir -p build/feed
+	ditto -c -k --keepParent $(APP) build/feed/Rejig.zip
+	# the feed Sparkle reads: signed with the key generate_keys left in the login keychain
+	$(TOOLS)/generate_appcast build/feed --download-url-prefix https://github.com/adrianmross/rejig/releases/download/v$(VERSION)/
+	cp build/feed/Rejig.zip build/feed/appcast.xml build/
+
+# The version in Info.plist, notarized, as a GitHub release; then the tap's job moves the cask to it.
+VERSION = $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+release: notarize
+	gh release create v$(VERSION) build/Rejig.zip build/appcast.xml --target "$$(git rev-parse HEAD)" --generate-notes
+	gh workflow run bump-formulae.yml -R adrianmross/homebrew-tap
 
 test:
 	swift test
