@@ -1,7 +1,16 @@
 APP := build/Rejig.app
 # A real identity keeps the Accessibility grant across rebuilds; ad-hoc ("-")
-# signatures change with every build and macOS asks again.
+# signatures change with every build and macOS asks again. Prefers a Developer
+# ID, then any other signing identity, then a self-signed "Rejig Local Code
+# Signing" cert (Scripts/make-local-signing-cert.sh creates one); self-signed
+# certs don't pass find-identity's policy check, so match by name.
 SIGN_ID ?= $(shell security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $$2; exit}')
+ifeq ($(strip $(SIGN_ID)),)
+SIGN_ID := $(shell security find-identity -v -p codesigning | awk -F'"' '/./ {print $$2; exit}')
+endif
+ifeq ($(strip $(SIGN_ID)),)
+SIGN_ID := $(shell security find-certificate -c "Rejig Local Code Signing" >/dev/null 2>&1 && echo "Rejig Local Code Signing")
+endif
 
 .PHONY: app test smoke awkward install uninstall clean icon notarize
 

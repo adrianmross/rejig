@@ -22,8 +22,10 @@ could not be registered, reconcile timings, and every tiled window per display.
   paused when it finds another tiling manager running). Check the menu.
 - **Beep on Option-number.** That desktop's shortcut is off; the setup panel opens.
 - **Option-number does nothing.** That desktop doesn't exist; add it in Mission Control.
-- **Permission asked again after a rebuild.** The build was ad-hoc signed. Pass
-  an identity: `make install SIGN_ID="Developer ID Application: ..."`.
+- **Permission asked again after a rebuild.** The build was ad-hoc signed.
+  `make` picks a Developer ID or a self-signed `Rejig Local Code Signing` cert
+  when either exists — `Scripts/make-local-signing-cert.sh` creates one — or
+  pass an identity: `make install SIGN_ID="Developer ID Application: ..."`.
 - **Reconciles are slow.** The diagnostics name the slowest apps to answer. An
   app that times out is skipped until it next does something.
 
