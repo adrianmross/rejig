@@ -3,7 +3,7 @@
 [Back to the README](../README.md)
 
 
-Status as of 2026-11-17 on macOS 27.2.1 (rows dated 2026-11-21 are later; the current release is v0.2.0, 2026-11-22, which needs macOS 13 or later to run). "Working" was exercised live on this
+Status as of 2026-11-17 on macOS 27.2.1 (rows dated 2026-11-21 are later; the current release is v0.3.1, 2026-12-02, which needs macOS 13 or later to run). "Working" was exercised live on this
 Mac through the CLI. "Built" means implemented, and unit-tested where it is pure
 logic, but not yet exercised live.
 

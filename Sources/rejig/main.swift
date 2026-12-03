@@ -283,15 +283,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc private func quit() { NSApp.terminate(nil) }
 
   /// The newest release's tag, when it is past this build; the page it can be had from.
-  // ponytail: tells and shows the download, installs nothing. Replacing a running app safely is
-  // Sparkle's job; take that dependency if dragging a new copy into Applications gets tiresome.
+  // ponytail: a Homebrew install upgrades itself by asking brew, on a button. A copy from the zip is only
+  // told and shown the download: replacing a running app safely is Sparkle's job, take it if that tires.
   private var newer: String?
   private let releases = URL(string: "https://github.com/adrianmross/rejig/releases/latest")!
 
   private func lookForUpdate(then: ((Bool) -> Void)? = nil) {
-    let api = URL(string: "https://api.github.com/repos/adrianmross/rejig/releases/latest")!
+    // a Homebrew install asks what brew can give it, the cask, which trails a release by up to a few hours
+    let api = URL(
+      string: brew != nil
+        ? "https://raw.githubusercontent.com/adrianmross/homebrew-tap/main/Casks/rejig.rb"
+        : "https://api.github.com/repos/adrianmross/rejig/releases/latest")!
+    let viaBrew = brew != nil
     URLSession.shared.dataTask(with: api) { data, _, _ in
-      let tag = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["tag_name"] as? String
+      let tag =
+        viaBrew
+        ? data.flatMap { String(data: $0, encoding: .utf8) }.flatMap { cask in
+          cask.range(of: #"version "[0-9.]+""#, options: .regularExpression).map { String(cask[$0].dropFirst(9).dropLast()) }
+        }
+        : data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["tag_name"] as? String
       DispatchQueue.main.async {
         let mine = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0"
         let theirs = tag.map { $0.hasPrefix("v") ? String($0.dropFirst()) : $0 }
@@ -301,18 +311,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }.resume()
   }
 
-  /// Installed by `brew install --cask`: brew owns the upgrade, so say that instead of opening the page.
-  private var viaBrew: Bool {
-    ["/opt/homebrew/Caskroom/rejig", "/usr/local/Caskroom/rejig"].contains { FileManager.default.fileExists(atPath: $0) }
+  /// The brew that installed this copy, when one did: brew owns the upgrade then. A build run from
+  /// anywhere else is not brew's, even with the cask installed beside it.
+  private var brew: String? {
+    guard Bundle.main.bundlePath == "/Applications/Rejig.app" else { return nil }
+    return ["/opt/homebrew", "/usr/local"].first { FileManager.default.fileExists(atPath: $0 + "/Caskroom/rejig") }.map { $0 + "/bin/brew" }
   }
 
   private func offerUpdate() {
-    guard viaBrew else { return _ = NSWorkspace.shared.open(releases) }
+    guard let brew else { return _ = NSWorkspace.shared.open(releases) }
     let alert = NSAlert()
     alert.messageText = "Rejig \(newer ?? "") is available"
-    alert.informativeText = "Installed with Homebrew. Update with:\n\nbrew upgrade --cask rejig"
+    alert.informativeText = "Homebrew will upgrade it, then Rejig restarts. Windows keep their places."
+    alert.addButton(withTitle: "Upgrade and Restart")
+    alert.addButton(withTitle: "Later")
     NSApp.activate(ignoringOtherApps: true)
-    alert.runModal()
+    guard alert.runModal() == .alertFirstButtonReturn else { return }
+    // outlives us: brew swaps the app, and only when that worked is this copy ended and the new one opened
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.arguments = [
+      "-c", #"{ "$0" update; "$0" upgrade --cask rejig && { pkill -x rejig; sleep 1; open -g /Applications/Rejig.app; }; } >"$HOME/Library/Logs/rejig-upgrade.log" 2>&1"#,
+      brew,
+    ]
+    try? p.run()
   }
 
   @objc private func checkForUpdates() {

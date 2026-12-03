@@ -12,7 +12,7 @@ ifeq ($(strip $(SIGN_ID)),)
 SIGN_ID := $(shell security find-certificate -c "Rejig Local Code Signing" >/dev/null 2>&1 && echo "Rejig Local Code Signing")
 endif
 
-.PHONY: app test smoke awkward install uninstall clean icon notarize
+.PHONY: app test smoke awkward install uninstall clean icon notarize release
 
 app:
 	swift build -c release
@@ -42,6 +42,12 @@ notarize: app
 	xcrun notarytool submit build/Rejig.zip $(NOTARY) --wait
 	xcrun stapler staple $(APP)
 	ditto -c -k --keepParent $(APP) build/Rejig.zip
+
+# The version in Info.plist, notarized, as a GitHub release; then the tap's job moves the cask to it.
+VERSION = $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+release: notarize
+	gh release create v$(VERSION) build/Rejig.zip --target "$$(git rev-parse HEAD)" --generate-notes
+	gh workflow run bump-formulae.yml -R adrianmross/homebrew-tap
 
 test:
 	swift test
