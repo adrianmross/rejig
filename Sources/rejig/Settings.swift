@@ -14,10 +14,12 @@ final class Settings {
     tabs.tabStyle = .toolbar
     let names = [
       ("General", "gearshape"), ("Appearance", "paintbrush"), ("Keybindings", "keyboard"),
-      ("Apps", "macwindow.on.rectangle"),
+      ("Apps", "macwindow.on.rectangle"), ("Tips", "lightbulb"),
     ]
     for (name, symbol) in names {
-      let host = NSHostingController(rootView: SettingsView(tab: name))
+      let host =
+        name == "Tips"
+        ? NSHostingController(rootView: AnyView(TipsView())) : NSHostingController(rootView: AnyView(SettingsView(tab: name)))
       host.title = name  // the window takes the selected tab's title
       host.sizingOptions = []  // the window sets the size; otherwise it opens smaller than the form and crops it
       let item = NSTabViewItem(viewController: host)
@@ -40,6 +42,8 @@ final class Settings {
     w.makeKeyAndOrderFront(nil)
     manager.look()
   }
+
+  func close() { window?.close() }
 }
 
 private let builtIn = [("macos", "macOS  ⌃⌥ arrows"), ("vim", "Vim  ⌥ h j k l"), ("rex", "Rex  ⌃⌘ numbers, [ ], D")]
@@ -274,7 +278,7 @@ private struct SettingsView: View {
     ForEach(["Focus", "Move", "Snap", "Split", "Workspaces", "Layout"], id: \.self) { group in
       Section(group) { ForEach(main.filter { category($0) == group }, id: \.self) { row("main", $0) } }
     }
-    Section("Service mode, after \(glyphs(key("main", ["mode service"])))") {
+    Section("Service mode \(serviceGlyph), after \(glyphs(key("main", ["mode service"])))") {
       ForEach(commands("service"), id: \.self) { row("service", $0) }
     }
   }
@@ -629,6 +633,9 @@ func title(_ cmds: [String]) -> String {
 private func glyphs(_ binding: String?) -> String { binding == nil ? "—" : keys(binding).joined() }
 
 /// "ctrl-alt-left" -> ["⌃", "⌥", "←"], one entry per key
+/// Service mode's key, drawn as one symbol wherever a key is pressed after it.
+let serviceGlyph = "✦"
+
 func keys(_ binding: String?) -> [String] {
   let g = [
     "ctrl": "⌃", "alt": "⌥", "shift": "⇧", "cmd": "⌘", "left": "←", "right": "→", "up": "↑", "down": "↓",
