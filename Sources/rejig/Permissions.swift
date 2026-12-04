@@ -744,7 +744,7 @@ private struct Check: View {
     let main = modes["main"] ?? [:]
     if let k = main.first(where: { $0.value == [command] })?.key { return keys(k) }
     if let app = Tip.appKeys[command] { return app }
-    if let into = main.first(where: { $0.value == ["mode service"] })?.key,
+    if main.first(where: { $0.value == ["mode service"] }) != nil,
       let k = (modes["service"] ?? [:]).first(where: { $0.value.first == command })?.key
     {
       return [serviceGlyph] + keys(k)
