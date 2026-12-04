@@ -8,31 +8,69 @@ import AppKit
 ///   border belongs to. Window shadows fall on it and dim it.
 /// - one just above normal windows redraws the focused window's border, outside
 ///   its frame only, so the active colour is exact. The focused window is in
-///   front, so this never covers another window's content.
+///   front, so this never covers another window's content. It is only ever as
+///   big as the mark needs: a window above everything that covers a whole
+///   Space reads to Mission Control as the Space's surface, and its strip
+///   thumbnail paints just that.
 ///
 /// A floating window is marked only while it has focus: any other time its
 /// border would sit under, or over, whatever it overlaps.
 final class Borders {
   private var overlays: [(window: NSWindow, view: BorderView, screen: Int)] = []
+  private var layout = (screens: [CGRect](), on: false)
 
   /// `covers`: the windows in front of the focused one, which its mark must not be painted across.
   func update(
     _ rects: [(rect: CGRect, active: Bool)], _ style: Config.Border, glow: Bool = false, covers: [CGRect] = []
   ) {
     let screens = NSScreen.screens
-    if overlays.map(\.window.frame) != screens.flatMap({ [$0.frame, $0.frame] }) {
+    // a window above everything that covers a whole Space reads to Mission
+    // Control as the Space's surface, and its strip thumbnail paints just
+    // that — leaving the real windows out. The underlay stays put below
+    // every window where it's harmless; the overlay with the focused
+    // window's mark is only ever as big as the mark needs.
+    let want = (screens.map(overlayFrame), style.width > 0)
+    if layout != want {
+      layout = want
       overlays.forEach { $0.window.close() }
-      overlays = style.width > 0 ? screens.indices.flatMap { i in [false, true].map { overlay(i, above: $0) } } : []
+      overlays = style.width > 0
+        ? screens.indices.flatMap { i in
+          [overlay(i, above: false, rect: overlayFrame(screens[i])), overlay(i, above: true)]
+        } : []
     }
     for o in overlays {
       let area = screens[o.screen].axFrame
-      let origin = area.origin
       o.view.style = style
       o.view.glow = glow
-      o.view.covers = o.view.above ? covers.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) } : []
-      // each display draws its own windows only: a halo at the edge would spill onto the display next door
-      o.view.rects = rects.filter { ($0.active || !o.view.above) && area.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) }
-        .map { ($0.rect.offsetBy(dx: -origin.x, dy: -origin.y), $0.active) }
+      // the mark needs a window just wide enough for the ring or halo past
+      // the frame, clamped a point shy of the display so it can never cover
+      // the Space. When the focused window fills the display anyway, that
+      // box still covers it — the mark is hidden and the halo falls back to
+      // the underlay, peeking out from under the window at the edges.
+      let mark = rects.first(where: { $0.active && area.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) })?.rect
+      let box = mark.map {
+        $0.insetBy(dx: -style.width * 4 - 16, dy: -style.width * 4 - 16).intersection(area.insetBy(dx: 1, dy: 1))
+      }
+      let covering = box.map { $0.width >= area.width - 8 && $0.height >= area.height - 8 } ?? false
+      if o.view.above {
+        guard let mark, let box, !covering else {
+          o.window.orderOut(nil)
+          o.view.rects = []
+          continue
+        }
+        o.window.setFrame(screens[0].flipped(box), display: false)
+        o.window.orderFrontRegardless()
+        let origin = screens[o.screen].flipped(o.window.frame).origin
+        o.view.covers = covers.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
+        o.view.rects = [(mark.offsetBy(dx: -origin.x, dy: -origin.y), true)]
+      } else {
+        o.view.underGlow = covering
+        let origin = screens[o.screen].flipped(o.window.frame).origin
+        o.view.covers = []
+        // each display draws its own windows only: a halo at the edge would spill onto the display next door
+        o.view.rects = rects.filter { area.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) }
+          .map { ($0.rect.offsetBy(dx: -origin.x, dy: -origin.y), $0.active) }
+      }
       if o.window.alphaValue == 0 {
         o.view.displayIfNeeded()  // never a frame of what was drawn before
         o.window.alphaValue = 1
@@ -43,9 +81,16 @@ final class Borders {
   /// The focused window's mark off at once: nothing is drawn, the window server just stops showing it.
   func dim() { overlays.filter { $0.view.above }.forEach { $0.window.alphaValue = 0 } }
 
-  private func overlay(_ screen: Int, above: Bool) -> (NSWindow, BorderView, Int) {
-    let w = NSWindow(
-      contentRect: NSScreen.screens[screen].frame, styleMask: .borderless, backing: .buffered, defer: false)
+  /// The display's frame, one point shy on every side. An overlay exactly
+  /// covering the screen reads to Mission Control as the Space's surface, and
+  /// every redraw then rewrites the desktop's strip thumbnail to just what we
+  /// paint — leaving its real windows out. One point off keeps it a mere window.
+  private func overlayFrame(_ screen: NSScreen) -> CGRect {
+    screen.frame.insetBy(dx: 1, dy: 1)
+  }
+
+  private func overlay(_ screen: Int, above: Bool, rect: CGRect = .zero) -> (NSWindow, BorderView, Int) {
+    let w = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
     let view = BorderView()
     view.above = above
     w.isReleasedWhenClosed = false
@@ -54,10 +99,10 @@ final class Borders {
     w.hasShadow = false
     w.ignoresMouseEvents = true
     w.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + (above ? 1 : -1))
-    // transient: on every Space, and put away with the windows when Mission Control shows them all
+    // transient: put away with the windows when Mission Control shows them all
     w.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
     w.contentView = view
-    w.orderFrontRegardless()
+    if !rect.isEmpty { w.orderFrontRegardless() }
     return (w, view, screen)
   }
 }
@@ -66,6 +111,7 @@ private final class BorderView: NSView {
   var above = false
   var style = Config.Border()
   var glow = false  // a soft halo round the focused window instead of hard borders
+  var underGlow = false  // the mark window can't fly: the halo shows under it instead
   var covers: [CGRect] = []
   var rects: [(CGRect, Bool)] = [] {
     didSet { needsDisplay = true }
@@ -86,7 +132,7 @@ private final class BorderView: NSView {
     // inactive first, so the active colour wins where neighbours share a gap
     for (rect, active) in rects.sorted(by: { !$0.1 && $1.1 }) {
       if glow {
-        guard above, active else { continue }
+        guard above || underGlow, active else { continue }
         let window = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
         let outside = NSBezierPath(rect: bounds)
         outside.append(window)
