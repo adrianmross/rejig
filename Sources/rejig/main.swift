@@ -60,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     manager.agentScreen.onProblem = { manager.note($0) }
     manager.agentScreen.onShown = { manager.resolve("agent screen") }
     onboarding.openSettings = { [unowned self] in self.settings.show("Keybindings") }
+    manager.openSettings = { [unowned self] in self.settings.show($0) }
     Tips.start = { [unowned self] tip in
       self.settings.close()
       self.onboarding.start(tip)

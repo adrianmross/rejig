@@ -88,6 +88,7 @@ final class Manager {
     }
   }
   var onChange: () -> Void = {}
+  var openSettings: (String) -> Void = { _ in }  // a Settings tab, by name: set by the app delegate
   var onShortcutMissing: () -> Void = {}
   var onRun: (String) -> Void = { _ in }  // every command, for the welcome's checklist
   var intercept: (String) -> Bool = { _ in false }  // the welcome's basics keep commands off the user's windows

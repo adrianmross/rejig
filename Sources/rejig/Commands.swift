@@ -160,6 +160,8 @@ extension Manager {
     case "mode":
       mode = a.last ?? "main"
       bind()
+    case "settings":
+      openSettings(a.count > 1 ? a[1] : "General")
     case "marks":
       // for testing: where each tiled window's mark is drawn right now, by window number
       let fresh = Dictionary(windowNumbers().map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
@@ -744,7 +746,14 @@ extension Manager {
   }
 
   func bind() {
-    let table = paused ? [:] : config.modes[mode] ?? [:]
+    var table = paused ? [:] : config.modes[mode] ?? [:]
+    if !paused, mode != "main" {
+      // the key that opened this mode closes it again, and Cmd-Comma opens its keys in Settings
+      for (key, commands) in config.modes["main"] ?? [:] where commands == ["mode \(mode)"] && table[key] == nil {
+        table[key] = ["mode main"]
+      }
+      if table["cmd-comma"] == nil { table["cmd-comma"] = ["mode main", "settings Keybindings"] }
+    }
     let refused = hotkeys.set(
       table.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { key, commands in
         // hop off the Carbon callback first: a "mode" command re-registers every hotkey
