@@ -291,6 +291,8 @@ final class Manager {
       let at = CGPoint(x: NSEvent.mouseLocation.x, y: NSScreen.screens[0].frame.maxY - NSEvent.mouseLocation.y)
       if let lit = self.lit, CGRect(x: lit.minX, y: lit.minY, width: 64, height: 34).contains(at) {
         self.unmark()
+      } else if self.rects.values.contains(where: { CGRect(x: $0.minX, y: $0.minY, width: 64, height: 34).contains(at) }) {
+        self.lookSoon()  // the same buttons on a tiled window that is not the marked one
       } else if self.pressed {
         self.drawBorders()  // let go somewhere else: the mark is back
       }
@@ -313,7 +315,7 @@ final class Manager {
       // Command-W: some apps (Safari) are slow to say a window closed, or never do. The window server's
       // list shows it gone once the fade is over, so look then rather than wait for the app
       if e.keyCode == 13, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
-        for wait in [0.3, 0.7, 1.55] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.schedule() } }
+        self.lookSoon()
       }
     }
     // never run two window managers against the same windows
@@ -884,7 +886,14 @@ final class Manager {
     borders.dim()
     // told by the app that it is gone: lay out now. Otherwise it is busy animating and would only keep us waiting
     if id != nil { schedule() }
-    for wait in [0.7, 1.55] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.schedule() } }
+    lookSoon()
+  }
+
+  /// After a close or minimize the app may never tell us of: the window server's list shows the window gone
+  /// when its fade ends, so look as that happens and a few times after. A look that finds nothing changed
+  /// asks no app anything.
+  func lookSoon() {
+    for wait in [0.2, 0.35, 0.5, 0.7, 1.55] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.schedule() } }
   }
 
   func drawBorders() {

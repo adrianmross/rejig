@@ -131,6 +131,19 @@ final class TreeTests: XCTestCase {
     XCTAssertEqual(place("bottom-half", in: a, inner: 5, size: s)!.width, a.width)
   }
 
+  func testFloatingNeighboursTradePlaces() {
+    let left = CGRect(x: 0, y: 0, width: 600, height: 800), right = CGRect(x: 605, y: 0, width: 300, height: 800)
+    let t = trade(left, .right, with: [7: right], gap: 5)
+    XCTAssertEqual(t?.id, 7)
+    XCTAssertEqual(t?.mover, CGRect(x: 305, y: 0, width: 600, height: 800))  // each keeps its size
+    XCTAssertEqual(t?.other, CGRect(x: 0, y: 0, width: 300, height: 800))
+    XCTAssertNil(trade(left, .left, with: [7: right], gap: 5))  // nothing on that side
+    XCTAssertNil(trade(left, .up, with: [7: right], gap: 5))
+    XCTAssertNil(trade(left, .right, with: [7: right.offsetBy(dx: 0, dy: 200)], gap: 5))  // not level with it
+    let below = CGRect(x: 0, y: 805, width: 600, height: 400)
+    XCTAssertEqual(trade(below, .up, with: [3: left], gap: 5)?.mover.minY, 0)
+  }
+
   func testSnapWalksHalvesQuartersAndDisplays() {
     let a = CGRect(x: 0, y: 0, width: 1005, height: 605), b = CGRect(x: 1005, y: 0, width: 1005, height: 605)
     var f = snap(CGRect(x: 300, y: 200, width: 400, height: 300), in: a, .left, inner: 5)
