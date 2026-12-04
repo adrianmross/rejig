@@ -60,6 +60,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     manager.agentScreen.onProblem = { manager.note($0) }
     manager.agentScreen.onShown = { manager.resolve("agent screen") }
     onboarding.openSettings = { [unowned self] in self.settings.show("Keybindings") }
+    Tips.start = { [unowned self] tip in
+      self.settings.close()
+      self.onboarding.start(tip)
+    }
     refresh()
     onboarding.check()
     let failure = server.start { [unowned self] command, caller, reply in
@@ -76,6 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           self.onboarding.allPresets = true
         }
       case "onboarding": self.onboarding.show()
+      case "tip":
+        // "tip snap" plays that tip; "tip" alone lists them
+        guard words.count > 1 else { return reply(true, Tips.all.map(\.id).joined(separator: "\n")) }
+        guard let tip = Tips.all.first(where: { $0.id == words[1] }) else { return reply(false, "no tip \(words[1])") }
+        Tips.start(tip)
       case "practice":
         // a spare window to try things on; prints its window number. "--agent-screen" opens it there,
         // "--tile" puts it in the layout, "close" closes them all

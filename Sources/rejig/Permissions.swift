@@ -20,6 +20,8 @@ final class Onboarding: ObservableObject {
   @Published var nudging = false  // Settings was opened: point at the drag
   @Published var keys = manager.config.keys
   @Published var allPresets = false  // the keys step is showing its full list
+  @Published var tip: Tip?  // the tip the corner checklist is playing, if any
+  private var settingUp = false  // our own commands, laying out a tip's windows: nothing to tick
   var openSettings: () -> Void = {}
   private var touring = false
   private var window: NSWindow?
@@ -68,7 +70,15 @@ final class Onboarding: ObservableObject {
   }
 
   /// `.hello` plays the whole welcome; `.setup` is only the two rows.
+  /// Plays a tip: its steps in the corner, on practice windows of its own.
+  func start(_ t: Tip) {
+    endPractice()
+    tip = t
+    show(.deep)
+  }
+
   func show(_ at: Step = .setup) {
+    if at != .deep { tip = nil }
     touring = at == .hello
     keys = manager.config.keys
     allPresets = false
@@ -91,6 +101,7 @@ final class Onboarding: ObservableObject {
         [unowned self] _ in
         UserDefaults.standard.set(true, forKey: "welcomed")
         self.window = nil
+        self.tip = nil
         self.endPractice()
       }
       window = w
@@ -114,11 +125,26 @@ final class Onboarding: ObservableObject {
     guard let w = window, let v = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
     if step != .play || !practice.isEmpty { endPractice() }
     if step == .deep {
-      w.setFrame(CGRect(x: v.maxX - 340, y: v.maxY - 420, width: 320, height: 400), display: true, animate: true)
+      let h = CGFloat(tip.map { 170 + $0.steps.count * 34 } ?? 400)
+      w.setFrame(CGRect(x: v.maxX - 360, y: v.maxY - h - 20, width: 340, height: h), display: true, animate: true)
       done = []
       // a split needs something to fill its new half: here a practice window, not the launcher
       manager.onSplit = { [unowned self] in self.fillSplit() }
-      addPractice()
+      let windows = (0..<(tip?.windows ?? 1)).compactMap { _ in addPractice() }
+      if tip?.tiled == true {
+        // into the layout, one after another, once Rejig has met them
+        settingUp = true
+        func tile(_ rest: ArraySlice<NSWindow>) {
+          guard let w = rest.first else {
+            settingUp = false
+            return
+          }
+          manager.run("layout floating tiling --window-id \(w.windowNumber)") { _, _ in
+            DispatchQueue.main.async { tile(rest.dropFirst()) }
+          }
+        }
+        after(0.4) { tile(windows[...]) }
+      }
       return
     }
     if w.frame.width != 680 {
@@ -136,7 +162,7 @@ final class Onboarding: ObservableObject {
     practice.removeAll { !$0.isVisible }
     guard practice.count < 6, let v = (screen ?? window?.screen ?? NSScreen.main)?.visibleFrame else { return nil }
     let n = practice.count
-    let guide = step == .deep && window != nil && n == 0  // the longer practice's first one says what to try on it
+    let guide = step == .deep && window != nil && n == 0 && tip == nil  // the longer practice's first one says what to try on it
     let w = NSWindow(
       // left of the welcome while it is full size, so the two don't cover each other
       contentRect: CGRect(
@@ -250,7 +276,15 @@ final class Onboarding: ObservableObject {
 
   /// A command just ran: tick it off the practice checklist.
   func ran(_ command: String) {
-    guard step == .deep, window != nil, let word = command.split(separator: " ").first else { return }
+    guard step == .deep, window != nil, !settingUp, let word = command.split(separator: " ").first else { return }
+    if let tip {
+      // the first step not yet done that this command makes
+      if let i = tip.steps.indices.first(where: { !done.contains("\($0)") && command.hasPrefix(tip.steps[$0].match ?? tip.steps[$0].command) }) {
+        done.insert("\(i)")
+        if done.count == tip.steps.count { Tips.finished.insert(tip.id) }
+      }
+      return
+    }
     done.insert(word == "workspace-back-and-forth" ? "workspace" : String(word))
   }
 
@@ -586,24 +620,33 @@ private struct Play: View {
   }
 }
 
-/// The optional longer practice: a checklist in the corner, over real windows.
+/// The optional longer practice, or a tip: a checklist in the corner, over real windows.
 private struct Deep: View {
   @ObservedObject var o: Onboarding
 
   var body: some View {
-    let tasks = [
-      ("snap", "Snap to a corner", "snap top-left"), ("fullscreen", "Fill the screen", "fullscreen"),
-      ("layout", "Float or tile", "layout floating tiling"), ("split", "Split it", "split right"),
-      ("resize", "Grow a tile", "resize smart +50"),
-    ]
+    let tasks =
+      o.tip.map { tip in tip.steps.indices.map { ("\($0)", tip.steps[$0].title, tip.steps[$0].command, tip.steps[$0].typed) } }
+      ?? [
+        ("snap", "Snap to a corner", "snap top-left", false), ("fullscreen", "Fill the screen", "fullscreen", false),
+        ("layout", "Float or tile", "layout floating tiling", false), ("split", "Split it", "split right", false),
+        ("resize", "Grow a tile", "resize smart +50", false),
+      ]
+    let finished = o.tip != nil && o.done.count == tasks.count
     VStack(alignment: .leading, spacing: 13) {
-      Text("Practice").font(.system(size: 22, weight: .bold, design: .rounded))
-      Text("On any window, yours or a practice one.").font(.callout).foregroundStyle(.white.opacity(0.6))
-      ForEach(tasks, id: \.0) { Check(o: o, kind: $0.0, title: $0.1, command: $0.2, cap: 26) }
+      Text(o.tip?.title ?? "Practice").font(.system(size: 22, weight: .bold, design: .rounded))
+      Text(o.tip?.blurb ?? "On any window, yours or a practice one.").font(.callout).foregroundStyle(.white.opacity(0.6))
+        .fixedSize(horizontal: false, vertical: true)
+      ForEach(tasks, id: \.0) { Check(o: o, kind: $0.0, title: $0.1, command: $0.2, cap: 26, typed: $0.3) }
+      if finished {
+        Label("That's all of it", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.headline)
+      }
       HStack {
-        Button("Done") { o.close() }
+        Button("Done") { o.close() }.keyboardShortcut(finished ? .defaultAction : nil)
         Spacer()
-        Button("Practice Window") { o.addPractice() }.help("Opens another spare window")
+        if o.tip?.windows ?? 1 > 0 {
+          Button("Practice Window") { o.addPractice() }.help("Opens another spare window")
+        }
       }
       .padding(.top, 6)
     }
@@ -613,25 +656,55 @@ private struct Deep: View {
   }
 }
 
-/// One line of a checklist: ticked once that kind of command has run.
+/// One line of a checklist: ticked once that kind of command has run. It shows
+/// the keys that run the command (through service mode if that is where it is
+/// bound), or the command itself to type.
 private struct Check: View {
   @ObservedObject var o: Onboarding
   let kind: String
   let title: String
   let command: String
   let cap: CGFloat
+  var typed = false
 
   var body: some View {
-    HStack(spacing: 8) {
-      Image(systemName: o.done.contains(kind) ? "checkmark.circle.fill" : "circle")
-        .foregroundStyle(o.done.contains(kind) ? Color.green : .white.opacity(0.35))
-      Text(title)
-      Spacer()
-      HStack(spacing: 3) {
-        let binding = (manager.config.modes["main"] ?? [:]).first { $0.value == [command] }?.key
-        ForEach(Array(keys(binding).enumerated()), id: \.offset) { Keycap(text: $0.element, height: cap) }
+    let ticked = o.done.contains(kind)
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 8) {
+        Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
+          .foregroundStyle(ticked ? Color.green : .white.opacity(0.35))
+        Text(title)
+        Spacer()
+        if !typed {
+          HStack(spacing: 3) {
+            ForEach(Array(path.enumerated()), id: \.offset) {
+              if $0.element == "then" {
+                Text("then").font(.caption).foregroundStyle(.white.opacity(0.5))
+              } else {
+                Keycap(text: $0.element, height: cap)
+              }
+            }
+          }
+        }
+      }
+      if typed {
+        Text(command).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.75))
+          .textSelection(.enabled).padding(.leading, 26)
       }
     }
+  }
+
+  /// The keys to press: in the main mode, or service mode's key then its own.
+  private var path: [String] {
+    let modes = manager.config.modes
+    let main = modes["main"] ?? [:]
+    if let k = main.first(where: { $0.value == [command] })?.key { return keys(k) }
+    if let into = main.first(where: { $0.value == ["mode service"] })?.key,
+      let k = (modes["service"] ?? [:]).first(where: { $0.value.first == command })?.key
+    {
+      return keys(into) + ["then"] + keys(k)
+    }
+    return []
   }
 }
 
