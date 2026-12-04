@@ -1003,6 +1003,8 @@ final class Manager {
   }
 
   func focusChanged() {
+    // the menu bar's tiled-or-floating mark follows every focus change, not only a display's
+    if config.menuBarTiled { onChange() }
     guard !paused, let id = focusedID(), let f = wins[id]?.frame else { return }
     // mid-split, picking a window that is already open (from the Dock, Cmd-Tab) brings it in
     if splitting, !picking, let s = armed, id != s.beside, !s.tree.contains(id) {

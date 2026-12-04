@@ -42,7 +42,9 @@ comments is copied to `config.bak.json` first.
 tile, like System Settings with its fixed width: `"float"` (default) takes it out
 of the layout, `"tile"` keeps it in at whatever size it does take. `menuBar` is
 `"all"` (every display's workspace), `"focused"` (one number) or `"icon"`;
-`menuBarIcon` adds the icon before the numbers. `animate` (default on) glides
+`menuBarIcon` adds the icon before the numbers, and `menuBarTiled` keeps the
+icon shown, one tile of it drawn hollow while the focused window is floating.
+`animate` (default on) glides
 floating windows to where the snap keys send them; turn it off if an app stutters. `style` is `"highlight"` (borders),
 `"shadow"` (a glow round the focused window) or `"plain"`. `keys` picks the
 keybinding preset: `"macos"` (default) is Control-Option-arrows to focus and

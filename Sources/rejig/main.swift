@@ -28,6 +28,7 @@ if CommandLine.arguments.count > 1 {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  private var floatingShown = false  // the icon as last drawn: whole mark, or its under-tile outlined
   private lazy var onboarding = Onboarding(manager.spaces, granted: { manager.start() }) { [unowned self] in
     self.refresh()
   }
@@ -172,13 +173,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
     }
     let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode
-    // a template symbol, so it follows the menu bar's colour like every other item
+    // a template glyph, so it follows the menu bar's colour like every other item
     // only when it reads differently: every change redraws the item, and a redraw mid-drag makes it stutter
-    let (icon, title) = (c.menuBarIcon || numbers.isEmpty, [numbers, state].filter { !$0.isEmpty }.joined(separator: " "))
+    let (icon, title) = (c.menuBarIcon || c.menuBarTiled || numbers.isEmpty, [numbers, state].filter { !$0.isEmpty }.joined(separator: " "))
+    // the mark's under-tile is only outlined while the focused window floats; nothing focused reads as the plain mark
+    let floating = c.menuBarTiled && manager.focusedTiled == false
     if item.button?.title != title { item.button?.title = title }
-    if (item.button?.image != nil) != icon {
-      item.button?.image = icon ? NSImage(systemSymbolName: "rectangle.split.2x1", accessibilityDescription: "Rejig") : nil
+    if (item.button?.image != nil) != icon || floating != floatingShown {
+      item.button?.image = icon ? logoGlyph(18, floating: floating) : nil
       item.button?.imagePosition = .imageLeading
+      floatingShown = floating
     }
   }
 
@@ -298,6 +302,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(manager.diagnostics(), forType: .string)
   }
+}
+
+/// The logo's mark for the menu bar: the stem, the arm and the tile under it, at the sizes and gaps
+/// Scripts/icon.swift draws the app icon with. `floating` leaves the under-tile an empty outline:
+/// the menu bar's way of saying the focused window is floating.
+func logoGlyph(_ size: CGFloat, floating: Bool = false) -> NSImage {
+  let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
+    // the icon's tile area is 524 by 544 in its canvas; the same figure scaled to fit here
+    let s = min(rect.width / 524, rect.height / 544)
+    let area = CGRect(x: rect.midX - 262 * s, y: rect.midY - 272 * s, width: 524 * s, height: 544 * s)
+    let gap = 36 * s, stem = area.width * 0.42, arm = area.height * 0.42
+    let right = area.minX + stem + gap
+    let under = CGRect(x: right, y: area.minY + arm + gap, width: area.maxX - right, height: area.height - arm - gap)
+    NSColor.black.setFill()
+    for tile in [
+      CGRect(x: area.minX, y: area.minY, width: stem, height: area.height),
+      CGRect(x: right, y: area.minY, width: area.maxX - right, height: arm),
+    ] {
+      NSBezierPath(roundedRect: tile, xRadius: 50 * s, yRadius: 50 * s).fill()
+    }
+    let underPath = NSBezierPath(roundedRect: under.insetBy(dx: 14 * s, dy: 14 * s), xRadius: 50 * s, yRadius: 50 * s)
+    if floating {
+      NSColor.black.setStroke()
+      underPath.lineWidth = max(1.3, 40 * s)
+      underPath.stroke()
+    } else {
+      underPath.fill()
+    }
+    return true
+  }
+  image.isTemplate = true
+  image.accessibilityDescription = floating ? "Rejig, focused window floating" : "Rejig"
+  return image
 }
 
 let delegate = AppDelegate()
