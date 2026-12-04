@@ -92,5 +92,7 @@ config on real macOS Spaces: the command names, key spelling, modes and the
 tiles and accordion layouts come from it, and Rejig starts paused if AeroSpace is
 running. The named snap places, their Control-Option keys, the menu pictures,
 size cycling and edge snapping follow [Rectangle](https://github.com/rxhanson/Rectangle).
+The Rex key preset, and zoom as one key that fills the screen and goes back, come
+from Rex, the terminal by Superlogical.
 
 MIT licence, see [LICENSE](LICENSE).

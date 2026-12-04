@@ -60,6 +60,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     manager.agentScreen.onProblem = { manager.note($0) }
     manager.agentScreen.onShown = { manager.resolve("agent screen") }
     onboarding.openSettings = { [unowned self] in self.settings.show("Keybindings") }
+    manager.openSettings = { [unowned self] in self.settings.show($0) }
+    Tips.start = { [unowned self] tip in
+      self.settings.close()
+      self.onboarding.start(tip)
+    }
     refresh()
     onboarding.check()
     let failure = server.start { [unowned self] command, caller, reply in
@@ -76,6 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           self.onboarding.allPresets = true
         }
       case "onboarding": self.onboarding.show()
+      case "tip":
+        // "tip snap" plays that tip; "tip" alone lists them
+        guard words.count > 1 else { return reply(true, Tips.all.map(\.id).joined(separator: "\n")) }
+        guard let tip = Tips.all.first(where: { $0.id == words[1] }) else { return reply(false, "no tip \(words[1])") }
+        Tips.start(tip)
       case "practice":
         // a spare window to try things on; prints its window number. "--agent-screen" opens it there,
         // "--tile" puts it in the layout, "close" closes them all
@@ -172,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let star = screens.count > 1
       numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
     }
-    let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode
+    let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? "\(serviceGlyph) service" : manager.mode
     // a template glyph, so it follows the menu bar's colour like every other item
     // only when it reads differently: every change redraws the item, and a redraw mid-drag makes it stutter
     let (icon, title) = (c.menuBarIcon || c.menuBarTiled || numbers.isEmpty, [numbers, state].filter { !$0.isEmpty }.joined(separator: " "))
@@ -257,7 +267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let service = main.first { $0.value == ["mode service"] }?.key
         submenu(
           "Join With", ["join-with left", "join-with right", "join-with up", "join-with down"],
-          keys: manager.config.modes["service"] ?? [:], note: service.map { "Keys work after \(keys($0).joined())" })
+          keys: manager.config.modes["service"] ?? [:], note: service.map { "\(serviceGlyph) Keys work after \(keys($0).joined())" })
       }
     }
     add("Pause", #selector(pause), on: manager.paused)

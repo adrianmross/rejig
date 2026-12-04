@@ -160,6 +160,8 @@ extension Manager {
     case "mode":
       mode = a.last ?? "main"
       bind()
+    case "settings":
+      openSettings(a.count > 1 ? a[1] : "General")
     case "marks":
       // for testing: where each tiled window's mark is drawn right now, by window number
       let fresh = Dictionary(windowNumbers().map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
@@ -533,6 +535,15 @@ extension Manager {
       let area = usable(screen)
       func at(_ name: String) -> CGRect? { place(name, in: area, inner: config.gaps.inner, size: f.size) }
       var name = a.last ?? ""
+      // maximize is a zoom: pressed again on a window that fills the screen, it goes back
+      if name == "maximize", let was = before[id], let full = at("maximize"),
+        abs(full.width - f.width) < 20, abs(full.height - f.height) < 20
+      {
+        snappedTo[id] = nil
+        before[id] = nil
+        glide(w, from: f, to: was)
+        break
+      }
       // pressed again where the window already is, a half goes on to two thirds, then a third, then round
       if config.cycle, name == "left-half" || name == "right-half" {
         let sizes = [name, name.replacingOccurrences(of: "half", with: "two-thirds"), name.replacingOccurrences(of: "half", with: "third")]
@@ -735,7 +746,14 @@ extension Manager {
   }
 
   func bind() {
-    let table = paused ? [:] : config.modes[mode] ?? [:]
+    var table = paused ? [:] : config.modes[mode] ?? [:]
+    if !paused, mode != "main" {
+      // the key that opened this mode closes it again, and Cmd-Comma opens its keys in Settings
+      for (key, commands) in config.modes["main"] ?? [:] where commands == ["mode \(mode)"] && table[key] == nil {
+        table[key] = ["mode main"]
+      }
+      if table["cmd-comma"] == nil { table["cmd-comma"] = ["mode main", "settings Keybindings"] }
+    }
     let refused = hotkeys.set(
       table.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { key, commands in
         // hop off the Carbon callback first: a "mode" command re-registers every hotkey
