@@ -16,6 +16,7 @@ final class Onboarding: ObservableObject {
   @Published var seen = Set<String>()  // a tip's commands run so far, lighting its pads' keys
   @Published var done = Set<String>()  // the kinds of command tried on the practice windows
   private var practice: [NSWindow] = []
+  @Published var numbers: [Int: Int] = [:]  // practice window n's window number, the id scripts use
   @Published var trusted = AXIsProcessTrusted()
   @Published var shortcutsOn = true
   @Published var nudging = false  // Settings was opened: point at the drag
@@ -185,6 +186,7 @@ final class Onboarding: ObservableObject {
       rootView: PracticeView(o: self, n: n + 1, guide: guide, basics: step == .play && window != nil && n == 0))
     w.setContentSize(NSSize(width: 460, height: guide ? 360 : 300))
     practice.append(w)
+    numbers[n + 1] = w.windowNumber
     // a window of ours is kept after closing, so Accessibility never calls it destroyed: we say so ourselves
     NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
       DispatchQueue.main.async {
@@ -245,6 +247,7 @@ final class Onboarding: ObservableObject {
     manager.onSplit = nil
     guard manager.practising else { return }
     practice.forEach { $0.close() }
+    numbers = [:]
     practice = []
     manager.practising = false
   }
@@ -702,7 +705,9 @@ private struct Check: View {
       }
       if !pad.isEmpty { padView }
       if typed {
-        Text(command).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.75))
+        // the practice windows' own ids in place of ID1, ID2: a command that runs as shown
+        Text((1...2).reduce(command) { c, n in c.replacingOccurrences(of: "ID\(n)", with: o.numbers[n].map { String($0) } ?? "ID") })
+          .font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.75))
           .textSelection(.enabled).padding(.leading, 26)
       }
     }
@@ -796,6 +801,9 @@ private struct PracticeView: View {
       } else {
         Text("\(n)").font(.system(size: 84, weight: .bold, design: .rounded))
         Text(active == .key ? "Focused" : "Practice window").font(.title3).opacity(0.7)
+        if let id = o.numbers[n] {
+          Text("id \(String(id))").font(.system(size: 13, design: .monospaced)).opacity(0.5).textSelection(.enabled)
+        }
       }
     }
     .foregroundStyle(.white)

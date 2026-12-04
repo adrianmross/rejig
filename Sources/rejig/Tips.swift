@@ -125,13 +125,13 @@ enum Tips {
       ]),
     Tip(
       id: "scripts", title: "Scripts", symbol: "terminal",
-      blurb: "Every command runs from a terminal too, and answers in JSON. Run these in a terminal.",
+      blurb: "Every command runs from a terminal too, and answers in JSON. Run these in a terminal: a window's id is the number list-windows gives, shown on each practice window.",
       windows: 2, tiled: true,
       steps: [
         .init(title: "List the windows", command: "rejig list-windows", match: "list-windows", typed: true),
         .init(title: "List the workspaces", command: "rejig list-workspaces", match: "list-workspaces", typed: true),
-        .init(title: "Focus a window by its id", command: "rejig focus --window-id ID", match: "focus", typed: true),
-        .init(title: "Snap one from a script", command: "rejig snap top-left --window-id ID", match: "snap", typed: true),
+        .init(title: "Focus a window by its id", command: "rejig focus --window-id ID1", match: "focus", typed: true),
+        .init(title: "Snap one from a script", command: "rejig snap top-left --window-id ID2", match: "snap", typed: true),
       ]),
   ]
 
