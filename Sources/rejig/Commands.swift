@@ -533,6 +533,15 @@ extension Manager {
       let area = usable(screen)
       func at(_ name: String) -> CGRect? { place(name, in: area, inner: config.gaps.inner, size: f.size) }
       var name = a.last ?? ""
+      // maximize is a zoom: pressed again on a window that fills the screen, it goes back
+      if name == "maximize", let was = before[id], let full = at("maximize"),
+        abs(full.width - f.width) < 20, abs(full.height - f.height) < 20
+      {
+        snappedTo[id] = nil
+        before[id] = nil
+        glide(w, from: f, to: was)
+        break
+      }
       // pressed again where the window already is, a half goes on to two thirds, then a third, then round
       if config.cycle, name == "left-half" || name == "right-half" {
         let sizes = [name, name.replacingOccurrences(of: "half", with: "two-thirds"), name.replacingOccurrences(of: "half", with: "third")]

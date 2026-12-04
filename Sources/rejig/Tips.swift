@@ -45,8 +45,8 @@ enum Tips {
         .init(
           title: "And two thirds", command: "snap left-two-thirds",
           pad: [["snap left-two-thirds", "snap right-two-thirds"]]),
-        .init(title: "Fill the screen", command: "snap maximize"),
-        .init(title: "Back where it was", command: "snap restore"),
+        .init(title: "Zoom it to fill the screen", command: "snap maximize"),
+        .init(title: "Same key to zoom back out", command: "snap maximize"),
       ]),
     Tip(
       id: "tiling", title: "Tiling, all of it", symbol: "square.grid.3x1.below.line.grid.1x2",
@@ -59,7 +59,8 @@ enum Tips {
         .init(title: "Shrink it", command: "resize smart -50"),
         .init(title: "Lay the tiles the other way", command: "layout tiles horizontal vertical"),
         .init(title: "Stack them as an accordion", command: "layout accordion horizontal vertical"),
-        .init(title: "Fill the screen with one", command: "fullscreen"),
+        .init(title: "Zoom one tile to fill the screen", command: "fullscreen"),
+        .init(title: "Same key to zoom back out", command: "fullscreen"),
       ]),
     Tip(
       id: "float", title: "Tile or float", symbol: "rectangle.on.rectangle",
