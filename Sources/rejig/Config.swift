@@ -21,6 +21,8 @@ struct Config: Decodable {
   /// the focused display's, "icon" just ▦. `menuBarIcon` puts ▦ before the numbers.
   var menuBar = "all"
   var menuBarIcon = false
+  /// With `menuBarTiled`, that icon is always shown and leaves a tile hollow while the focused window floats.
+  var menuBarTiled = false
   /// A window opened after launch: "float" leaves it at the size macOS restored, "tile" lays it out at once.
   var newWindows = "float"
   /// Moving or resizing a tiled window with the mouse: "float" takes it out of the layout as you left it,
@@ -145,7 +147,7 @@ struct Config: Decodable {
   init() {}
 
   private enum Key: String, CodingKey { case gaps, float, tile, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
-    case style, menuBar, menuBarIcon, launcher, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
+    case style, menuBar, menuBarIcon, menuBarTiled, launcher, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
   init(from decoder: Decoder) throws {
@@ -165,6 +167,7 @@ struct Config: Decodable {
     if try c.decodeIfPresent(Bool.self, forKey: .highlight) == false { style = "plain" }
     menuBar = try c.decodeIfPresent(String.self, forKey: .menuBar) ?? menuBar
     menuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .menuBarIcon) ?? menuBarIcon
+    menuBarTiled = try c.decodeIfPresent(Bool.self, forKey: .menuBarTiled) ?? menuBarTiled
     style = try c.decodeIfPresent(String.self, forKey: .style) ?? style
     drag = try c.decodeIfPresent(String.self, forKey: .drag) ?? drag
     animate = try c.decodeIfPresent(Bool.self, forKey: .animate) ?? animate
