@@ -688,13 +688,7 @@ private struct Check: View {
         Spacer()
         if !typed && pad.isEmpty {
           HStack(spacing: 3) {
-            ForEach(Array(path(command).enumerated()), id: \.offset) {
-              if $0.element == "then" {
-                Text("then").font(.caption).foregroundStyle(.white.opacity(0.5))
-              } else {
-                Keycap(text: $0.element, height: cap)
-              }
-            }
+            ForEach(Array(path(command).enumerated()), id: \.offset) { Keycap(text: $0.element, height: cap) }
           }
         }
       }
@@ -739,7 +733,7 @@ private struct Check: View {
     if let into = main.first(where: { $0.value == ["mode service"] })?.key,
       let k = (modes["service"] ?? [:]).first(where: { $0.value.first == command })?.key
     {
-      return keys(into) + ["then"] + keys(k)
+      return [serviceGlyph] + keys(k)
     }
     return []
   }

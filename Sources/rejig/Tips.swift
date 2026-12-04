@@ -81,7 +81,7 @@ enum Tips {
       steps: [
         .init(title: "Split a tile side by side", command: "split right"),
         .init(title: "Split one top and bottom", command: "split down"),
-        .init(title: "Open service mode", command: "mode service"),
+        .init(title: "Open service mode, \(serviceGlyph)", command: "mode service"),
         .init(title: "Join a window with its neighbour", command: "join-with left", match: "join-with"),
         .init(title: "Flatten the layout", command: "flatten-workspace-tree"),
       ]),

@@ -266,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let service = main.first { $0.value == ["mode service"] }?.key
         submenu(
           "Join With", ["join-with left", "join-with right", "join-with up", "join-with down"],
-          keys: manager.config.modes["service"] ?? [:], note: service.map { "Keys work after \(keys($0).joined())" })
+          keys: manager.config.modes["service"] ?? [:], note: service.map { "\(serviceGlyph) Keys work after \(keys($0).joined())" })
       }
     }
     add("Pause", #selector(pause), on: manager.paused)
