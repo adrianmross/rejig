@@ -182,7 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let star = screens.count > 1
       numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
     }
-    let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode
+    let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? "\(serviceGlyph) service" : manager.mode
     // a template glyph, so it follows the menu bar's colour like every other item
     // only when it reads differently: every change redraws the item, and a redraw mid-drag makes it stutter
     let (icon, title) = (c.menuBarIcon || c.menuBarTiled || numbers.isEmpty, [numbers, state].filter { !$0.isEmpty }.joined(separator: " "))
