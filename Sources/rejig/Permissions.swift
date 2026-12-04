@@ -34,12 +34,17 @@ final class Onboarding: ObservableObject {
     self.spaces = spaces
     self.granted = granted
     self.changed = changed
-    // as in any app: Cmd-N opens another practice window, Cmd-W closes the one in front
+    // as in any app: Cmd-N opens another practice window, Cmd-W closes the one in front, this one too
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] e in
       guard manager.practising, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else { return e }
       switch e.charactersIgnoringModifiers {
-      case "n": self.addPractice()
-      case "w" where self.practice.contains { $0 === e.window }: e.window?.close()
+      case "n":
+        self.addPractice()
+        self.ran("practice open")
+      case "w" where self.practice.contains { $0 === e.window }:
+        e.window?.close()
+        self.ran("practice close")
+      case "w" where e.window === self.window: e.window?.close()
       default: return e
       }
       return nil
@@ -655,7 +660,10 @@ private struct Deep: View {
         if finished, let tip = o.tip { Button("Again") { o.start(tip) } }
         Spacer()
         if o.tip?.windows ?? 1 > 0 {
-          Button("Practice Window") { o.addPractice() }.help("Opens another spare window")
+          Button("Practice Window") {
+            o.addPractice()
+            o.ran("practice open")
+          }.help("Opens another spare window")
         }
       }
       .padding(.top, 6)
@@ -730,6 +738,7 @@ private struct Check: View {
     let modes = manager.config.modes
     let main = modes["main"] ?? [:]
     if let k = main.first(where: { $0.value == [command] })?.key { return keys(k) }
+    if let app = Tip.appKeys[command] { return app }
     if let into = main.first(where: { $0.value == ["mode service"] })?.key,
       let k = (modes["service"] ?? [:]).first(where: { $0.value.first == command })?.key
     {

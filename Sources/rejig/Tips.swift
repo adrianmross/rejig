@@ -15,6 +15,8 @@ struct Tip: Identifiable {
     /// a pad of commands, laid out as their keys are: ticked once each has run
     var pad: [[String]] = []
   }
+  /// the practice windows' own keys, as in any app: not Rejig's commands
+  static let appKeys = ["practice open": ["⌘", "N"], "practice close": ["⌘", "W"]]
   let id: String
   let title: String
   let symbol: String
@@ -81,8 +83,11 @@ enum Tips {
       steps: [
         .init(title: "Split a tile side by side", command: "split right"),
         .init(title: "Split one top and bottom", command: "split down"),
+        .init(title: "Close a window: the rest fill in", command: "practice close"),
+        .init(title: "Open a new one", command: "practice open"),
+        .init(title: "Tile it in", command: "layout floating tiling"),
         .init(title: "Open service mode, \(serviceGlyph)", command: "mode service"),
-        .init(title: "Join a window with its neighbour", command: "join-with left", match: "join-with"),
+        .init(title: "Join it with its neighbour", command: "join-with left", match: "join-with"),
         .init(title: "Flatten the layout", command: "flatten-workspace-tree"),
       ]),
     Tip(

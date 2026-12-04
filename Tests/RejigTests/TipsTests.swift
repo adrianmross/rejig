@@ -13,7 +13,7 @@ final class TipsTests: XCTestCase {
         for step in tip.steps {
           let sent = step.typed ? String(step.command.dropFirst("rejig ".count)) : step.command
           XCTAssertTrue(sent.hasPrefix(step.match ?? step.command), "\(tip.id): \(step.title)")
-          for c in [step.command] + step.pad.joined() where !step.typed {
+          for c in [step.command] + step.pad.joined() where !step.typed && Tip.appKeys[c] == nil {
             XCTAssertTrue(bound.contains(c), "\(preset) \(tip.id): no key for \(c)")
           }
         }
