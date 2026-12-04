@@ -13,6 +13,7 @@ import TileCore
 final class Onboarding: ObservableObject {
   enum Step: Int { case hello, setup, keys, play, done, deep }
   @Published var step = Step.hello { didSet { if step != oldValue { arrange() } } }
+  @Published var seen = Set<String>()  // a tip's commands run so far, lighting its pads' keys
   @Published var done = Set<String>()  // the kinds of command tried on the practice windows
   private var practice: [NSWindow] = []
   @Published var trusted = AXIsProcessTrusted()
@@ -125,9 +126,11 @@ final class Onboarding: ObservableObject {
     guard let w = window, let v = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
     if step != .play || !practice.isEmpty { endPractice() }
     if step == .deep {
-      let h = CGFloat(tip.map { 170 + $0.steps.count * 34 } ?? 400)
+      // title and blurb, a line per step and a row per pad, then the buttons
+      let h = CGFloat(tip.map { 230 + $0.steps.reduce(0) { $0 + 39 + $1.pad.count * 34 } } ?? 400)
       w.setFrame(CGRect(x: v.maxX - 360, y: v.maxY - h - 20, width: 340, height: h), display: true, animate: true)
       done = []
+      seen = []
       // a split needs something to fill its new half: here a practice window, not the launcher
       manager.onSplit = { [unowned self] in self.fillSplit() }
       let windows = (0..<(tip?.windows ?? 1)).compactMap { _ in addPractice() }
@@ -279,10 +282,16 @@ final class Onboarding: ObservableObject {
     guard step == .deep, window != nil, !settingUp, let word = command.split(separator: " ").first else { return }
     if let tip {
       // the first step not yet done that this command makes
-      if let i = tip.steps.indices.first(where: { !done.contains("\($0)") && command.hasPrefix(tip.steps[$0].match ?? tip.steps[$0].command) }) {
+      seen.insert(command)
+      // a pad is done once each of its keys has run; any other step, by the first not yet done this command makes
+      let pads = tip.steps.indices.filter { !tip.steps[$0].pad.isEmpty && Set(tip.steps[$0].pad.joined()).isSubset(of: seen) }
+      if let i = tip.steps.indices.first(where: {
+        !done.contains("\($0)") && tip.steps[$0].pad.isEmpty && command.hasPrefix(tip.steps[$0].match ?? tip.steps[$0].command)
+      }) {
         done.insert("\(i)")
-        if done.count == tip.steps.count { Tips.finished.insert(tip.id) }
       }
+      done.formUnion(pads.map { "\($0)" })
+      if done.count == tip.steps.count { Tips.finished.insert(tip.id) }
       return
     }
     done.insert(word == "workspace-back-and-forth" ? "workspace" : String(word))
@@ -626,23 +635,24 @@ private struct Deep: View {
 
   var body: some View {
     let tasks =
-      o.tip.map { tip in tip.steps.indices.map { ("\($0)", tip.steps[$0].title, tip.steps[$0].command, tip.steps[$0].typed) } }
+      o.tip.map { tip in tip.steps.indices.map { ("\($0)", tip.steps[$0].title, tip.steps[$0].command, tip.steps[$0].typed, tip.steps[$0].pad) } }
       ?? [
-        ("snap", "Snap to a corner", "snap top-left", false), ("fullscreen", "Fill the screen", "fullscreen", false),
-        ("layout", "Float or tile", "layout floating tiling", false), ("split", "Split it", "split right", false),
-        ("resize", "Grow a tile", "resize smart +50", false),
+        ("snap", "Snap to a corner", "snap top-left", false, []), ("fullscreen", "Fill the screen", "fullscreen", false, []),
+        ("layout", "Float or tile", "layout floating tiling", false, []), ("split", "Split it", "split right", false, []),
+        ("resize", "Grow a tile", "resize smart +50", false, []),
       ]
     let finished = o.tip != nil && o.done.count == tasks.count
     VStack(alignment: .leading, spacing: 13) {
       Text(o.tip?.title ?? "Practice").font(.system(size: 22, weight: .bold, design: .rounded))
       Text(o.tip?.blurb ?? "On any window, yours or a practice one.").font(.callout).foregroundStyle(.white.opacity(0.6))
         .fixedSize(horizontal: false, vertical: true)
-      ForEach(tasks, id: \.0) { Check(o: o, kind: $0.0, title: $0.1, command: $0.2, cap: 26, typed: $0.3) }
+      ForEach(tasks, id: \.0) { Check(o: o, kind: $0.0, title: $0.1, command: $0.2, cap: 26, typed: $0.3, pad: $0.4) }
       if finished {
         Label("That's all of it", systemImage: "checkmark.seal.fill").foregroundStyle(.green).font(.headline)
       }
       HStack {
         Button("Done") { o.close() }.keyboardShortcut(finished ? .defaultAction : nil)
+        if finished, let tip = o.tip { Button("Again") { o.start(tip) } }
         Spacer()
         if o.tip?.windows ?? 1 > 0 {
           Button("Practice Window") { o.addPractice() }.help("Opens another spare window")
@@ -666,6 +676,7 @@ private struct Check: View {
   let command: String
   let cap: CGFloat
   var typed = false
+  var pad: [[String]] = []
 
   var body: some View {
     let ticked = o.done.contains(kind)
@@ -675,9 +686,9 @@ private struct Check: View {
           .foregroundStyle(ticked ? Color.green : .white.opacity(0.35))
         Text(title)
         Spacer()
-        if !typed {
+        if !typed && pad.isEmpty {
           HStack(spacing: 3) {
-            ForEach(Array(path.enumerated()), id: \.offset) {
+            ForEach(Array(path(command).enumerated()), id: \.offset) {
               if $0.element == "then" {
                 Text("then").font(.caption).foregroundStyle(.white.opacity(0.5))
               } else {
@@ -687,6 +698,7 @@ private struct Check: View {
           }
         }
       }
+      if !pad.isEmpty { padView }
       if typed {
         Text(command).font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.75))
           .textSelection(.enabled).padding(.leading, 26)
@@ -695,7 +707,32 @@ private struct Check: View {
   }
 
   /// The keys to press: in the main mode, or service mode's key then its own.
-  private var path: [String] {
+  /// The pad: the keys the commands share, once, then a grid of the last key of each,
+  /// lit once its command has run.
+  private var padView: some View {
+    let all = pad.joined().map(path)
+    // the longest run of keys every one starts with, leaving each at least its own last key
+    var shared = all.first.map { Array($0.dropLast()) } ?? []
+    for p in all { shared = Array(zip(shared, p.dropLast()).prefix { $0 == $1 }.map(\.0)) }
+    return HStack(spacing: 6) {
+      HStack(spacing: 3) { ForEach(Array(shared.enumerated()), id: \.offset) { Keycap(text: $0.element, height: cap) } }
+      Text("+").foregroundStyle(.white.opacity(0.5))
+      VStack(spacing: 4) {
+        ForEach(Array(pad.enumerated()), id: \.offset) { row in
+          HStack(spacing: 4) {
+            ForEach(row.element, id: \.self) { command in
+              Keycap(text: path(command).dropFirst(shared.count).joined(), height: cap)
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.green, lineWidth: o.seen.contains(command) ? 2 : 0))
+                .opacity(o.seen.contains(command) ? 1 : 0.6)
+            }
+          }
+        }
+      }
+    }
+    .padding(.leading, 26)
+  }
+
+  private func path(_ command: String) -> [String] {
     let modes = manager.config.modes
     let main = modes["main"] ?? [:]
     if let k = main.first(where: { $0.value == [command] })?.key { return keys(k) }

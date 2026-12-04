@@ -12,6 +12,8 @@ struct Tip: Identifiable {
     /// what a command must start with to tick this step; the command itself by default
     var match: String? = nil
     var typed = false  // run from a terminal, not a key
+    /// a pad of commands, laid out as their keys are: ticked once each has run
+    var pad: [[String]] = []
   }
   let id: String
   let title: String
@@ -26,24 +28,23 @@ struct Tip: Identifiable {
 enum Tips {
   static let all: [Tip] = [
     Tip(
-      id: "float", title: "Tile or float", symbol: "rectangle.on.rectangle",
-      blurb: "A window is in the layout or floats over it. One key moves it between the two.",
-      windows: 2,
-      steps: [
-        .init(title: "Put a window in the layout", command: "layout floating tiling"),
-        .init(title: "Put the other one in too", command: "layout floating tiling"),
-        .init(title: "Float one back out", command: "layout floating tiling"),
-        .init(title: "Turn tiling off for this workspace", command: "tiling toggle"),
-        .init(title: "And back on", command: "tiling toggle"),
-      ]),
-    Tip(
       id: "snap", title: "Snap a floating window", symbol: "rectangle.split.2x2",
-      blurb: "A floating window snaps to halves, thirds and corners, and back to where it was.",
+      blurb: "A floating window snaps to corners and thirds, steps between them, and goes back to where it was.",
       windows: 1,
       steps: [
-        .init(title: "Top-left corner", command: "snap top-left"),
-        .init(title: "Right third", command: "snap right-third"),
-        .init(title: "The centre", command: "snap center"),
+        .init(title: "Snap to the top-left corner", command: "snap top-left"),
+        .init(
+          title: "Try every corner", command: "snap top-left",
+          pad: [["snap top-left", "snap top-right"], ["snap bottom-left", "snap bottom-right"]]),
+        .init(
+          title: "Step from corner to corner", command: "move left",
+          pad: [["move left", "move down", "move up", "move right"]]),
+        .init(
+          title: "Try the thirds", command: "snap left-third",
+          pad: [["snap left-third", "snap center-third", "snap right-third"]]),
+        .init(
+          title: "And two thirds", command: "snap left-two-thirds",
+          pad: [["snap left-two-thirds", "snap right-two-thirds"]]),
         .init(title: "Fill the screen", command: "snap maximize"),
         .init(title: "Back where it was", command: "snap restore"),
       ]),
@@ -52,13 +53,25 @@ enum Tips {
       blurb: "Move around the layout, rearrange it, resize it, and change its shape.",
       windows: 3, tiled: true,
       steps: [
-        .init(title: "Focus the next window", command: "focus right", match: "focus "),
-        .init(title: "Move a window along", command: "move left", match: "move "),
+        .init(title: "Focus along the layout", command: "focus left", pad: [["focus left", "focus right"]]),
+        .init(title: "Move a window along", command: "move left", pad: [["move left", "move right"]]),
         .init(title: "Grow it", command: "resize smart +50"),
         .init(title: "Shrink it", command: "resize smart -50"),
         .init(title: "Lay the tiles the other way", command: "layout tiles horizontal vertical"),
         .init(title: "Stack them as an accordion", command: "layout accordion horizontal vertical"),
         .init(title: "Fill the screen with one", command: "fullscreen"),
+      ]),
+    Tip(
+      id: "float", title: "Tile or float", symbol: "rectangle.on.rectangle",
+      blurb: "A window is in the layout or floats over it. Snapping floats it; one key tiles it again.",
+      windows: 2,
+      steps: [
+        .init(title: "Put a window in the layout", command: "layout floating tiling"),
+        .init(title: "Put the other one in too", command: "layout floating tiling"),
+        .init(title: "Snap one out to a corner", command: "snap top-left", match: "snap "),
+        .init(title: "Tile it back in", command: "layout floating tiling"),
+        .init(title: "Float one out again", command: "layout floating tiling"),
+        .init(title: "Centre it, floating", command: "snap center", match: "snap "),
       ]),
     Tip(
       id: "join", title: "Split and join", symbol: "rectangle.split.3x1",
