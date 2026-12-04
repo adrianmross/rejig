@@ -604,6 +604,15 @@ extension Manager {
       let others = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
       let next = nearest(from: screen.axFrame, dir, in: others).map { usable(NSScreen.screens[$0]) }
       if before[id] == nil { before[id] = f }
+      // toward a floating window lying right beside it: the two trade places, as tiles would
+      // ponytail: any window on that spot, not the frontmost of several piled there
+      let beside = seen.keys.filter { $0 != id && rects[$0] == nil && !silent.contains(wins[$0]?.pid ?? 0) }
+      let floats = Dictionary(uniqueKeysWithValues: beside.compactMap { k in wins[k]?.frame.map { (k, $0) } })
+      if let t = trade(f, dir, with: floats, gap: config.gaps.inner), let o = wins[t.id], let from = floats[t.id] {
+        glide(o, from: from, to: t.other)
+        glide(w, from: f, to: t.mover)
+        break
+      }
       glide(w, from: f, to: snap(f, in: usable(screen), dir, inner: config.gaps.inner, next: next))
     case "fullscreen" where tree == nil:
       // a floating window fills its display; again puts it back
