@@ -126,10 +126,13 @@ private struct SettingsView: View {
       }
       Toggle("Icon beside the numbers", isOn: setting("menuBarIcon", config.menuBarIcon))
         .disabled(config.menuBar == "icon")
+      Toggle("Icon shows whether the focused window floats", isOn: setting("menuBarTiled", config.menuBarTiled))
+        .help("Keeps the icon shown; its lower tile goes hollow while the focused window floats")
       LabeledContent("Looks like") {
         let numbers = ["all": "3|2*|5", "focused": "2"][config.menuBar] ?? ""
         HStack(spacing: 4) {
-          if config.menuBarIcon || numbers.isEmpty { Image(systemName: "rectangle.split.2x1") }
+          if config.menuBarIcon || config.menuBarTiled || numbers.isEmpty { Image(nsImage: logoGlyph(18)) }
+          if config.menuBarTiled { Image(nsImage: logoGlyph(18, floating: true)).help("while the focused window floats") }
           Text(numbers).monospaced()
         }
       }
