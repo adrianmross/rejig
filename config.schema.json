@@ -99,7 +99,7 @@
     },
     "menuBarTiled": {
       "type": "boolean",
-      "description": "Always show the icon, drawn with a hollow tile while the focused window floats."
+      "description": "Box the focused display's number while its window is tiled; it leaves the box while the window floats."
     },
     "newWindows": {
       "enum": [

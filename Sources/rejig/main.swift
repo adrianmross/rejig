@@ -28,7 +28,10 @@ if CommandLine.arguments.count > 1 {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-  private var floatingShown = false  // the icon as last drawn: whole mark, or its under-tile outlined
+  private var drawn = ""  // the readout as last drawn, so an unchanged one isn't redrawn
+  private var boxed: CGFloat = 0  // the focused number's box: 0 none (the window floats), 1 drawn (it is tiled)
+  private var boxTo: CGFloat = 0
+  private var boxTimer: Timer?
   private lazy var onboarding = Onboarding(manager.spaces, granted: { manager.start() }) { [unowned self] in
     self.refresh()
   }
@@ -183,19 +186,106 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
     }
     let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? serviceGlyph : manager.mode
+    // the focused display's number sits in a box while its window is tiled, and leaves it while it floats
+    if c.menuBarTiled, !numbers.isEmpty {
+      let to: CGFloat = manager.focusedTiled == true ? 1 : 0
+      if to != boxTo {
+        boxTo = to
+        animateBox()
+      }
+      let parts = numbers.split(separator: "|").map(String.init)
+      let at = parts.firstIndex { $0.hasSuffix("*") } ?? 0
+      let key = "\(c.menuBarIcon) \(numbers) \(state) \(boxed)"
+      if key != drawn {
+        drawn = key
+        item.button?.title = ""
+        item.button?.image = readout(
+          parts.map { $0.replacingOccurrences(of: "*", with: "") }, focus: at, box: boxed, mark: c.menuBarIcon, tail: state)
+        item.button?.imagePosition = .imageOnly
+      }
+      return
+    }
     // a template glyph, so it follows the menu bar's colour like every other item
     // only when it reads differently: every change redraws the item, and a redraw mid-drag makes it stutter
-    let (icon, title) = (c.menuBarIcon || c.menuBarTiled || numbers.isEmpty, [numbers, state].filter { !$0.isEmpty }.joined(separator: " "))
-    // the mark's under-tile is only outlined while the focused window floats; nothing focused reads as the plain mark
-    let floating = c.menuBarTiled && manager.focusedTiled == false
+    let (icon, title) = (c.menuBarIcon || numbers.isEmpty, [numbers, state].filter { !$0.isEmpty }.joined(separator: " "))
     // a space between the mark and the numbers, as between any menu bar icon and its text
     let shown = icon && !title.isEmpty ? " " + title : title
-    if item.button?.title != shown { item.button?.title = shown }
-    if (item.button?.image != nil) != icon || floating != floatingShown {
-      item.button?.image = icon ? logoGlyph(18, floating: floating) : nil
+    let key = "\(icon) \(shown)"
+    if key != drawn {
+      drawn = key
+      item.button?.title = shown
+      item.button?.image = icon ? logoGlyph(18) : nil
       item.button?.imagePosition = .imageLeading
-      floatingShown = floating
     }
+  }
+
+  /// Eases the box in or out over a fifth of a second, redrawing the readout each frame.
+  private func animateBox() {
+    boxTimer?.invalidate()
+    let from = boxed, start = Date()
+    boxTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [unowned self] t in
+      let p = min(1, Date().timeIntervalSince(start) / 0.2)
+      let eased = 1 - pow(1 - p, 3)
+      boxed = from + (boxTo - from) * eased
+      if p >= 1 { t.invalidate() }
+      refresh()
+    }
+  }
+
+  /// The readout as one template image: the mark if wanted, each display's number, the focused
+  /// one shrinking into a rounded box as `box` goes to 1, then the mode.
+  private func readout(_ parts: [String], focus: Int, box: CGFloat, mark: Bool, tail: String) -> NSImage {
+    let font = NSFont.menuBarFont(ofSize: 0)
+    let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
+    let sep = parts.count > 1 ? "|" : ""
+    let pad: CGFloat = 4
+    let widths = parts.map { ($0 as NSString).size(withAttributes: attrs).width + pad * 2 }
+    let sepW = (sep as NSString).size(withAttributes: attrs).width
+    let tailW = tail.isEmpty ? 0 : (" " + tail as NSString).size(withAttributes: attrs).width
+    let markW: CGFloat = mark ? 22 : 0
+    let h: CGFloat = 22
+    let w = markW + widths.reduce(0, +) + sepW * CGFloat(max(0, parts.count - 1)) + tailW
+    let image = NSImage(size: NSSize(width: ceil(w), height: h), flipped: false) { _ in
+      var x: CGFloat = 0
+      if mark {
+        logoGlyph(18).draw(in: CGRect(x: 0, y: 2, width: 18, height: 18))
+        x = markW
+      }
+      for (i, part) in parts.enumerated() {
+        let size = (part as NSString).size(withAttributes: attrs)
+        let cell = CGRect(x: x, y: 0, width: widths[i], height: h)
+        if i == focus, box > 0.01 {
+          // the box closes in from a little larger as the number settles into it
+          let grow = (1 - box) * 4
+          let r = CGRect(x: cell.minX + 1 - grow, y: 3 - grow, width: cell.width - 2 + grow * 2, height: h - 6 + grow * 2)
+          let path = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
+          path.lineWidth = 1.3
+          NSColor.black.withAlphaComponent(box).setStroke()
+          path.stroke()
+        }
+        let scale = i == focus ? 1 - 0.18 * box : 1
+        NSGraphicsContext.saveGraphicsState()
+        let t = NSAffineTransform()
+        t.translateX(by: cell.midX, yBy: h / 2)
+        t.scaleX(by: scale, yBy: scale)
+        t.concat()
+        (part as NSString).draw(at: CGPoint(x: -size.width / 2, y: -size.height / 2), withAttributes: attrs)
+        NSGraphicsContext.restoreGraphicsState()
+        x += widths[i]
+        if i < parts.count - 1 {
+          (sep as NSString).draw(at: CGPoint(x: x, y: (h - size.height) / 2), withAttributes: attrs)
+          x += sepW
+        }
+      }
+      if !tail.isEmpty {
+        let size = (" " + tail as NSString).size(withAttributes: attrs)
+        (" " + tail as NSString).draw(at: CGPoint(x: x, y: (h - size.height) / 2), withAttributes: attrs)
+      }
+      return true
+    }
+    image.isTemplate = true
+    image.accessibilityDescription = box > 0.5 ? "Rejig, focused window tiled" : "Rejig, focused window floating"
+    return image
   }
 
   func menuNeedsUpdate(_ menu: NSMenu) {
@@ -319,7 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 /// The logo's mark for the menu bar: the stem, the arm and the tile under it, at the sizes and gaps
 /// Scripts/icon.swift draws the app icon with. `floating` leaves the under-tile an empty outline:
 /// the menu bar's way of saying the focused window is floating.
-func logoGlyph(_ size: CGFloat, floating: Bool = false) -> NSImage {
+func logoGlyph(_ size: CGFloat) -> NSImage {
   let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
     // the icon's tile area is 524 by 544 in its canvas; the same figure scaled to fit here
     // the figure at the height of the menu bar's other icons, not the whole box
@@ -336,17 +426,11 @@ func logoGlyph(_ size: CGFloat, floating: Bool = false) -> NSImage {
       NSBezierPath(roundedRect: tile, xRadius: 50 * s, yRadius: 50 * s).fill()
     }
     let underPath = NSBezierPath(roundedRect: under.insetBy(dx: 14 * s, dy: 14 * s), xRadius: 50 * s, yRadius: 50 * s)
-    if floating {
-      NSColor.black.setStroke()
-      underPath.lineWidth = max(1.3, 40 * s)
-      underPath.stroke()
-    } else {
-      underPath.fill()
-    }
+    underPath.fill()
     return true
   }
   image.isTemplate = true
-  image.accessibilityDescription = floating ? "Rejig, focused window floating" : "Rejig"
+  image.accessibilityDescription = "Rejig"
   return image
 }
 
