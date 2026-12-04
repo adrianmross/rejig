@@ -182,13 +182,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let star = screens.count > 1
       numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
     }
-    let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? "\(serviceGlyph) service" : manager.mode
+    let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? serviceGlyph : manager.mode
     // a template glyph, so it follows the menu bar's colour like every other item
     // only when it reads differently: every change redraws the item, and a redraw mid-drag makes it stutter
     let (icon, title) = (c.menuBarIcon || c.menuBarTiled || numbers.isEmpty, [numbers, state].filter { !$0.isEmpty }.joined(separator: " "))
     // the mark's under-tile is only outlined while the focused window floats; nothing focused reads as the plain mark
     let floating = c.menuBarTiled && manager.focusedTiled == false
-    if item.button?.title != title { item.button?.title = title }
+    // a space between the mark and the numbers, as between any menu bar icon and its text
+    let shown = icon && !title.isEmpty ? " " + title : title
+    if item.button?.title != shown { item.button?.title = shown }
     if (item.button?.image != nil) != icon || floating != floatingShown {
       item.button?.image = icon ? logoGlyph(18, floating: floating) : nil
       item.button?.imagePosition = .imageLeading
@@ -320,7 +322,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 func logoGlyph(_ size: CGFloat, floating: Bool = false) -> NSImage {
   let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
     // the icon's tile area is 524 by 544 in its canvas; the same figure scaled to fit here
-    let s = min(rect.width / 524, rect.height / 544)
+    // the figure at the height of the menu bar's other icons, not the whole box
+    let s = min(rect.width / 524, rect.height / 544) * 0.72
     let area = CGRect(x: rect.midX - 262 * s, y: rect.midY - 272 * s, width: 524 * s, height: 544 * s)
     let gap = 36 * s, stem = area.width * 0.42, arm = area.height * 0.42
     let right = area.minX + stem + gap
