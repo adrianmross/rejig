@@ -99,7 +99,7 @@
     },
     "menuBarTiled": {
       "type": "boolean",
-      "description": "Box the focused display's number while its window is tiled; it leaves the box while the window floats."
+      "description": "Box the focused display's number: filled while its window is tiled, outlined while it floats."
     },
     "newWindows": {
       "enum": [

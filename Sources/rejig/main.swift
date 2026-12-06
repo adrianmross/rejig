@@ -29,7 +29,7 @@ if CommandLine.arguments.count > 1 {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   private var drawn = ""  // the readout as last drawn, so an unchanged one isn't redrawn
-  private var boxed: CGFloat = 0  // the focused number's box: 0 none (the window floats), 1 drawn (it is tiled)
+  private var boxed: CGFloat = 0  // the focused number's box fill: 0 outline (the window floats), 1 filled (tiled)
   private var boxTo: CGFloat = 0
   private var boxTimer: Timer?
   private lazy var onboarding = Onboarding(manager.spaces, granted: { manager.start() }) { [unowned self] in
@@ -186,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
     }
     let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? serviceGlyph : manager.mode
-    // the focused display's number sits in a box while its window is tiled, and leaves it while it floats
+    // the focused display's number sits in a box: filled while its window is tiled, outlined while it floats
     if c.menuBarTiled, !numbers.isEmpty {
       let to: CGFloat = manager.focusedTiled == true ? 1 : 0
       if to != boxTo {
@@ -219,7 +219,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  /// Eases the box in or out over a fifth of a second, redrawing the readout each frame.
+  /// Eases the box's fill in or out over a fifth of a second, redrawing the readout each frame.
   private func animateBox() {
     boxTimer?.invalidate()
     let from = boxed, start = Date()
@@ -233,7 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   /// The readout as one template image: the mark if wanted, each display's number, the focused
-  /// one shrinking into a rounded box as `box` goes to 1, then the mode.
+  /// one in a rounded box that fills in as `box` goes to 1 (tiled), then the mode.
   private func readout(_ parts: [String], focus: Int, box: CGFloat, mark: Bool, tail: String) -> NSImage {
     let font = NSFont.menuBarFont(ofSize: 0)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
@@ -254,23 +254,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       for (i, part) in parts.enumerated() {
         let size = (part as NSString).size(withAttributes: attrs)
         let cell = CGRect(x: x, y: 0, width: widths[i], height: h)
-        if i == focus, box > 0.01 {
-          // the box closes in from a little larger as the number settles into it
-          let grow = (1 - box) * 4
-          let r = CGRect(x: cell.minX + 1 - grow, y: 3 - grow, width: cell.width - 2 + grow * 2, height: h - 6 + grow * 2)
-          let path = NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4)
+        if i == focus {
+          // always outlined; filled in, the number cut out of it, while the window is tiled
+          let path = NSBezierPath(roundedRect: CGRect(x: cell.minX + 1, y: 3, width: cell.width - 2, height: h - 6), xRadius: 4, yRadius: 4)
           path.lineWidth = 1.3
-          NSColor.black.withAlphaComponent(box).setStroke()
+          NSColor.black.setStroke()
           path.stroke()
+          NSColor.black.withAlphaComponent(box).setFill()
+          path.fill()
+          let at = CGPoint(x: cell.midX - size.width / 2, y: (h - size.height) / 2)
+          NSGraphicsContext.current?.compositingOperation = .destinationOut
+          (part as NSString).draw(at: at, withAttributes: attrs.merging([.foregroundColor: NSColor.black.withAlphaComponent(box)]) { $1 })
+          NSGraphicsContext.current?.compositingOperation = .sourceOver
+          (part as NSString).draw(at: at, withAttributes: attrs.merging([.foregroundColor: NSColor.black.withAlphaComponent(1 - box)]) { $1 })
+        } else {
+          (part as NSString).draw(at: CGPoint(x: cell.midX - size.width / 2, y: (h - size.height) / 2), withAttributes: attrs)
         }
-        let scale = i == focus ? 1 - 0.18 * box : 1
-        NSGraphicsContext.saveGraphicsState()
-        let t = NSAffineTransform()
-        t.translateX(by: cell.midX, yBy: h / 2)
-        t.scaleX(by: scale, yBy: scale)
-        t.concat()
-        (part as NSString).draw(at: CGPoint(x: -size.width / 2, y: -size.height / 2), withAttributes: attrs)
-        NSGraphicsContext.restoreGraphicsState()
         x += widths[i]
         if i < parts.count - 1 {
           (sep as NSString).draw(at: CGPoint(x: x, y: (h - size.height) / 2), withAttributes: attrs)

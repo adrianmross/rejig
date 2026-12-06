@@ -126,16 +126,18 @@ private struct SettingsView: View {
       }
       Toggle("Icon beside the numbers", isOn: setting("menuBarIcon", config.menuBarIcon))
         .disabled(config.menuBar == "icon")
-      Toggle("Box the number while the focused window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
-        .help("The focused display's number shrinks into a box while its window is in the layout, and leaves it while it floats")
+      Toggle("Box the focused number: filled while its window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
+        .help("The focused display's number sits in a box, filled while its window is in the layout and outlined while it floats")
       LabeledContent("Looks like") {
         let numbers = ["all": "3|2*|5", "focused": "2"][config.menuBar] ?? ""
         HStack(spacing: 4) {
           if config.menuBarIcon || numbers.isEmpty { Image(nsImage: logoGlyph(18)) }
           Text(numbers).monospaced()
           if config.menuBarTiled, !numbers.isEmpty {
+            Text("2").monospaced().padding(.horizontal, 4).foregroundStyle(Color(nsColor: .windowBackgroundColor))
+              .background(RoundedRectangle(cornerRadius: 4)).help("tiled")
             Text("2").monospaced().padding(.horizontal, 4)
-              .overlay(RoundedRectangle(cornerRadius: 4).stroke(lineWidth: 1.3)).help("while the focused window is tiled")
+              .overlay(RoundedRectangle(cornerRadius: 4).stroke(lineWidth: 1.3)).help("floating")
           }
         }
       }
