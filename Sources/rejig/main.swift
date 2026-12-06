@@ -29,7 +29,7 @@ if CommandLine.arguments.count > 1 {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
   private var drawn = ""  // the readout as last drawn, so an unchanged one isn't redrawn
-  private var boxed: CGFloat = 0  // the focused number's box fill: 0 outline (the window floats), 1 filled (tiled)
+  private var boxed: CGFloat = 0  // the focused number's square: 0 none (the window floats), 1 filled (tiled)
   private var boxTo: CGFloat = 0
   private var boxTimer: Timer?
   private lazy var onboarding = Onboarding(manager.spaces, granted: { manager.start() }) { [unowned self] in
@@ -186,7 +186,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
     }
     let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? serviceGlyph : manager.mode
-    // the focused display's number sits in a box: filled while its window is tiled, outlined while it floats
+    // the focused display's number is cut out of a filled square while its window is tiled, plain while it floats
     if c.menuBarTiled, !numbers.isEmpty {
       let to: CGFloat = manager.focusedTiled == true ? 1 : 0
       if to != boxTo {
@@ -233,13 +233,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   /// The readout as one template image: the mark if wanted, each display's number, the focused
-  /// one in a rounded box that fills in as `box` goes to 1 (tiled), then the mode.
+  /// one cut out of a filled square that fades in as `box` goes to 1 (tiled), then the mode.
   private func readout(_ parts: [String], focus: Int, box: CGFloat, mark: Bool, tail: String) -> NSImage {
     let font = NSFont.menuBarFont(ofSize: 0)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
     let sep = parts.count > 1 ? "|" : ""
     let pad: CGFloat = 4
-    let widths = parts.map { ($0 as NSString).size(withAttributes: attrs).width + pad * 2 }
+    let side: CGFloat = 16  // the fill: one square whatever the number, two digits included
+    let widths = parts.enumerated().map { i, p in
+      max((p as NSString).size(withAttributes: attrs).width + pad * 2, i == focus ? side + 2 : 0)
+    }
     let sepW = (sep as NSString).size(withAttributes: attrs).width
     let tailW = tail.isEmpty ? 0 : (" " + tail as NSString).size(withAttributes: attrs).width
     let markW: CGFloat = mark ? 22 : 0
@@ -255,11 +258,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let size = (part as NSString).size(withAttributes: attrs)
         let cell = CGRect(x: x, y: 0, width: widths[i], height: h)
         if i == focus {
-          // always outlined; filled in, the number cut out of it, while the window is tiled
-          let path = NSBezierPath(roundedRect: CGRect(x: cell.minX + 1, y: 3, width: cell.width - 2, height: h - 6), xRadius: 4, yRadius: 4)
-          path.lineWidth = 1.3
-          NSColor.black.setStroke()
-          path.stroke()
+          // a filled square, the number cut out of it, while the window is tiled; nothing while it floats
+          let path = NSBezierPath(
+            roundedRect: CGRect(x: cell.midX - side / 2, y: (h - side) / 2, width: side, height: side), xRadius: 4, yRadius: 4)
           NSColor.black.withAlphaComponent(box).setFill()
           path.fill()
           let at = CGPoint(x: cell.midX - size.width / 2, y: (h - size.height) / 2)

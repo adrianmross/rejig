@@ -126,18 +126,17 @@ private struct SettingsView: View {
       }
       Toggle("Icon beside the numbers", isOn: setting("menuBarIcon", config.menuBarIcon))
         .disabled(config.menuBar == "icon")
-      Toggle("Box the focused number: filled while its window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
-        .help("The focused display's number sits in a box, filled while its window is in the layout and outlined while it floats")
+      Toggle("Fill behind the focused number while its window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
+        .help("The focused display's number is cut out of a filled square while its window is in the layout, and plain while it floats")
       LabeledContent("Looks like") {
         let numbers = ["all": "3|2*|5", "focused": "2"][config.menuBar] ?? ""
         HStack(spacing: 4) {
           if config.menuBarIcon || numbers.isEmpty { Image(nsImage: logoGlyph(18)) }
           Text(numbers).monospaced()
           if config.menuBarTiled, !numbers.isEmpty {
-            Text("2").monospaced().padding(.horizontal, 4).foregroundStyle(Color(nsColor: .windowBackgroundColor))
-              .background(RoundedRectangle(cornerRadius: 4)).help("tiled")
-            Text("2").monospaced().padding(.horizontal, 4)
-              .overlay(RoundedRectangle(cornerRadius: 4).stroke(lineWidth: 1.3)).help("floating")
+            Text("2").monospaced().foregroundStyle(Color(nsColor: .windowBackgroundColor))
+              .frame(width: 16, height: 16).background(RoundedRectangle(cornerRadius: 4)).help("tiled")
+            Text("2").monospaced().frame(width: 16, height: 16).help("floating")
           }
         }
       }
