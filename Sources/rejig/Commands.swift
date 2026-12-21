@@ -28,6 +28,17 @@ extension Manager {
     return out
   }
 
+  /// When the frontmost thing is a panel Rejig doesn't track (a launcher, a HUD), commands
+  /// should hit the window under it: the first known window in front-to-back order.
+  func frontmostKnown() -> Int? {
+    let known = windowNumbers()
+    for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
+    where w[kCGWindowLayer as String] as? Int == 0 && w[kCGWindowIsOnscreen as String] as? Bool == true {
+      if let n = w[kCGWindowNumber as String] as? CGWindowID, let id = known[n] { return id }
+    }
+    return nil
+  }
+
   /// A window as events name it.
   func describe(_ id: Int) -> [String: Any] {
     if numbers[id] == nil { for (n, id) in windowNumbers() { numbers[id] = n } }
@@ -124,7 +135,7 @@ extension Manager {
     }
     let dir = a.last.flatMap(Direction.init)
     let n = a.last.flatMap { Int($0) }
-    var id = focusedID()
+    var id = focusedID() ?? frontmostKnown()
     if let wanted = flags["--window-id"] {
       id = UInt32(wanted).flatMap { windowNumbers()[$0] }
       // not one we know: its app may have just opened it, or not answered when last asked. Ask now.
