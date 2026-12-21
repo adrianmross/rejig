@@ -316,6 +316,15 @@ final class Onboarding: ObservableObject {
     keys = preset
   }
 
+  /// The system consent prompt: the only way on since macOS stopped taking drops in the
+  /// Accessibility list. Registers Rejig bound to the build's current signature, so a stale
+  /// entry from an older build can't sit "on" without trusting this binary.
+  func requestAccessibility() {
+    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+    trusted = AXIsProcessTrustedWithOptions(opts)
+    if trusted { granted() }
+  }
+
   func openAccessibility() {
     NSWorkspace.shared.open(
       URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
@@ -463,12 +472,12 @@ private struct Setup: View {
         .offset(y: o.nudging && !o.trusted && bob ? -10 : 0)
         .animation(o.nudging ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: bob)
         .onChange(of: o.nudging) { bob = $0 }
-      Text("Drag this icon into the Accessibility list")
+      Text("Grant Access, then allow Rejig in the prompt")
         .font(.system(size: 13, weight: o.nudging ? .semibold : .regular))
         .foregroundStyle(o.nudging ? Color.accentColor : .white.opacity(0.6))
         .opacity(o.trusted ? 0 : 1)
       VStack(spacing: 1) {
-        row(o.trusted, "Accessibility", "Open Settings", o.openAccessibility)
+        row(o.trusted, "Accessibility", "Grant Access", o.requestAccessibility)
         row(o.shortcutsOn, "Desktop shortcuts", "Turn On", o.enableShortcuts)
       }
       .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
