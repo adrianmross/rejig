@@ -316,13 +316,18 @@ final class Onboarding: ObservableObject {
     keys = preset
   }
 
-  /// The system consent prompt: the only way on since macOS stopped taking drops in the
-  /// Accessibility list. Registers Rejig bound to the build's current signature, so a stale
-  /// entry from an older build can't sit "on" without trusting this binary.
+  /// Asks for Accessibility, then opens the pane. The prompt call registers Rejig in the
+  /// Accessibility list bound to the build's current signature — on recent macOS it often shows
+  /// no dialog at all, so the pane is opened too: either way the user has a switch to flip. A
+  /// stale entry from an older signature can't sit "on" without trusting this binary.
   func requestAccessibility() {
     let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
     trusted = AXIsProcessTrustedWithOptions(opts)
-    if trusted { granted() }
+    if trusted {
+      granted()
+    } else {
+      openAccessibility()
+    }
   }
 
   func openAccessibility() {
@@ -472,7 +477,7 @@ private struct Setup: View {
         .offset(y: o.nudging && !o.trusted && bob ? -10 : 0)
         .animation(o.nudging ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: bob)
         .onChange(of: o.nudging) { bob = $0 }
-      Text("Grant Access, then allow Rejig in the prompt")
+      Text("Grant Access, then switch Rejig on in the list")
         .font(.system(size: 13, weight: o.nudging ? .semibold : .regular))
         .foregroundStyle(o.nudging ? Color.accentColor : .white.opacity(0.6))
         .opacity(o.trusted ? 0 : 1)
