@@ -13,6 +13,10 @@ SIGN_ID := $(shell security find-certificate -c "Rejig Local Code Signing" >/dev
 endif
 
 SIGN = $(if $(SIGN_ID),$(SIGN_ID),-)
+# Local (self-signed, ad-hoc) identities have no Team ID, so the hardened
+# runtime's same-team check rejects even our own Sparkle.framework; local
+# builds carry disable-library-validation, Developer ID builds don't need it.
+ENT = $(if $(filter Developer ID%,$(SIGN)),,--entitlements Rejig.entitlements)
 SPARKLE = $(APP)/Contents/Frameworks/Sparkle.framework
 TOOLS = .build/artifacts/sparkle/Sparkle/bin
 
@@ -32,7 +36,7 @@ app:
 	# Sparkle's helpers are signed inside out, as its documentation orders, then the app around them
 	for f in XPCServices/Installer.xpc XPCServices/Downloader.xpc Autoupdate Updater.app ""; do \
 		codesign --force --options runtime --sign "$(SIGN)" $(SPARKLE)/Versions/B/$$f || exit 1; done
-	codesign --force --options runtime --sign "$(SIGN)" $(APP)
+	codesign --force --options runtime $(ENT) --sign "$(SIGN)" $(APP)
 
 # Redraws the icon's layers from Scripts/icon.swift and compiles Resources/AppIcon.icon
 # (an Icon Composer document) into Assets.car, plus AppIcon.icns for macOS before 26.
