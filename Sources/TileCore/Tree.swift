@@ -375,7 +375,8 @@ public func trade(_ frame: CGRect, _ dir: Direction, with others: [Int: CGRect],
 }
 
 /// Named places for a floating window: halves, quarters, thirds, two thirds,
-/// the whole area, or centred at its own size. Nil for a name it doesn't know.
+/// fourths, sixths, the whole area, or centred at its own size. Nil for a name
+/// it doesn't know.
 public func place(_ name: String, in area: CGRect, inner: CGFloat, size: CGSize) -> CGRect? {
   // `count` of `parts` equal slices starting at slice `start`, with `inner` between slices
   func cut(_ from: CGFloat, _ span: CGFloat, _ parts: CGFloat, _ start: CGFloat, _ count: CGFloat = 1) -> (CGFloat, CGFloat) {
@@ -389,6 +390,9 @@ public func place(_ name: String, in area: CGRect, inner: CGFloat, size: CGSize)
   case "center":
     let w = min(size.width, area.width), h = min(size.height, area.height)
     return CGRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
+  case "reasonable-size":
+    let w = min(area.width * 0.6, 1025), h = min(area.height * 0.6, 900)
+    return CGRect(x: area.midX - w / 2, y: area.midY - h / 2, width: w, height: h)
   case "top-left", "top-right", "bottom-left", "bottom-right":
     x = cut(area.minX, area.width, 2, name.hasSuffix("left") ? 0 : 1)
     y = cut(area.minY, area.height, 2, name.hasPrefix("top") ? 0 : 1)
@@ -399,6 +403,19 @@ public func place(_ name: String, in area: CGRect, inner: CGFloat, size: CGSize)
   case "right-third": x = cut(area.minX, area.width, 3, 2)
   case "left-two-thirds": x = cut(area.minX, area.width, 3, 0, 2)
   case "right-two-thirds": x = cut(area.minX, area.width, 3, 1, 2)
+  case "first-fourth": x = cut(area.minX, area.width, 4, 0)
+  case "second-fourth": x = cut(area.minX, area.width, 4, 1)
+  case "third-fourth": x = cut(area.minX, area.width, 4, 2)
+  case "last-fourth": x = cut(area.minX, area.width, 4, 3)
+  case let n where n.hasSuffix("-sixth"):
+    // a 3 by 2 grid: "top-left-sixth" … "bottom-right-sixth"
+    let parts = n.dropLast(6).split(separator: "-")
+    guard parts.count == 2, let row = parts.first, let col = parts.last,
+      let cx = ["left": 0, "center": 1, "right": 2][String(col)],
+      let cy = ["top": 0, "bottom": 1][String(row)]
+    else { return nil }
+    x = cut(area.minX, area.width, 3, CGFloat(cx))
+    y = cut(area.minY, area.height, 2, CGFloat(cy))
   default: return nil
   }
   return CGRect(x: x.0, y: y.0, width: x.1, height: y.1)

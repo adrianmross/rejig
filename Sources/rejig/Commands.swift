@@ -552,8 +552,11 @@ extension Manager {
         }
         if let here { name = sizes[(here + 1) % sizes.count] }
       }
-      // the full height, where it stands
-      let to = name == "maximize-height" ? CGRect(x: f.minX, y: area.minY, width: f.width, height: area.height) : at(name)
+      // one dimension only: the full height or width, where it stands
+      let to =
+        name == "maximize-height" ? CGRect(x: f.minX, y: area.minY, width: f.width, height: area.height)
+        : name == "maximize-width" ? CGRect(x: area.minX, y: f.minY, width: area.width, height: f.height)
+        : at(name)
       guard let r = to else {
         result = (false, "no such place: \(name)")
         break
@@ -566,6 +569,10 @@ extension Manager {
         schedule()
       }
       glide(w, from: f, to: r)
+    case "minimize":
+      // Command-M by way of the CLI; the window comes back from the Dock as usual
+      guard let id, let w = wins[id] else { break }
+      AXUIElementSetAttributeValue(w.el, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
     case "resize" where tree == nil:
       // a floating window grows or shrinks about its centre, within its display
       guard let id, let w = wins[id], let f = w.frame, let n,
