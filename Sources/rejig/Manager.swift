@@ -49,8 +49,9 @@ final class Manager {
   private var lastID = 0
   var recent: [Int] = []  // windows by when they last had focus, latest first
   var floats: [String: Bool] = [:]  // app name -> whether a float rule names it: the rules are regexes, slow to ask
-  var glides: [Win: (turn: Int, at: CGRect, to: CGRect)] = [:]  // windows on their way to a place, and how far they have got
-  var glideTurn = 0
+  let motion = Motion()
+  private var swept: CGRect?  // the ground the focused window covers on its way
+  private var marked: (marks: [Borders.Mark], covers: [CGRect]) = ([], [])  // as last worked out, to move along with the windows
   var userFloat = Set<Int>()
   var userTile = Set<Int>()
   // `hold`: never tiled, resized or focused by us (a window an agent is filming), with who holds it
@@ -143,6 +144,7 @@ final class Manager {
   func start() {
     guard !started else { return }
     started = true
+    motion.onStep = { [unowned self] in self.stepped() }
     AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)  // a hung app can't stall us
     let ws = NSWorkspace.shared.notificationCenter
     for name in [
@@ -313,6 +315,8 @@ final class Manager {
     case kAXWindowMovedNotification, kAXWindowResizedNotification:
       if NSEvent.pressedMouseButtons != 0 {
         // the mark comes off a window being dragged: once, and without asking the app anything mid-drag
+        // our own move, while the button is down on something else
+        if motion.target(Win(el: el, pid: pid)) != nil { return }
         if !dragged { borders.dim() }
         dragged = true
         if name == kAXWindowMovedNotification, draggedID == nil {
@@ -323,7 +327,7 @@ final class Manager {
             f.sized(to, 20)
           {
             let x = NSEvent.mouseLocation.x
-            w.setFrame(CGRect(x: x - was.width * (x - f.minX) / f.width, y: f.minY, width: was.width, height: was.height))
+            motion.place(w, CGRect(x: x - was.width * (x - f.minX) / f.width, y: f.minY, width: was.width, height: was.height))
           }
         }
       } else if Date().timeIntervalSince(lastLayout) > 0.5 {  // not the echo of our own write
@@ -367,6 +371,7 @@ final class Manager {
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(o), .defaultMode)
       }
       silent.remove(pid)
+      motion.forget(pid)
       cache[pid] = nil
       launched.remove(pid)
       born = born.filter { $0.pid != pid }
@@ -456,6 +461,7 @@ final class Manager {
   }
 
   func forget(_ w: Win) {
+    motion.stop(w)
     guard let id = ids.removeValue(forKey: w) else { return }
     onEvent("window-closed", ["id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? ""])
     numbers[id] = nil
@@ -516,7 +522,7 @@ final class Manager {
   /// Ends a hold: the window is ours to manage again, back where it was if it had been put on the agent screen.
   func free(_ id: Int) {
     ignored[id] = nil
-    if let was = parked.removeValue(forKey: id) { wins[id]?.setFrame(was) }
+    if let was = parked.removeValue(forKey: id) { if let w = wins[id] { motion.place(w, was) } }
   }
 
   typealias Raw = (el: AXUIElement, frame: CGRect, fullscreen: Bool, resizable: Bool, standard: Bool)
@@ -658,7 +664,8 @@ final class Manager {
     for app in apps {
       let pid = app.processIdentifier
       for w in cache[pid] ?? [] {
-        let (id, f) = (w.id, w.frame)
+        // a window on its way counts as there already, or a look round half way would take it for moved
+        let id = w.id, f = wins[id].flatMap(motion.target) ?? w.frame
         let on = displays.first { $0.frame.contains(f.centre) }?.screen
         if let n = on.flatMap({ spaces.shown[$0] }) { desktop[id] = n }
         if ignored[id] != nil { continue }
@@ -726,7 +733,9 @@ final class Manager {
 
   /// Not where its tile is, and by our doing: on its way there, or being checked for refusing its size.
   /// A mouse button let go meanwhile, anywhere, is not the user moving this window.
-  func inFlight(_ id: Int) -> Bool { wrote[id] != nil || doubted.contains(id) || markAt[id] != nil }
+  func inFlight(_ id: Int) -> Bool {
+    wrote[id] != nil || doubted.contains(id) || markAt[id] != nil || wins[id].flatMap(motion.target) != nil
+  }
 
   /// After a mouse drag: a resized window keeps its new size (its neighbours
   /// give way), and a window dropped onto another trades places with it.
@@ -766,19 +775,20 @@ final class Manager {
     let asked = wrote
     wrote = [:]
     if !markAt.isEmpty {  // a late window that never said it arrived
-      for id in markAt.keys {
+      for id in markAt.keys where wins[id].flatMap(motion.target) == nil {
         if let now = wins[id]?.frame { markAt[id] = rects[id]?.near(now, 2) == true ? nil : now }
       }
       drawBorders()
     }
     var again = false
     for (id, r) in asked {
-      guard let now = wins[id]?.frame else { continue }
+      // sent somewhere else since: looked at when it gets there
+      guard let w = wins[id], motion.target(w) == nil, let now = w.frame else { continue }
       guard !now.sized(r, 10) else {
         doubted.remove(id)
         // the right size in the wrong place: a write the app dropped (busy, or mid-animation). Sent once more
         if abs(now.minX - r.minX) > 10 || abs(now.minY - r.minY) > 10, rects[id] == r, nudged.insert(id).inserted {
-          wins[id]?.setFrame(r)
+          motion.place(w, r)
           wrote[id] = r
           again = true
         } else {
@@ -818,7 +828,8 @@ final class Manager {
     leavingID = id ?? litID
     // drawn before anything is asked of the app: it answers nothing until its animation is over
     lit = nil
-    borders.update(config.style == "plain" ? [] : rects.map { ($0.value, false) }, config.border, glow: config.style == "shadow")
+    marked = (rects.map { .init(id: $0.key, rect: shownAt($0.key) ?? $0.value, active: false) }, [])
+    showMarks()
     borders.dim()
     // told by the app that it is gone: lay out now. Otherwise it is busy animating and would only keep us waiting
     if id != nil { schedule() }
@@ -837,20 +848,20 @@ final class Manager {
     // by window, and for as long as the slowest animation: macOS still calls it focused on the way down
     let front = focusedID()
     let focused = front == leavingID && Date().timeIntervalSince(leaving) < 1.5 ? nil : front
-    var marked = rects.map { (markAt[$0.key] ?? $0.value, $0.key == focused) }
+    var marks = rects.map { Borders.Mark(id: $0.key, rect: shownAt($0.key) ?? $0.value, active: $0.key == focused) }
     // a floating window is marked too while it has focus: it is in front then, so its outline covers
     // nothing. Not mid-drag, when its frame is ahead of what we know; and only a real window, not a
     // preview or a panel, which come and go faster than we hear of it.
     if let focused, rects[focused] == nil, seen[focused] != nil, !dragged, ignored[focused] == nil, let w = wins[focused],
       let known = cache[w.pid]?.first(where: { $0.id == focused }), known.standard, !known.fullscreen,
-      let f = w.frame, f.width > 100, f.height > 100,
+      let f = motion.at(w) ?? w.frame, f.width > 100, f.height > 100,
       // not the Finder's desktop, a window too: it covers a whole display, menu bar and all, where a
       // zoomed window stops under the menu bar
       !NSScreen.screens.contains(where: { f.width >= $0.frame.width && f.height >= $0.frame.height })
     {
-      marked.append((f, true))
+      marks.append(.init(id: focused, rect: f, active: true))
     }
-    lit = marked.first { $0.1 }?.0
+    lit = marks.first { $0.active }?.rect
     litID = lit == nil ? nil : focused
     // the focused window's mark is drawn above every window: one in front of it (a floating one that
     // overlaps, a window raised without taking focus) would get the mark painted across it
@@ -862,7 +873,43 @@ final class Manager {
         covers = list[..<at].filter { $0.layer == 0 && $0.pid != getpid() }.map(\.frame)
       }
     }
-    borders.update(config.style == "plain" ? [] : marked, config.border, glow: config.style == "shadow", covers: covers)
+    marked = (marks, covers)
+    showMarks()
+  }
+
+  /// Where a window's mark goes when that is not its tile: on its way there, late, or stopped short.
+  private func shownAt(_ id: Int) -> CGRect? { wins[id].flatMap(motion.at) ?? markAt[id] }
+
+  private func showMarks() {
+    // the one window the focused mark is drawn in covers its whole way, so it need not move with it
+    let sweep = litID.flatMap { wins[$0] }.flatMap { w in motion.target(w).flatMap { to in motion.at(w)?.union(to) } }
+    if sweep == nil { swept = nil } else if let sweep { swept = swept.map { $0.contains(sweep) ? $0 : $0.union(sweep) } ?? sweep }
+    borders.update(
+      config.style == "plain" ? [] : marked.marks, config.border, glow: config.style == "shadow", covers: marked.covers, sweep: swept)
+  }
+
+  /// Windows have moved a step: their marks go with them, with nothing asked of any app.
+  private func stepped() {
+    lastLayout = Date()  // what we hear of it is the echo of our own writes, not the user's hand
+    guard !marked.marks.isEmpty else { return }
+    for i in marked.marks.indices {
+      if let r = wins[marked.marks[i].id].flatMap(motion.at) { marked.marks[i].rect = r }
+    }
+    if let now = marked.marks.first(where: \.active)?.rect { lit = now }
+    showMarks()
+  }
+
+  /// Whether windows glide to their places or are simply put there.
+  var gliding: Bool { config.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+  /// A tile has been given its frame, and took `got` (nil: it did not say).
+  private func landed(_ id: Int, _ r: CGRect, _ got: CGRect?) {
+    guard rects[id] == r else { return }  // the layout has changed since
+    // marked where it really is, not where it was sent: a window with a smallest size of its own (an
+    // App Store page) stops short of its tile, and a slow app gets there a moment after being asked
+    if let got, !got.near(r, 2) { markAt[id] = got }
+    if wrote.isEmpty { DispatchQueue.main.asyncAfter(deadline: .now() + (gliding ? 0.25 : 0.4)) { self.checkWrites() } }
+    wrote[id] = r
   }
 
   func relayout() {
@@ -870,7 +917,7 @@ final class Manager {
     defer { if config.menuBarTiled { onChange() } }
     rects = [:]
     markAt = [:]
-    let checking = !wrote.isEmpty
+    var going: [(id: Int, w: Win, from: CGRect, to: CGRect)] = []
     for (screen, tree) in active where tree.enabled {
       for (id, exact) in tree.layout(in: workArea(screen), gaps: config.gaps) {
         let r = CGRect(
@@ -878,7 +925,8 @@ final class Manager {
           height: exact.height.rounded())
         rects[id] = r
         guard let w = wins[id], !silent.contains(w.pid) else { continue }
-        guard let now = w.frame else {
+        if motion.target(w) == r { continue }  // on its way there already
+        guard let now = motion.at(w) ?? w.frame else {
           // it did not answer: the frame it was owed is written when it does, not forgotten
           if let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated {
             silent.insert(w.pid)
@@ -891,26 +939,33 @@ final class Manager {
           continue
         }
         // only write when something differs: no write, no echo, no fight
-        if !now.near(r, 1) {
-          glides[w] = nil  // snapped a moment ago, and tiled before it got there
-          w.setFrame(r, from: now)
-          wrote[id] = r
-          // marked where it really is, not where it was sent: a window with a smallest size of its own (an
-          // App Store page) stops short of its tile, and a slow app gets there a moment after being asked
-          if let got = w.frame, !got.near(r, 2) { markAt[id] = got }
+        if motion.target(w) != nil || !now.near(r, 1) { going.append((id, w, now, r)) }
+      }
+    }
+    // a whole desktop falling into place goes one window after another, left to right; a change to one or
+    // two all at once; and growing or shrinking in short steps, since the key is often held
+    going.sort { ($0.to.minX, $0.to.minY) < ($1.to.minX, $1.to.minY) }
+    let many = going.count > 3
+    let little = going.allSatisfy { $0.from.near($0.to, 80) }
+    let length = many ? 0.42 : little ? 0.25 : 0.34
+    for (i, g) in going.enumerated() {
+      if gliding, !g.from.near(g.to, 4) || motion.target(g.w) != nil {
+        motion.go(g.w, from: g.from, to: g.to, length: length, delay: many ? Double(min(i, 8)) * 0.02 : 0) {
+          self.landed(g.id, g.to, $0)
+          self.drawBorders()
         }
+      } else {
+        motion.place(g.w, g.to, from: g.from)
+        landed(g.id, g.to, g.w.frame)
       }
     }
     lastLayout = Date()
     drawBorders()
-    if !checking, !wrote.isEmpty {
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.checkWrites() }
-    }
   }
 
   /// The workspace the user is in: the focused window's display, else the pointer's.
   func currentTree() -> Tree? {
-    let point = focusedID().flatMap { wins[$0]?.frame }?.centre ?? NSScreen.pointer
+    let point = focusedID().flatMap { wins[$0] }.flatMap(bound)?.centre ?? NSScreen.pointer
     return (active.first { $0.screen.axFrame.contains(point) } ?? active.first)?.tree
   }
 
@@ -930,7 +985,7 @@ final class Manager {
   func focusChanged() {
     // the menu bar's tiled-or-floating mark follows every focus change, not only a display's
     if config.menuBarTiled { onChange() }
-    guard !paused, let id = focusedID(), let f = wins[id]?.frame else { return }
+    guard !paused, let id = focusedID(), let f = wins[id].flatMap(bound) else { return }
     // mid-split, picking a window that is already open (from the Dock, Cmd-Tab) brings it in
     if splitting, !picking, let s = armed, id != s.beside, !s.tree.contains(id) {
       userFloat.remove(id)
