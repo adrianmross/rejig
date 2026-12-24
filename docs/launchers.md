@@ -10,7 +10,7 @@ Choosing Rejig itself, while it runs, opens its menu bar menu.
 ## Spotlight and Shortcuts
 
 Type a command's name in Spotlight ("left third", "split right") and press
-Return: it acts on the window you were in. Settings > General > "Show in
+Return: it acts on the window you were in. Settings > Advanced > "Show in
 Spotlight" adds the open windows by title, or turns it all off. Commands that
 close windows are left out, since Spotlight does not ask first.
 
