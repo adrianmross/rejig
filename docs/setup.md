@@ -15,8 +15,11 @@ The first launch opens a welcome: a hello, the setup below, a choice of keys
 goodbye. Replay it from Settings > General or with `rejig welcome`. `rejig
 practice` opens a spare floating window to try things on. The setup step ticks off two things:
 
-1. **Accessibility.** Open Settings from it, drag the icon into the list, switch
-   it on. This is the only permission Rejig needs; Screen Recording is asked for
+1. **Permission to move windows.** Click "Grant Access". On macOS 27.3 and later,
+   click + in System & App Protection Override, pick Rejig and choose "Override
+   System Protections": "Choose Apps" would leave it with some of your windows
+   only. Before that, the list is called Accessibility (Device Control and Data
+   Access on 27.0 to 27.2): drag the icon in and switch it on. This is the only permission Rejig needs; Screen Recording is asked for
    only if you open the agent screen's live view.
 2. **Desktop shortcuts.** "Turn On" ticks macOS's "Switch to Desktop 1" to "9"
    (Control-1 to Control-9 unless you chose other keys), which is how workspaces

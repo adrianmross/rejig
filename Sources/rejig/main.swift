@@ -323,7 +323,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let info = Bundle.main.infoDictionary
     add("Rejig – v\(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?"))", nil)
     let main = manager.config.modes["main"] ?? [:]
-    if !AXIsProcessTrusted() || !onboarding.missing.isEmpty { add("Finish Setup…", #selector(setUp)) }
+    if !Access.granted || !onboarding.missing.isEmpty { add("Finish Setup…", #selector(setUp)) }
     for problem in manager.problems { add(problem, nil) }
     menu.addItem(.separator())
     if manager.config.searches { add("Search…", #selector(openSearch), key: main.first { $0.value == ["search"] }?.key) }
