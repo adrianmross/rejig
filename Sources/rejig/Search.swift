@@ -100,6 +100,10 @@ final class SearchPanel {
       // up into place, as the film's words come: quickly enough not to be waited for
       let at = p.frame
       p.setFrame(at.offsetBy(dx: 0, dy: -14), display: true)
+      // drawn before the clock starts: the first drawing takes about as long as the way up
+      p.contentView?.layoutSubtreeIfNeeded()
+      p.displayIfNeeded()
+      CATransaction.flush()
       NSAnimationContext.runAnimationGroup { c in
         c.duration = 0.18
         c.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
@@ -111,10 +115,11 @@ final class SearchPanel {
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] in self.key($0) ? nil : $0 }
     }
     // the titles are for the apps to say, and a slow one must not hold the panel up: filled in as they come
-    let ask = manager.prompt
+    // but not while it is on its way up, which listing them again would hold still
+    let ask = manager.prompt, up = DispatchTime.now() + (fresh && !still ? 0.2 : 0)
     DispatchQueue.global(qos: .userInitiated).async {
       let titles = Win.details(ask).mapValues(\.title)
-      DispatchQueue.main.async {
+      DispatchQueue.main.asyncAfter(deadline: max(up, .now())) {
         guard self.opened == mine, self.panel?.isVisible == true else { return }
         // still on the first row: the first may be another now. Moved off it: that one stays
         let moved = self.model.selected != self.model.found.first?.id

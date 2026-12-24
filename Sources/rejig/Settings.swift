@@ -135,7 +135,7 @@ private struct SettingsView: View {
       }
     }
     Section("Snapping") {
-      Toggle("A tap from the trackpad when a window dragged to an edge reaches a place", isOn: setting("haptics", config.haptics))
+      Toggle("Tap the trackpad when a window dragged to an edge will snap", isOn: setting("haptics", config.haptics))
         .disabled(!config.edgeSnap)
       Toggle("A snapped window dragged away takes back its size", isOn: setting("restoreOnDrag", config.restoreOnDrag))
       Toggle("Snapping to a half again goes on to two thirds, then a third", isOn: setting("cycle", config.cycle))
