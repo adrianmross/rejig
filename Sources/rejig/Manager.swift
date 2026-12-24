@@ -124,6 +124,7 @@ final class Manager {
   var dragged = false
   var snappedTo: [Int: CGRect] = [:]  // where a snap last put a window, to know it is still there
   let windowManager = UserDefaults(suiteName: "com.apple.WindowManager")  // Stage Manager's switches
+  private var caught: (w: Win, at: CGRect)?  // taken hold of while it glided, and put where it was going
   var draggedID: Int?  // the window being moved by its title bar
   var drop: String?  // the place it would snap to if let go now
   let footprint = Footprint()
@@ -209,6 +210,7 @@ final class Manager {
       }
       self.drop = nil
       self.draggedID = nil
+      self.caught = nil
       if self.dragged {
         self.dragged = false
         self.adopt = true
@@ -245,6 +247,9 @@ final class Manager {
         let w = self.numbers.first(where: { $0.value == n }).flatMap({ self.wins[$0.key] }), let to = self.motion.target(w)
       {
         self.motion.place(w, to)
+        self.caught = (w, to)
+        // not held against an older tile, which would read as a size refused; the look round below checks this one
+        if let id = self.ids[w] { self.wrote[id] = nil }
         self.schedule()
       }
       // the same for its edges, where a resize starts
@@ -325,6 +330,11 @@ final class Manager {
         // the mark comes off a window being dragged: once, and without asking the app anything mid-drag
         // our own move, while the button is down on something else
         if motion.target(Win(el: el, pid: pid)) != nil { return }
+        // or the word of it being put in place when it was taken hold of: the hand has not moved it yet
+        if let c = caught, c.w == Win(el: el, pid: pid) {
+          if c.w.frame?.near(c.at, 2) == true { return }
+          caught = nil
+        }
         if !dragged { borders.dim() }
         dragged = true
         if name == kAXWindowMovedNotification, draggedID == nil {
@@ -889,6 +899,9 @@ final class Manager {
   private func shownAt(_ id: Int) -> CGRect? { wins[id].flatMap(motion.at) ?? markAt[id] }
 
   private func showMarks() {
+    // mid-drag the mark is off, and stays off until the button is let go. The button is asked too, since
+    // letting go over a window of our own is not something we are told
+    if dragged, NSEvent.pressedMouseButtons != 0 { return }
     // the one window the focused mark is drawn in covers its whole way, so it need not move with it
     let sweep = litID.flatMap { wins[$0] }.flatMap { w in motion.target(w).flatMap { to in motion.at(w)?.union(to) } }
     if sweep == nil { swept = nil } else if let sweep { swept = swept.map { $0.contains(sweep) ? $0 : $0.union(sweep) } ?? sweep }
@@ -899,7 +912,7 @@ final class Manager {
   /// Windows have moved a step: their marks go with them, with nothing asked of any app.
   private func stepped() {
     lastLayout = Date()  // what we hear of it is the echo of our own writes, not the user's hand
-    guard !marked.marks.isEmpty, !dragged else { return }  // mid-drag the mark is off, and stays off
+    guard !marked.marks.isEmpty else { return }
     for i in marked.marks.indices {
       if let r = wins[marked.marks[i].id].flatMap(motion.at) { marked.marks[i].rect = r }
     }
