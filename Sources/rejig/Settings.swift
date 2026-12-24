@@ -14,7 +14,7 @@ final class Settings {
     tabs.tabStyle = .toolbar
     let names = [
       ("General", "gearshape"), ("Appearance", "paintbrush"), ("Keybindings", "keyboard"),
-      ("Apps", "macwindow.on.rectangle"), ("Tips", "lightbulb"),
+      ("Apps", "macwindow.on.rectangle"), ("Tips", "lightbulb"), ("Advanced", "gearshape.2"),
     ]
     for (name, symbol) in names {
       let host =
@@ -65,6 +65,7 @@ private struct SettingsView: View {
       case "Appearance": appearance
       case "Keybindings": keybindings
       case "Apps": apps
+      case "Advanced": advanced
       default: general
       }
     }
@@ -78,8 +79,13 @@ private struct SettingsView: View {
 
   // MARK: General
 
+  /// What most people come for. The rest is in Advanced.
   @ViewBuilder private var general: some View {
     Section {
+      Toggle(isOn: setting("menuBarShown", config.menuBarShown)) {
+        Text("Show Rejig in the menu bar")
+        if !config.menuBarShown { Text("Open Rejig from Spotlight or your launcher to see its menu. The count of what needs you is hidden too.") }
+      }
       Toggle("Start at login", isOn: $login)
         .onChange(of: login) { on in
           let service = SMAppService.mainApp
@@ -88,10 +94,37 @@ private struct SettingsView: View {
       Toggle("Update automatically", isOn: setting("updates", config.updates))
     }
     Section("Windows") {
+      Toggle("Glide windows into place", isOn: setting("animate", config.animate))
       Picker("New windows", selection: setting("newWindows", config.newWindows)) {
         Text("Float at the size macOS restores").tag("float")
         Text("Tile at once").tag("tile")
       }
+      Toggle(isOn: setting("edgeSnap", config.edgeSnap)) {
+        Text("Snap windows dragged to a screen edge")
+        Text("Turn off “Drag windows to screen edges to tile” in System Settings › Desktop & Dock, or both will act.")
+      }
+    }
+    Section("Search") {
+      Toggle(isOn: setting("searchPanel", config.searchPanel)) {
+        Text("Use Rejig's search panel")
+        let key = config.key("main", ["search"]).map { " with \(glyphs($0))" } ?? ""
+        Text("Finds any window or command\(key). Off, that opens your launcher instead, with the keys set in Advanced.")
+      }
+    }
+  }
+
+  // MARK: Advanced
+
+  @ViewBuilder private var advanced: some View {
+    Section("Motion") {
+      Picker("Windows glide", selection: setting("pace", config.pace)) {
+        Text("Quickly").tag("quick")
+        Text("Normally").tag("normal")
+        Text("Slowly").tag("slow")
+      }
+      .disabled(!config.animate)
+    }
+    Section("Tiling") {
       Picker("Windows that won't fit their tile", selection: setting("fixedSize", config.fixedSize)) {
         Text("Float").tag("float")
         Text("Tile at their own size").tag("tile")
@@ -100,14 +133,45 @@ private struct SettingsView: View {
         Text("Floats it where you left it").tag("float")
         Text("Adjusts the layout").tag("adjust")
       }
-      Toggle("Glide windows into place", isOn: setting("animate", config.animate))
     }
-    Section("Search") {
-      Toggle(isOn: setting("searchPanel", config.searchPanel)) {
-        Text("Use Rejig's search panel")
-        let key = config.key("main", ["search"]).map { " with \(glyphs($0))" } ?? ""
-        Text("Finds any window or command\(key). Off, that opens your launcher instead.")
+    Section("Snapping") {
+      Toggle("A tap from the trackpad when a window dragged to an edge reaches a place", isOn: setting("haptics", config.haptics))
+        .disabled(!config.edgeSnap)
+      Toggle("A snapped window dragged away takes back its size", isOn: setting("restoreOnDrag", config.restoreOnDrag))
+      Toggle("Snapping to a half again goes on to two thirds, then a third", isOn: setting("cycle", config.cycle))
+      Toggle("The pointer goes with a window sent to another display", isOn: setting("cursorFollows", config.cursorFollows))
+      Stepper(
+        config.stageStrip > 0
+          ? "Room kept for Stage Manager's strip: \(Int(config.stageStrip))" : "Room kept for Stage Manager's strip: none",
+        value: setting("stageStrip", config.stageStrip), in: 0...400, step: 10)
+    }
+    Section("Menu Bar") {
+      Group {
+        Picker("Show", selection: setting("menuBar", config.menuBar)) {
+          Text("Every display's workspace").tag("all")
+          Text("The focused display's workspace").tag("focused")
+          Text("Icon only").tag("icon")
+        }
+        Toggle("Icon beside the numbers", isOn: setting("menuBarIcon", config.menuBarIcon))
+          .disabled(config.menuBar == "icon")
+        Toggle("Fill behind the focused number while its window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
+          .help("The focused display's number is cut out of a filled square while its window is in the layout, and plain while it floats")
+        LabeledContent("Looks like") {
+          let numbers = ["all": "3|2*|5", "focused": "2"][config.menuBar] ?? ""
+          HStack(spacing: 4) {
+            if config.menuBarIcon || numbers.isEmpty { Image(nsImage: logoGlyph(18)) }
+            Text(numbers).monospaced()
+            if config.menuBarTiled, !numbers.isEmpty {
+              Text("2").monospaced().foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                .frame(width: 16, height: 16).background(RoundedRectangle(cornerRadius: 4)).help("tiled")
+              Text("2").monospaced().frame(width: 16, height: 16).help("floating")
+            }
+          }
+        }
       }
+      .disabled(!config.menuBarShown)
+    }
+    Section("Launchers") {
       Picker(selection: setting("launcher", config.launcher)) {
         Text("⌘Space").tag("cmd-space")
         Text("⌥Space").tag("alt-space")
@@ -133,48 +197,6 @@ private struct SettingsView: View {
         let key = config.key("main", ["attend"]).map { " \(glyphs($0)) goes to it." } ?? ""
         Text("One that is blocked, failed or done puts a dot and its workspace in the menu bar.\(key)")
       }
-    }
-    Section("Snapping") {
-      Toggle(isOn: setting("edgeSnap", config.edgeSnap)) {
-        Text("Snap windows dragged to a screen edge")
-        Text("Turn off “Drag windows to screen edges to tile” in System Settings › Desktop & Dock, or both will act.")
-      }
-      Toggle("A tap from the trackpad when a dragged window reaches a place", isOn: setting("haptics", config.haptics))
-        .disabled(!config.edgeSnap)
-      Toggle("A snapped window dragged away takes back its size", isOn: setting("restoreOnDrag", config.restoreOnDrag))
-      Toggle("Snapping to a half again goes on to two thirds, then a third", isOn: setting("cycle", config.cycle))
-      Toggle("The pointer goes with a window sent to another display", isOn: setting("cursorFollows", config.cursorFollows))
-      Stepper(
-        config.stageStrip > 0
-          ? "Room kept for Stage Manager's strip: \(Int(config.stageStrip))" : "Room kept for Stage Manager's strip: none",
-        value: setting("stageStrip", config.stageStrip), in: 0...400, step: 10)
-    }
-    Section("Menu Bar") {
-      Picker("Show", selection: setting("menuBar", config.menuBar)) {
-        Text("Every display's workspace").tag("all")
-        Text("The focused display's workspace").tag("focused")
-        Text("Icon only").tag("icon")
-      }
-      Toggle("Icon beside the numbers", isOn: setting("menuBarIcon", config.menuBarIcon))
-        .disabled(config.menuBar == "icon")
-      Toggle("Fill behind the focused number while its window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
-        .help("The focused display's number is cut out of a filled square while its window is in the layout, and plain while it floats")
-      LabeledContent("Looks like") {
-        let numbers = ["all": "3|2*|5", "focused": "2"][config.menuBar] ?? ""
-        HStack(spacing: 4) {
-          if config.menuBarIcon || numbers.isEmpty { Image(nsImage: logoGlyph(18)) }
-          Text(numbers).monospaced()
-          if config.menuBarTiled, !numbers.isEmpty {
-            Text("2").monospaced().foregroundStyle(Color(nsColor: .windowBackgroundColor))
-              .frame(width: 16, height: 16).background(RoundedRectangle(cornerRadius: 4)).help("tiled")
-            Text("2").monospaced().frame(width: 16, height: 16).help("floating")
-          }
-        }
-      }
-    }
-    Section("Learn") {
-      LabeledContent("The welcome and its tour of the keys") { Button("Relaunch Tutorial") { delegate.tour() } }
-      LabeledContent("A spare window to try things on") { Button("Open Practice Window") { delegate.practice() } }
     }
     Section("Configuration File") {
       LabeledContent("~/.config/rejig/config.json, after editing it by hand") {
@@ -249,7 +271,7 @@ private struct SettingsView: View {
       }
     }
     Section {
-      DisclosureGroup("Advanced") {
+      DisclosureGroup("Borders and accordion") {
         Stepper(
           "\(config.style == "shadow" ? "Shadow size" : "Border width"): \(Int(config.border.width))", value: nested("border", ["width"], config.border.width),
           in: 1...12)

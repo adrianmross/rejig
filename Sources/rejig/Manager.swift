@@ -992,7 +992,7 @@ final class Manager {
     going.sort { ($0.to.minX, $0.to.minY) < ($1.to.minX, $1.to.minY) }
     let many = going.count > 3
     let little = going.allSatisfy { $0.from.near($0.to, 80) }
-    let length = many ? 0.42 : little ? 0.25 : 0.34
+    let length = (many ? 0.42 : little ? 0.25 : 0.34) * config.stretch
     for (i, g) in going.enumerated() {
       if gliding, !g.from.near(g.to, 4) || motion.target(g.w) != nil {
         motion.go(g.w, from: g.from, to: g.to, length: length, delay: many ? Double(min(i, 8)) * 0.02 : 0) {

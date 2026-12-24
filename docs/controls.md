@@ -67,9 +67,9 @@ edges to tile" in System Settings › Desktop & Dock first, or both will act.
 `haptics` taps the trackpad at a snap place, `cursorFollows` takes the pointer to
 the other display with the window, and `stageStrip` keeps that many points clear
 for Stage Manager's strip while Stage Manager is on. The grow and shrink keys
-repeat while held, and work on floating windows too. Settings › General exports
+repeat while held, and work on floating windows too. Settings › Advanced exports
 and imports the config file. With `"style": "shadow"` the glow's size is
-`border.width` ("Shadow size" in Settings › Appearance › Advanced).
+`border.width` ("Shadow size" in Settings › Appearance).
 macOS's own keys work on them too (Cmd-Tab, Cmd-`, and Window > Move & Resize).
 
 With the mouse: moving or resizing a tiled window takes it out of the layout,

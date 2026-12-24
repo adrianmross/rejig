@@ -89,6 +89,10 @@
       ],
       "description": "A window that won't take its tile's size."
     },
+    "menuBarShown": {
+      "type": "boolean",
+      "description": "Show Rejig in the menu bar. Off, opening the app again brings its menu up."
+    },
     "menuBar": {
       "enum": [
         "all",
@@ -150,7 +154,15 @@
     },
     "animate": {
       "type": "boolean",
-      "description": "Glide floating windows when snapping."
+      "description": "Glide windows into place, tiled and floating."
+    },
+    "pace": {
+      "enum": [
+        "quick",
+        "normal",
+        "slow"
+      ],
+      "description": "How fast windows glide."
     },
     "style": {
       "enum": [

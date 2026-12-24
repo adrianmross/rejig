@@ -42,6 +42,8 @@ if CommandLine.arguments.count > 1 {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  private var summoned = false  // shown for its menu alone, being off in Settings
+  private var opened = false  // the menu has opened since it was last asked to
   private var drawn = ""  // the readout as last drawn, so an unchanged one isn't redrawn
   private var boxed: CGFloat = 0  // the focused number's square: 0 none (the window floats), 1 filled (tiled)
   private var boxTo: CGFloat = 0
@@ -219,7 +221,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // being opened brought Rejig forward: the menu is about the window that was in use, which gets the keyboard back
     if NSApp.isActive, let id = manager.frontmostKnown() { manager.activate(id) }
     // by a timer: the menu is open for as long as this runs, and from a block of the main queue no other would run meanwhile
-    Timer.scheduledTimer(withTimeInterval: 0.15, repeats: false) { [unowned self] _ in item.button?.performClick(nil) }
+    // out of the menu bar, the item comes back for as long as its menu is open, and needs a moment to find its place
+    summoned = !manager.config.menuBarShown
+    opened = false
+    refresh()
+    Timer.scheduledTimer(withTimeInterval: summoned ? 0.4 : 0.15, repeats: false) { [unowned self] _ in
+      item.button?.performClick(nil)
+      guard summoned else { return }
+      summoned = false
+      refresh()
+      // no room for it, or macOS keeps it out: never leave someone with no way in
+      if !opened { settings.show() }
+    }
   }
 
   func applicationWillTerminate(_: Notification) {
@@ -230,6 +243,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   /// Draws the menu bar item, if it reads differently. `asking` off keeps what was last heard of the
   /// focused window: an animation's frames must not each wait on its app.
   private func refresh(asking: Bool = true) {
+    let visible = manager.config.menuBarShown || summoned
+    if item.isVisible != visible { item.isVisible = visible }
+    guard visible else { return }
     // each display's workspace, left to right, the focused display starred: "3|2*|5"
     let spaces = manager.spaces
     // the agent screen has no monitor to be at: it is not in the readout
@@ -351,6 +367,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     image.accessibilityDescription = box > 0.5 ? "Rejig, focused window tiled" : "Rejig, focused window floating"
     return image
   }
+
+  func menuWillOpen(_: NSMenu) { opened = true }
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
