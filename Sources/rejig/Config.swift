@@ -21,7 +21,7 @@ struct Config: Decodable {
   /// the focused display's, "icon" just ▦. `menuBarIcon` puts ▦ before the numbers.
   var menuBar = "all"
   var menuBarIcon = false
-  /// With `menuBarTiled`, that icon is always shown and leaves a tile hollow while the focused window floats.
+  /// With `menuBarTiled`, the focused display's number is cut out of a filled square while its window is tiled.
   var menuBarTiled = false
   /// A window opened after launch: "float" leaves it at the size macOS restored, "tile" lays it out at once.
   var newWindows = "float"

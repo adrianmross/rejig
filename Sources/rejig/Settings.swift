@@ -126,11 +126,18 @@ private struct SettingsView: View {
       }
       Toggle("Icon beside the numbers", isOn: setting("menuBarIcon", config.menuBarIcon))
         .disabled(config.menuBar == "icon")
+      Toggle("Fill behind the focused number while its window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
+        .help("The focused display's number is cut out of a filled square while its window is in the layout, and plain while it floats")
       LabeledContent("Looks like") {
         let numbers = ["all": "3|2*|5", "focused": "2"][config.menuBar] ?? ""
         HStack(spacing: 4) {
-          if config.menuBarIcon || numbers.isEmpty { Image(systemName: "rectangle.split.2x1") }
+          if config.menuBarIcon || numbers.isEmpty { Image(nsImage: logoGlyph(18)) }
           Text(numbers).monospaced()
+          if config.menuBarTiled, !numbers.isEmpty {
+            Text("2").monospaced().foregroundStyle(Color(nsColor: .windowBackgroundColor))
+              .frame(width: 16, height: 16).background(RoundedRectangle(cornerRadius: 4)).help("tiled")
+            Text("2").monospaced().frame(width: 16, height: 16).help("floating")
+          }
         }
       }
     }
