@@ -14,6 +14,9 @@ Return: it acts on the window you were in. Settings > General > "Show in
 Spotlight" adds the open windows by title, or turns it all off. Commands that
 close windows are left out, since Spotlight does not ask first.
 
+Each is a small file in `~/Library/Application Support/rejig/Spotlight`, there
+while Rejig runs: macOS 27 takes direct entries only from App Store apps.
+
 Shortcuts has two actions, "Run Rejig Command" and "Go to Window", so a command
 can be part of a longer shortcut, or be asked of Siri.
 

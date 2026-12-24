@@ -52,8 +52,8 @@ struct Config: Decodable {
   var launcher = "cmd-space"
   /// `search` opens Rejig's own panel. Off, it is left to the launcher; with no launcher either, its key is let go.
   var searchPanel = true
-  /// What Spotlight finds of Rejig's: "commands", "windows" (their titles too, which Spotlight then keeps
-  /// in its index on this Mac until they close), or "off".
+  /// What Spotlight finds of Rejig's: "commands", "windows" (their titles too, which are then names
+  /// of files on this Mac until they close), or "off".
   var spotlight = "commands"
   /// Hear from Rex, the terminal, when it runs: its events are passed on, and a terminal that is blocked or
   /// done is marked in the menu bar.

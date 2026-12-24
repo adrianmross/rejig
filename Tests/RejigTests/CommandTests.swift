@@ -80,10 +80,25 @@ final class CommandTests: XCTestCase {
     XCTAssertEqual(close.offer?["confirm"] as? Bool, true)
   }
 
-  func testSpotlightIsToldOnlyWhatChanged() {
-    let (add, remove) = Spotlight.change(["a": "1", "b": "1", "c": "1"], ["a": "1", "b": "2", "d": "1"])
-    XCTAssertEqual(add, ["b", "d"])
-    XCTAssertEqual(remove, ["c"])
+  func testSpotlightFindsAFileForEachCommand() throws {
+    func item(_ title: String, _ command: String?) -> SearchItem {
+      SearchItem(id: title, title: title, isCommand: true, words: "", command: command) {}
+    }
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rejig-spotlight-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    func there() throws -> Set<String> { Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)) }
+    let files = Spotlight.files([
+      item("Left third", "left-third"), item("a/b", "reveal --window-id 1"), item("a:b", "reveal --window-id 2"), item("No number", nil),
+      item("Close", "close-all-windows-but-current"),
+    ])
+    Spotlight.write(files, to: folder)
+    XCTAssertEqual(try there(), ["Left third.rejigcommand", "a-b.rejigcommand", "a-b 2.rejigcommand"])
+    let left = folder.appendingPathComponent("Left third.rejigcommand")
+    XCTAssertEqual(Spotlight.command(left, in: folder), "left-third")
+    // the same file anywhere else runs nothing
+    XCTAssertNil(Spotlight.command(left, in: folder.appendingPathComponent("other")))
+    Spotlight.write(Spotlight.files([item("Left third", "left-third")]), to: folder)
+    XCTAssertEqual(try there(), ["Left third.rejigcommand"])
   }
 
   func testTheFindersDesktopIsNotAWindowToGoTo() {

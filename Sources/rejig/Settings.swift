@@ -124,7 +124,7 @@ private struct SettingsView: View {
         Text("Nothing").tag("off")
       } label: {
         Text("Show in Spotlight")
-        Text("With windows, their titles are in Spotlight's index on this Mac while they are open.")
+        Text("With windows, their titles are names of files in Rejig's folder on this Mac while they are open.")
       }
     }
     Section("Terminals") {

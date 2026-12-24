@@ -70,8 +70,8 @@ split. With `"searchPanel": false` it presses them for `search` too, in place of
 its own panel; with `"launcher": "none"` as well, Control-Option-P is left free.
 
 `spotlight` is what Spotlight finds: `"commands"` (default), `"windows"` for
-those and every open window by title, or `"off"`. Window titles then sit in
-Spotlight's index on this Mac until the window closes or Rejig quits.
+those and every open window by title, or `"off"`. Window titles are then file
+names in Rejig's folder on this Mac until the window closes or Rejig quits.
 See [launchers](launchers.md).
 
 `rex` (default on) hears from the Rex terminal while it runs. See

@@ -30,6 +30,43 @@
   <true/>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.adrianmross.rejig.command</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.plain-text</string>
+      </array>
+      <key>UTTypeDescription</key>
+      <string>Rejig Command</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>rejigcommand</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Rejig Command</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.adrianmross.rejig.command</string>
+      </array>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>AppIcon</string>
+    </dict>
+  </array>
   <key>LSUIElement</key>
   <true/>
 </dict>
