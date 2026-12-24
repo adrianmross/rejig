@@ -68,4 +68,13 @@ final class CommandTests: XCTestCase {
     m.query = "split"
     XCTAssertEqual(m.found.map(\.id), ["Split right"])
   }
+
+  func testTheFindersDesktopIsNotAWindowToGoTo() {
+    let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    func seen(_ f: CGRect, fullscreen: Bool = false, standard: Bool = false) -> Manager.Seen { (1, f, fullscreen, true, standard) }
+    XCTAssertTrue(Manager.isDesktop(seen(display), [display]))
+    XCTAssertFalse(Manager.isDesktop(seen(display, fullscreen: true), [display]))
+    XCTAssertFalse(Manager.isDesktop(seen(display, standard: true), [display]))
+    XCTAssertFalse(Manager.isDesktop(seen(CGRect(x: 0, y: 38, width: 1512, height: 944)), [display]))
+  }
 }

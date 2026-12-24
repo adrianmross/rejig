@@ -98,6 +98,7 @@ struct ServerWindow {
   let number: CGWindowID
   let pid: pid_t
   let owner: String
+  let title: String  // empty unless Rejig has Screen Recording permission, which it never asks for here
   let layer: Int
   let frame: CGRect
   let onScreen: Bool
@@ -109,6 +110,7 @@ struct ServerWindow {
     else { return nil }
     (self.number, self.pid, self.frame) = (number, pid, frame)
     owner = w[kCGWindowOwnerName as String] as? String ?? ""
+    title = w[kCGWindowName as String] as? String ?? ""
     layer = w[kCGWindowLayer as String] as? Int ?? 0
     onScreen = w[kCGWindowIsOnscreen as String] as? Bool == true
     alpha = w[kCGWindowAlpha as String] as? Double ?? 1
