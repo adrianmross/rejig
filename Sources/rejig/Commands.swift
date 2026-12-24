@@ -810,7 +810,7 @@ extension Manager {
       motion.place(w, to)
       return drawBorders()
     }
-    motion.go(w, from: from, to: to, length: 0.34) { got in
+    motion.go(w, from: from, to: to, length: 0.34 * config.stretch) { got in
       if let id = self.ids[w] { self.landed(id, to, got) }  // it may have been tiled meanwhile, at the very same frame
       self.drawBorders()
     }

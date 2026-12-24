@@ -151,6 +151,12 @@ struct TipsView: View {
 
   var body: some View {
     ScrollView {
+      HStack {
+        Button("Replay the Welcome") { delegate.tour() }
+        Button("Open a Practice Window") { delegate.practice() }
+        Spacer()
+      }
+      .padding([.top, .horizontal], 20)
       LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], spacing: 14) {
         ForEach(Tips.all) { card($0) }
       }

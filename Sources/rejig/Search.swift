@@ -239,7 +239,7 @@ final class SearchPanel {
     let main = config.commands("main").map { $0[0] }
     // service mode's do their one thing and leave the mode: from here there is no mode to leave
     let service = config.commands("service").map { $0[0] }
-    let settings = ["General", "Appearance", "Keybindings", "Apps", "Tips"].map { "settings \($0)" }
+    let settings = ["General", "Appearance", "Keybindings", "Apps", "Tips", "Advanced"].map { "settings \($0)" }
     var met = Set(["search", "mode service", "mode main"])
     return (main + service + settings).filter { met.insert($0).inserted }.compactMap { command in
       let words = command.split(separator: " ")
