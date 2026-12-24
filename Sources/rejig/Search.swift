@@ -146,7 +146,9 @@ final class SearchPanel {
   private func windows(_ list: [ServerWindow], titles: [Int: String], front: Int?) -> [SearchItem] {
     let there = Set(list.map(\.number))
     let rank = Dictionary(manager.recent.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
-    let known = manager.wins.keys.filter { id in manager.numbers[id].map(there.contains) ?? true }
+    let displays = NSScreen.screens.map(\.axFrame)
+    let desktops = Set(manager.cache.values.joined().filter { Manager.isDesktop($0, displays) }.map(\.id))
+    let known = manager.wins.keys.filter { id in !desktops.contains(id) && manager.numbers[id].map(there.contains) ?? true }
       .sorted { a, b in
         if (a == front) != (b == front) { return b == front }
         let (x, y) = (rank[a] ?? .max, rank[b] ?? .max)
@@ -167,7 +169,7 @@ final class SearchPanel {
       + manager.unmet(list, besides: Set(manager.numbers.values)).compactMap { w in
         // not on a desktop: an app's leftovers, kept but never shown
         guard let n = manager.spaces.desktop(of: w.number), !manager.spaces.shown.values.contains(n) else { return nil }
-        return item("number \(w.number)", w.owner, "", w.pid, n) { manager.reveal(nil, number: w.number) }
+        return item("number \(w.number)", w.owner, w.title, w.pid, n) { manager.reveal(nil, number: w.number) }
       }
   }
 
