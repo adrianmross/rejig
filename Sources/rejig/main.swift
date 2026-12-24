@@ -15,13 +15,19 @@ if CommandLine.arguments.count > 1 {
   case "skill" where words.last == "install":
     // where Claude Code looks for a user's skills
     let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/skills/rejig")
-    try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    try! skill.write(to: dir.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+    do {
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      try skill.write(to: dir.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+    } catch {
+      fputs("could not install the guide: \(error.localizedDescription)\n", stderr)
+      exit(1)
+    }
     print(dir.appendingPathComponent("SKILL.md").path)
   case "skill":
     print(skill)
   default:
-    Socket.call(words.joined(separator: " "))
+    // a command is words with spaces between: one inside an argument ("--by 'my agent'") goes as a no-break space
+    Socket.call(words.map { $0.replacingOccurrences(of: " ", with: "\u{A0}") }.joined(separator: " "))
   }
   exit(0)
 }
@@ -56,7 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     manager.onShortcutMissing = { [unowned self] in self.onboarding.show() }
     manager.onRun = { [unowned self] in self.onboarding.ran($0) }
     manager.onEvent = { [unowned self] event, info in
-      var line = info
+      guard self.server.heard else { return }
+      var line = info()
       line["event"] = event
       self.server.emit(line)
     }
