@@ -25,7 +25,7 @@ comments is copied to `config.bak.json` first.
   "gaps": { "inner": 5, "top": 7, "left": 5, "bottom": 5, "right": 5, "accordion": 30 },
   "float": ["keepassxc", "messages"],
   "tile": ["com.mitchellh.ghostty"],
-  "border": { "active": "#E1E3E4", "inactive": "#494D64", "width": 5 },
+  "border": { "active": "#E1E3E4", "others": false, "inactive": "#494D64", "width": 5 },
   "fixedSize": "float",
   "menuBar": "all",
   "menuBarIcon": false,
@@ -33,6 +33,7 @@ comments is copied to `config.bak.json` first.
   "newWindows": "float",
   "style": "highlight",
   "launcher": "cmd-space",
+  "searchPanel": true,
   "startup": [],
   "modes": { "main": { "alt-enter": ["fullscreen"] } }
 }
@@ -42,10 +43,13 @@ comments is copied to `config.bak.json` first.
 tile, like System Settings with its fixed width: `"float"` (default) takes it out
 of the layout, `"tile"` keeps it in at whatever size it does take. `menuBar` is
 `"all"` (every display's workspace), `"focused"` (one number) or `"icon"`;
-`menuBarIcon` adds the icon before the numbers, and `menuBarTiled` keeps the
-icon shown, one tile of it drawn hollow while the focused window is floating.
+`menuBarIcon` adds the icon before the numbers, and `menuBarTiled` cuts
+the focused display's number out of a filled square while its window is tiled.
 `animate` (default on) glides
-floating windows to where the snap keys send them; turn it off if an app stutters. `style` is `"highlight"` (borders),
+windows to their places, tiled and floating, with the border moving along; it
+is also off while Reduce Motion is on in System Settings. The border marks the
+focused window; `border.others` outlines the other tiled windows too, in
+`border.inactive`. `style` is `"highlight"` (borders),
 `"shadow"` (a glow round the focused window) or `"plain"`. `keys` picks the
 keybinding preset: `"macos"` (default) is Control-Option-arrows to focus and
 Control-Option-Shift-arrows to move, `"vim"` is Option-h/j/k/l,
@@ -57,6 +61,11 @@ shows as a jump because a window can only be resized after it appears. Windows
 already open at launch, and apps in `tile`, are tiled either way. `highlight`
 turns the borders off. In
 `modes`, an empty list (`"alt-tab": []`) unbinds a default key.
+
+`launcher` is the keys that open your launcher: `"cmd-space"` for Spotlight,
+`"alt-space"` for Ferrocast, or whatever yours uses. Rejig presses them after a
+split. With `"searchPanel": false` it presses them for `search` too, in place of
+its own panel; with `"launcher": "none"` as well, Control-Option-P is left free.
 
 Bindings and commands are plain words (`alt-shift-h`, `move left`,
 `resize smart -50`, ...). Reload from Settings > General, or `Option-Shift-;` then `Esc`.

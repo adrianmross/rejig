@@ -27,6 +27,15 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(c.gaps.inner, 12)
   }
 
+  func testSearchCanBeLeftToALauncherOrToNobody() throws {
+    XCTAssertTrue(try config("{}").searchPanel)
+    XCTAssertTrue(try config(#"{"searchPanel": false, "launcher": "alt-space"}"#).searches)
+    XCTAssertFalse(try config(#"{"searchPanel": false, "launcher": "none"}"#).searches)
+    XCTAssertTrue(try config(#"{"launcher": "none"}"#).searches)
+    // search's own key, however it is written
+    XCTAssertFalse(try config(#"{"searchPanel": false, "launcher": "alt-ctrl-p"}"#).searches)
+  }
+
   func testOneGapLeavesTheOthers() throws {
     let c = try config(#"{"gaps": {"inner": 12}}"#)
     XCTAssertEqual(c.gaps.inner, 12)
@@ -46,6 +55,14 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(try config(#"{"highlight": false}"#).style, "plain")
     XCTAssertEqual(try config(#"{"highlight": false, "style": "shadow"}"#).style, "shadow")
     XCTAssertEqual(try config(#"{"showWorkspaces": false}"#).menuBar, "icon")
+  }
+
+  func testOtherWindowsAreOutlinedOnlyWhenAskedFor() throws {
+    XCTAssertFalse(try config("{}").border.others)
+    XCTAssertFalse(try config(##"{"border": {"active": "#FFFFFF"}}"##).border.others)
+    // a colour chosen before there was a switch
+    XCTAssertTrue(try config(##"{"border": {"inactive": "#494D64"}}"##).border.others)
+    XCTAssertFalse(try config(##"{"border": {"inactive": "#494D64", "others": false}}"##).border.others)
   }
 
   func testEveryDefaultKeyCanBeRegistered() {

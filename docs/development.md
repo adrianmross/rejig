@@ -8,11 +8,13 @@ make test
 ```
 
 
-`make test` runs the unit tests: `TileCoreTests` for the layout engine and snap
-geometry, `RejigTests` for the config file and key names. `make smoke` drives
+`make test` runs the unit tests: `TileCoreTests` for the layout engine, snap
+geometry and fuzzy matching, `RejigTests` for the config file, commands and key
+names. `make smoke` drives
 the installed app through its window commands on the agent screen. `Manager.swift`
 holds state, events and reconciling; `Commands.swift` is everything `rejig
-<command>` can do.
+<command>` can do; `Win.swift` is every read and write of a window;
+`Search.swift` is the search panel.
 
 `make notarize` builds, signs with the Developer ID in the keychain, has Apple
 notarize it and leaves `build/Rejig.zip` and `build/appcast.xml`.
