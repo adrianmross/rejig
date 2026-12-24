@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
   private let settings = Settings()
   private let search = SearchPanel()
+  private lazy var spotlight = Spotlight(search)
   private var signal: DispatchSourceSignal?
   private let server = Server()
   private let report = FileManager.default.homeDirectoryForCurrentUser
@@ -59,11 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       if self.updater.updater.automaticallyChecksForUpdates != manager.config.updates {
         self.updater.updater.automaticallyChecksForUpdates = manager.config.updates
       }
+      self.spotlight.refresh()
     }
     updater.updater.automaticallyChecksForUpdates = manager.config.updates
     manager.onShortcutMissing = { [unowned self] in self.onboarding.show() }
     manager.onRun = { [unowned self] in self.onboarding.ran($0) }
     manager.onEvent = { [unowned self] event, info in
+      if event.hasPrefix("window-") || event == "focus-changed" { self.spotlight.refresh() }
       guard self.server.heard else { return }
       var line = info()
       line["event"] = event
@@ -79,7 +82,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       self.settings.close()
       self.onboarding.start(tip)
     }
+    Intents.items = { [unowned self] in self.search.items() }
     refresh()
+    spotlight.refresh()
     onboarding.check()
     let failure = server.start { [unowned self] command, caller, reply in
       // "settings", or "settings Keybindings" to open on a tab; "welcome" replays
@@ -160,6 +165,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           CGWarpMouseCursorPosition(home)
           reply(true, "")
         }
+      case "items":
+        // what the search panel lists, for a launcher to list itself
+        if manager.locked { return reply(false, "the screen is locked: windows can't be found until it is unlocked") }
+        return reply(true, manager.json(self.search.items().compactMap(\.offer)))
       case "settings": self.settings.show(words.count > 1 ? words[1] : "General")
       default: return manager.run(command, caller: caller, reply: reply)
       }
@@ -176,6 +185,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     source.resume()
     signal = source
   }
+
+  /// One of ours chosen in Spotlight.
+  func application(_: NSApplication, continue activity: NSUserActivity, restorationHandler _: @escaping ([NSUserActivityRestoring]) -> Void)
+    -> Bool
+  {
+    guard let command = Spotlight.command(activity) else { return false }
+    // Spotlight brought Rejig forward to say so: the window that was in use gets the keyboard back,
+    // and the command, which is about that window, runs once it has it
+    if let id = manager.frontmostKnown() { manager.activate(id) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+      manager.run(command) { ok, why in if !ok { manager.note(why) } }
+    }
+    return true
+  }
+
+  func applicationWillTerminate(_: Notification) { spotlight.clear() }
 
   /// Draws the menu bar item, if it reads differently. `asking` off keeps what was last heard of the
   /// focused window: an animation's frames must not each wait on its app.

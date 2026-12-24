@@ -34,6 +34,7 @@ comments is copied to `config.bak.json` first.
   "style": "highlight",
   "launcher": "cmd-space",
   "searchPanel": true,
+  "spotlight": "commands",
   "startup": [],
   "modes": { "main": { "alt-enter": ["fullscreen"] } }
 }
@@ -66,6 +67,11 @@ turns the borders off. In
 `"alt-space"` for Ferrocast, or whatever yours uses. Rejig presses them after a
 split. With `"searchPanel": false` it presses them for `search` too, in place of
 its own panel; with `"launcher": "none"` as well, Control-Option-P is left free.
+
+`spotlight` is what Spotlight finds: `"commands"` (default), `"windows"` for
+those and every open window by title, or `"off"`. Window titles then sit in
+Spotlight's index on this Mac until the window closes or Rejig quits.
+See [launchers](launchers.md).
 
 Bindings and commands are plain words (`alt-shift-h`, `move left`,
 `resize smart -50`, ...). Reload from Settings > General, or `Option-Shift-;` then `Esc`.

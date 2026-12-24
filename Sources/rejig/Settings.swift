@@ -118,6 +118,14 @@ private struct SettingsView: View {
         Text("Launcher")
         Text("The keys that open Ferrocast, Raycast or Spotlight. Rejig presses them after a split too, to pick the new window.")
       }
+      Picker(selection: setting("spotlight", config.spotlight)) {
+        Text("Commands").tag("commands")
+        Text("Commands and windows").tag("windows")
+        Text("Nothing").tag("off")
+      } label: {
+        Text("Show in Spotlight")
+        Text("With windows, their titles are in Spotlight's index on this Mac while they are open.")
+      }
     }
     Section("Snapping") {
       Toggle(isOn: setting("edgeSnap", config.edgeSnap)) {

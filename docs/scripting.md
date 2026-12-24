@@ -40,6 +40,9 @@ open and receives one event per line.
 - `list-windows` also lists windows Rejig has never met (state `unseen`), such
   as those on hidden desktops after a restart, with what the window server
   knows: id, pid, app, frame and workspace, but no title.
+- `rejig items` is everything a launcher can offer, as JSON: see
+  [launchers](launchers.md). `rejig reveal --window-id ID` goes to a window
+  wherever it is, minimized or on another desktop.
 - `rejig move --frame x,y,w,h --window-id ID` floats a window at an exact frame,
   in points from the main display's top-left; it fails if the window refuses it.
 - `"unmanagedDisplays": ["name"]` in the config keeps Rejig off a display.

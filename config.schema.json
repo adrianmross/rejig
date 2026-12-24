@@ -168,6 +168,14 @@
       "type": "boolean",
       "description": "search opens Rejig's own panel. Off, it opens the launcher instead."
     },
+    "spotlight": {
+      "enum": [
+        "commands",
+        "windows",
+        "off"
+      ],
+      "description": "What Spotlight finds: Rejig's commands, those and the open windows by title, or nothing."
+    },
     "keys": {
       "type": "string",
       "description": "Keybinding preset: macos, vim, rex, or a saved preset's name."

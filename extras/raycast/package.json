@@ -1,0 +1,22 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "rejig",
+  "title": "Rejig",
+  "description": "Go to any window, and run any command of the Rejig window manager.",
+  "icon": "icon.png",
+  "author": "adrianmross",
+  "license": "MIT",
+  "platforms": ["macOS"],
+  "categories": ["Productivity", "System"],
+  "commands": [
+    {
+      "name": "rejig",
+      "title": "Rejig",
+      "description": "Go to a window, or run a command on the one in use.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": { "@raycast/api": "^1.100.0" },
+  "devDependencies": { "@types/node": "^22", "@types/react": "^19", "typescript": "^5.6" },
+  "scripts": { "dev": "ray develop", "build": "ray build", "check": "tsc --noEmit" }
+}
