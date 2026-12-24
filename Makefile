@@ -30,7 +30,9 @@ app:
 	swift build -c release $(CONST)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS
-	cp .build/release/rejig $(APP)/Contents/MacOS/rejig
+	# swift build marks it as made with macOS 13's SDK, and macOS then draws the app in its old style
+	vtool -set-build-version macos 13.0 $(shell xcrun --sdk macosx --show-sdk-version) -replace \
+		-output $(APP)/Contents/MacOS/rejig .build/release/rejig
 	cp Info.plist $(APP)/Contents/Info.plist
 	mkdir -p $(APP)/Contents/Resources
 	cp Resources/AppIcon.icns Resources/Assets.car $(APP)/Contents/Resources/
