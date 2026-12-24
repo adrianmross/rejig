@@ -17,6 +17,8 @@ struct Config: Decodable {
   var border = Border()
   /// A window that won't take its tile's size: "float" it, or "tile" it anyway at the size it keeps.
   var fixedSize = "float"
+  /// Off keeps Rejig out of the menu bar: opening the app again brings its menu up.
+  var menuBarShown = true
   /// Menu bar: "all" shows every display's workspace ("3|2*|5"), "focused" only
   /// the focused display's, "icon" just ▦. `menuBarIcon` puts ▦ before the numbers.
   var menuBar = "all"
@@ -45,6 +47,10 @@ struct Config: Decodable {
   var updates = true
   /// Glide windows to their places, tiled and floating, instead of jumping. Off too with macOS's Reduce Motion.
   var animate = true
+  /// How fast they glide: "quick", "normal" or "slow".
+  var pace = "normal"
+  /// What a glide's length is multiplied by.
+  var stretch: Double { ["quick": 0.65, "slow": 1.6][pace] ?? 1 }
   /// Tiled windows: "highlight" draws borders, "shadow" a glow round the focused one, "plain" nothing.
   var style = "highlight"
   /// The keys that open your launcher (Ferrocast, Raycast, Spotlight): pressed after `split`, to pick what
@@ -52,6 +58,12 @@ struct Config: Decodable {
   var launcher = "cmd-space"
   /// `search` opens Rejig's own panel. Off, it is left to the launcher; with no launcher either, its key is let go.
   var searchPanel = true
+  /// What Spotlight finds of Rejig's: "commands", "windows" (their titles too, which are then names
+  /// of files on this Mac until they close), or "off".
+  var spotlight = "commands"
+  /// Hear from Rex, the terminal, when it runs: its events are passed on, and a terminal that is blocked or
+  /// done is marked in the menu bar.
+  var rex = true
   /// Whether `search` has anything to open. Not a launcher on search's own key: that would press itself for ever.
   var searches: Bool {
     guard !searchPanel else { return true }
@@ -117,6 +129,7 @@ struct Config: Decodable {
       "alt-shift-semicolon": ["mode service"],
       "alt-ctrl-t": ["tiling toggle"],
       "ctrl-alt-p": ["search"],
+      "ctrl-alt-n": ["attend"],
       "\(mod)-leftSquareBracket": ["workspace prev"],
       "\(mod)-rightSquareBracket": ["workspace next"],
       "\(mod)-d": ["split right"],
@@ -163,7 +176,7 @@ struct Config: Decodable {
   init() {}
 
   private enum Key: String, CodingKey { case gaps, float, tile, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
-    case style, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
+    case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
   init(from decoder: Decoder) throws {
@@ -181,12 +194,14 @@ struct Config: Decodable {
     // older files: showWorkspaces and highlight were switches
     if try c.decodeIfPresent(Bool.self, forKey: .showWorkspaces) == false { menuBar = "icon" }
     if try c.decodeIfPresent(Bool.self, forKey: .highlight) == false { style = "plain" }
+    menuBarShown = try c.decodeIfPresent(Bool.self, forKey: .menuBarShown) ?? menuBarShown
     menuBar = try c.decodeIfPresent(String.self, forKey: .menuBar) ?? menuBar
     menuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .menuBarIcon) ?? menuBarIcon
     menuBarTiled = try c.decodeIfPresent(Bool.self, forKey: .menuBarTiled) ?? menuBarTiled
     style = try c.decodeIfPresent(String.self, forKey: .style) ?? style
     drag = try c.decodeIfPresent(String.self, forKey: .drag) ?? drag
     animate = try c.decodeIfPresent(Bool.self, forKey: .animate) ?? animate
+    pace = try c.decodeIfPresent(String.self, forKey: .pace) ?? pace
     edgeSnap = try c.decodeIfPresent(Bool.self, forKey: .edgeSnap) ?? edgeSnap
     cycle = try c.decodeIfPresent(Bool.self, forKey: .cycle) ?? cycle
     restoreOnDrag = try c.decodeIfPresent(Bool.self, forKey: .restoreOnDrag) ?? restoreOnDrag
@@ -196,6 +211,8 @@ struct Config: Decodable {
     updates = try c.decodeIfPresent(Bool.self, forKey: .updates) ?? updates
     launcher = try c.decodeIfPresent(String.self, forKey: .launcher) ?? launcher
     searchPanel = try c.decodeIfPresent(Bool.self, forKey: .searchPanel) ?? searchPanel
+    spotlight = try c.decodeIfPresent(String.self, forKey: .spotlight) ?? spotlight
+    rex = try c.decodeIfPresent(Bool.self, forKey: .rex) ?? rex
     presets = try c.decodeIfPresent([String: Modes].self, forKey: .presets) ?? presets
     float = try c.decodeIfPresent([String].self, forKey: .float) ?? float
     tile = try c.decodeIfPresent([String].self, forKey: .tile) ?? tile
