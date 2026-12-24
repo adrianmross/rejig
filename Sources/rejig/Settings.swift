@@ -72,6 +72,8 @@ private struct SettingsView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .onAppear { config = Config.load().0 }  // another tab may have changed it
     .onDisappear(perform: stop)
+    // closing the window is no disappearance, and would leave a recording on and every key paused
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in stop() }
   }
 
   // MARK: General
