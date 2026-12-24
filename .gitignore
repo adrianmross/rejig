@@ -2,3 +2,6 @@
 build/
 reel/clips/
 reel/.reel/
+reel/launch.hf/.hyperframes/
+reel/launch.hf/.thumbnails/
+reel/launch.hf/renders/
