@@ -15,8 +15,8 @@ endif
 SIGN = $(if $(SIGN_ID),$(SIGN_ID),-)
 # Local (self-signed, ad-hoc) identities have no Team ID, so the hardened
 # runtime's same-team check rejects even our own Sparkle.framework; local
-# builds carry disable-library-validation, Developer ID builds don't need it.
-ENT = $(if $(filter Developer ID%,$(SIGN)),,--entitlements Rejig.entitlements)
+# builds carry disable-library-validation too, Developer ID builds don't need it.
+ENT = --entitlements $(if $(filter Developer ID%,$(SIGN)),Rejig.entitlements,Rejig-local.entitlements)
 SPARKLE = $(APP)/Contents/Frameworks/Sparkle.framework
 TOOLS = .build/artifacts/sparkle/Sparkle/bin
 

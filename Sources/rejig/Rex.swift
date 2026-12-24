@@ -223,6 +223,65 @@ final class Rex {
     guard let path, !t.block.isEmpty else { return }
     DispatchQueue.global(qos: .userInitiated).async { _ = output(path, ["--autostart=false", "focus", "-s", t.session, t.block]) }
   }
+
+  static let bundle = "com.superlogical.rex"
+
+  /// Has the running Rex show a session that no window shows; nil once its front window does, else why not.
+  /// Apple events and not a script: aimed at a process they start no app, and a session's id is only ever data.
+  /// macOS asks the user the first time, and the first event waits for the answer.
+  static func show(_ session: String, in rex: pid_t, then: @escaping (String?) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      func ask(_ suite: String, _ name: String, _ about: NSAppleEventDescriptor, wait: Double) -> (NSAppleEventDescriptor?, String?) {
+        let event = NSAppleEventDescriptor(
+          eventClass: code(suite), eventID: code(name), targetDescriptor: NSAppleEventDescriptor(processIdentifier: rex),
+          returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        event.setParam(about, forKeyword: code("----"))
+        do {
+          let reply = try event.sendEvent(options: .defaultOptions, timeout: wait)
+          return (reply, refusal(Int(reply.paramDescriptor(forKeyword: code("errn"))?.int32Value ?? 0)))
+        } catch { return (nil, refusal((error as NSError).code)) }
+      }
+      var why = ask("RexS", "Show", specifier("RxSn", "ID  ", NSAppleEventDescriptor(string: session)), wait: 20).1
+      if why == nil {
+        // a yes is not yet a window: what the front one shows is asked until it is this
+        let current = property("ID  ", of: property("RxCS"))
+        why = "Rex did not show that session"
+        let end = Date() + 2
+        while why != nil, Date() < end {
+          if ask("core", "getd", current, wait: 1).0?.paramDescriptor(forKeyword: code("----"))?.stringValue == session { why = nil }
+          usleep(100_000)
+        }
+      }
+      DispatchQueue.main.async { then(why) }
+    }
+  }
+
+  /// What an Apple event's error number means to the user; nil for none.
+  static func refusal(_ number: Int) -> String? {
+    switch number {
+    case 0: return nil
+    case -1743: return "macOS does not let Rejig control Rex: allow it in System Settings > Privacy & Security > Automation"
+    default: return "Rex could not show that session"
+    }
+  }
+
+  /// `session id "…"`, as AppleScript would send it: a class, how it is picked out, and by what.
+  static func specifier(
+    _ kind: String, _ form: String, _ key: NSAppleEventDescriptor, of whole: NSAppleEventDescriptor = .null()
+  ) -> NSAppleEventDescriptor {
+    let record = NSAppleEventDescriptor.record()
+    record.setDescriptor(NSAppleEventDescriptor(typeCode: code(kind)), forKeyword: code("want"))
+    record.setDescriptor(NSAppleEventDescriptor(enumCode: code(form)), forKeyword: code("form"))
+    record.setDescriptor(key, forKeyword: code("seld"))
+    record.setDescriptor(whole, forKeyword: code("from"))
+    return record.coerce(toDescriptorType: code("obj ")) ?? record
+  }
+
+  private static func property(_ name: String, of whole: NSAppleEventDescriptor = .null()) -> NSAppleEventDescriptor {
+    specifier("prop", "prop", NSAppleEventDescriptor(typeCode: code(name)), of: whole)
+  }
+
+  private static func code(_ four: String) -> FourCharCode { four.utf8.reduce(0) { $0 << 8 | FourCharCode($1) } }
 }
 
 /// `rejig hook zsh`: for commands typed at a prompt, whose end no terminal tells of. In Rex it reports to
