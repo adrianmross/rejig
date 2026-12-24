@@ -68,6 +68,10 @@
           "type": "string",
           "pattern": "^#[0-9A-Fa-f]{6}$"
         },
+        "others": {
+          "type": "boolean",
+          "description": "Outline the other tiled windows too, in the inactive colour."
+        },
         "inactive": {
           "type": "string",
           "pattern": "^#[0-9A-Fa-f]{6}$"

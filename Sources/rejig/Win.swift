@@ -44,6 +44,20 @@ struct Win: Hashable {
 
   var frame: CGRect? { Win.frame(read(Win.frameNames)[...]) }
 
+  static let enhanced = "AXEnhancedUserInterface"
+
+  /// One frame of a move: written and not looked at, since the next is on its way.
+  func step(_ r: CGRect, from now: CGRect) {
+    if r.origin != now.origin {
+      var origin = r.origin
+      AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, AXValueCreate(.cgPoint, &origin)!)
+    }
+    if r.size != now.size {
+      var size = r.size
+      AXUIElementSetAttributeValue(el, kAXSizeAttribute as CFString, AXValueCreate(.cgSize, &size)!)
+    }
+  }
+
   /// `now` is where the window is, when the caller has just found out: it saves asking.
   func setFrame(_ r: CGRect, from now: CGRect? = nil) {
     var origin = r.origin
@@ -53,7 +67,7 @@ struct Win: Hashable {
     // Assistive tools (Shortcat, VoiceOver) switch this on, and apps then animate
     // every resize themselves, slowly. Off while we write.
     let app = Win(el: AXUIElementCreateApplication(pid), pid: pid)
-    let enhanced = "AXEnhancedUserInterface"
+    let enhanced = Win.enhanced
     let wasEnhanced = app.get(enhanced) == true
     if wasEnhanced { AXUIElementSetAttributeValue(app.el, enhanced as CFString, kCFBooleanFalse) }
     // each write is a visible step, so only the ones that change something

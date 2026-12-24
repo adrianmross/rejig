@@ -48,6 +48,14 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(try config(#"{"showWorkspaces": false}"#).menuBar, "icon")
   }
 
+  func testOtherWindowsAreOutlinedOnlyWhenAskedFor() throws {
+    XCTAssertFalse(try config("{}").border.others)
+    XCTAssertFalse(try config(##"{"border": {"active": "#FFFFFF"}}"##).border.others)
+    // a colour chosen before there was a switch
+    XCTAssertTrue(try config(##"{"border": {"inactive": "#494D64"}}"##).border.others)
+    XCTAssertFalse(try config(##"{"border": {"inactive": "#494D64", "others": false}}"##).border.others)
+  }
+
   func testEveryDefaultKeyCanBeRegistered() {
     for preset in ["macos", "vim", "rex"] {
       for (mode, keys) in Config.defaultModes(preset) {

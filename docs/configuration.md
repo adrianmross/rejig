@@ -25,7 +25,7 @@ comments is copied to `config.bak.json` first.
   "gaps": { "inner": 5, "top": 7, "left": 5, "bottom": 5, "right": 5, "accordion": 30 },
   "float": ["keepassxc", "messages"],
   "tile": ["com.mitchellh.ghostty"],
-  "border": { "active": "#E1E3E4", "inactive": "#494D64", "width": 5 },
+  "border": { "active": "#E1E3E4", "others": false, "inactive": "#494D64", "width": 5 },
   "fixedSize": "float",
   "menuBar": "all",
   "menuBarIcon": false,
@@ -45,7 +45,10 @@ of the layout, `"tile"` keeps it in at whatever size it does take. `menuBar` is
 `menuBarIcon` adds the icon before the numbers, and `menuBarTiled` cuts
 the focused display's number out of a filled square while its window is tiled.
 `animate` (default on) glides
-floating windows to where the snap keys send them; turn it off if an app stutters. `style` is `"highlight"` (borders),
+windows to their places, tiled and floating, with the border moving along; it
+is also off while Reduce Motion is on in System Settings. The border marks the
+focused window; `border.others` outlines the other tiled windows too, in
+`border.inactive`. `style` is `"highlight"` (borders),
 `"shadow"` (a glow round the focused window) or `"plain"`. `keys` picks the
 keybinding preset: `"macos"` (default) is Control-Option-arrows to focus and
 Control-Option-Shift-arrows to move, `"vim"` is Option-h/j/k/l,

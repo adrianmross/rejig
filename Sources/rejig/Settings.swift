@@ -98,7 +98,7 @@ private struct SettingsView: View {
         Text("Floats it where you left it").tag("float")
         Text("Adjusts the layout").tag("adjust")
       }
-      Toggle("Glide floating windows into place", isOn: setting("animate", config.animate))
+      Toggle("Glide windows into place", isOn: setting("animate", config.animate))
       Picker("After a split", selection: setting("launcher", config.launcher)) {
         Text("Open the launcher (⌘Space)").tag("cmd-space")
         Text("Wait for a window").tag("none")
@@ -190,7 +190,7 @@ private struct SettingsView: View {
             save { $0["style"] = style }
           } label: {
             VStack(spacing: 6) {
-              StyleThumb(style: style, colour: active)
+              StyleThumb(style: style, colour: active, others: config.border.others)
                 .overlay(
                   RoundedRectangle(cornerRadius: 8)
                     .stroke(Color.accentColor, lineWidth: config.style == style ? 2.5 : 0))
@@ -203,7 +203,7 @@ private struct SettingsView: View {
       .frame(maxWidth: .infinity)
     }
     Section("Spacing") {
-      Blueprint(gaps: config.gaps, border: config.border.width, style: config.style, colour: active)
+      Blueprint(gaps: config.gaps, border: config.border.width, others: config.border.others, style: config.style, colour: active)
         .frame(height: 210)
       Stepper(
         "Between windows: \(Int(config.gaps.inner))", value: nested("gaps", ["inner"], config.gaps.inner), in: 0...60)
@@ -224,7 +224,10 @@ private struct SettingsView: View {
           "\(config.style == "shadow" ? "Shadow size" : "Border width"): \(Int(config.border.width))", value: nested("border", ["width"], config.border.width),
           in: 1...12)
         ColorPicker("Focused window", selection: colour("active", config.border.activeColor), supportsOpacity: false)
+        Toggle("Outline other tiled windows too", isOn: nested("border", ["others"], config.border.others))
+          .disabled(config.style != "highlight")
         ColorPicker("Other windows", selection: colour("inactive", config.border.inactiveColor), supportsOpacity: false)
+          .disabled(config.style != "highlight" || !config.border.others)
         Stepper(
           "Accordion peek: \(Int(config.gaps.accordion))", value: nested("gaps", ["accordion"], config.gaps.accordion),
           in: 0...120, step: 5)
@@ -510,12 +513,13 @@ private struct SettingsView: View {
 private struct StyleThumb: View {
   let style: String
   let colour: Color
+  let others: Bool
 
   var body: some View {
     HStack(spacing: 5) {
       pane.overlay(RoundedRectangle(cornerRadius: 4).stroke(colour, lineWidth: style == "highlight" ? 2 : 0))
         .shadow(color: style == "shadow" ? colour : .clear, radius: 5)
-      pane.overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray, lineWidth: style == "highlight" ? 1 : 0))
+      pane.overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray, lineWidth: style == "highlight" && others ? 1 : 0))
     }
     .padding(10)
     .frame(width: 130, height: 78)
@@ -530,6 +534,7 @@ private struct StyleThumb: View {
 private struct Blueprint: View {
   let gaps: Gaps
   let border: CGFloat
+  let others: Bool
   let style: String
   let colour: Color
 
@@ -561,7 +566,7 @@ private struct Blueprint: View {
           }
         }
         ctx.fill(path, with: .color(Color(white: 0.3)))
-        if style == "highlight" {
+        if style == "highlight", focused || others {
           ctx.stroke(path, with: .color(focused ? colour : .gray), lineWidth: max(1.5, border * 0.5))
         }
         for (n, dot) in [Color.red, .yellow, .green].enumerated() {
