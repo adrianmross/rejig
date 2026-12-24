@@ -399,7 +399,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let it = add(
         n.detail.isEmpty ? n.title : "\(n.title): \(n.detail)", #selector(runItem),
         key: i == 0 ? main.first { $0.value == ["attend"] }?.key : nil)
-      it.image = placeIcon(["attend"])
+      it.show(placeIcon(["attend"]))
       it.representedObject = "attend \(n.number)"
     }
     if !manager.notices.isEmpty { menu.addItem(.separator()) }
@@ -423,7 +423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           continue
         }
         let i = add(title([command]), #selector(runItem), key: table.first { $0.value.first == command }?.key, to: sub)
-        i.image = placeIcon([command])
+        i.show(placeIcon([command]))
         i.representedObject = command
       }
       add(name, nil).submenu = sub
@@ -494,6 +494,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc private func copyDiagnostics() {
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(manager.diagnostics(), forType: .string)
+  }
+}
+
+extension NSMenuItem {
+  /// A picture that says what the item does: macOS 27 hides those of a menu unless told.
+  fileprivate func show(_ picture: NSImage?) {
+    image = picture
+    #if compiler(>=6.4)
+      if #available(macOS 27, *) { preferredImageVisibility = .visible }
+    #endif
   }
 }
 
