@@ -109,4 +109,17 @@ final class CommandTests: XCTestCase {
     XCTAssertFalse(Manager.isDesktop(seen(display, standard: true), [display]))
     XCTAssertFalse(Manager.isDesktop(seen(CGRect(x: 0, y: 38, width: 1512, height: 944)), [display]))
   }
+
+  func testAWindowIsTheOneShowingAtItsFrame() {
+    let m = Manager(), frame = CGRect(x: 5, y: 40, width: 1502, height: 937)
+    m.wins[1] = Win(el: AXUIElementCreateApplication(99_999_999), pid: 99_999_999)
+    func listed(_ number: CGWindowID, showing: Bool) -> ServerWindow? {
+      ServerWindow([
+        kCGWindowNumber as String: number, kCGWindowOwnerPID as String: pid_t(99_999_999), kCGWindowIsOnscreen as String: showing,
+        kCGWindowBounds as String: frame.dictionaryRepresentation,
+      ])
+    }
+    let list = [listed(7, showing: false), listed(8, showing: true)].compactMap { $0 }
+    XCTAssertEqual(m.windowNumbers(list, [1: frame]), [8: 1])
+  }
 }

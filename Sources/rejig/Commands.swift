@@ -28,7 +28,8 @@ extension Manager {
       out[n] = id
       waiting[w.pid]?[id] = nil
     }
-    for w in list where w.layer == 0 && out[w.number] == nil {
+    // those showing first: an app can have another at the very same frame, hidden or on another desktop
+    for w in list.filter(\.onScreen) + list.filter({ !$0.onScreen }) where w.layer == 0 && out[w.number] == nil {
       guard let id = waiting[w.pid]?.first(where: { $0.value.near(w.frame, 2) })?.key else { continue }
       out[w.number] = id
       waiting[w.pid]?[id] = nil
