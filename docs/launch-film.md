@@ -16,7 +16,8 @@ npx hyperframes render reel/launch.hf -f 60 -o rejig-launch.mp4
 - `film.js`: every scene and its time, on a half-second beat
 - `windows.js`, `film.css`: what is in the windows, and the look
 - `keys.py`: when each typed key goes down and comes up; writes `typing.js`,
-  which the picture follows, and the sound too for the two commands
+  which the picture follows, and the sound too for the two commands (the
+  shortcuts' keys are timed in `sound.py`)
 - `sound.py`: the score and effects, synthesised, and the recorded keys, on the
   same times: `python3 sound.py film.wav && ffmpeg -i film.wav -af volume=-1.5dB -b:a 256k assets/film.m4a`
 - `switches/`: the Cherry MX Brown recordings, one press and one release for each

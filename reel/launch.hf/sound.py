@@ -94,7 +94,7 @@ for i, c in enumerate("AFDAEFD"): bar(c, 26.5 + 2*i, 1 if i == 0 else .85, 1)
 chord("E", 40.5, 1.2, .13); put(fx, rise(1.2), 40.93, .11, 0, .2)
 name(41.6, 3.8)
 
-# a soft, low knock as windows move; no key sounds until there is typing to see
+# a soft, low knock as windows move
 MOVES = (4, 10.5, 11.25, 12, 13, 13.5, 15, 17.5, 18.25, 19, 20, 21.75)
 for t in MOVES: put(fx, noise(.09, 160, 700, .02), t + .001, .85)
 for t in (4, 12, 17.5, 18.25, 19, 20): put(fx, whoosh(.3, 500, 2400), t, .3, 0, .15)
@@ -117,7 +117,7 @@ mix += .9*sosfilt(butter(1, 1500, "highpass", fs=SR, output="sos"), mix, axis=0)
 level = .8 / np.percentile(np.abs(mix), 99.8)
 mix = np.tanh(mix * level); top = .84 / np.abs(mix).max(); mix *= top
 
-# the typing goes on top of the finished mix, which stays as it is: each key's own recording,
+# the keys go on top of the finished mix, which stays as it is: each key's own recording,
 # the press bottoming out on the frame its letter appears, then its release
 typed = np.zeros((N, 2)); rng = np.random.default_rng(7)
 HERE = Path(__file__).parent
@@ -138,6 +138,12 @@ def switch(key, down, up, gain=.5, where=0.0):
 TYPING = json.loads((HERE / "typing.js").read_text().split("=", 1)[1].rstrip(" ;\n"))
 for name in ("hold", "list"):  # the commands only: the code is typed in silence, so the agent's chimes are heard
     for k, down, up in TYPING[name]["keys"]: switch(k, down, up, .4 if k in ("Enter", "Space") else .16 if k == "ShiftLeft" else .3)
+# the shortcuts after the logo, softer than the typing: modifiers roll down first, the last key lands on the beat
+SHORTCUTS = {10.5: "ControlLeft AltLeft ArrowRight", 11.25: "ControlLeft AltLeft ArrowDown", 12: "ControlLeft AltLeft ShiftLeft ArrowUp", 13: "AltLeft Equal", 13.5: "AltLeft Equal",
+             15: "AltLeft KeyD", 17.5: "ControlLeft AltLeft KeyR", 18.25: "ControlLeft AltLeft KeyU", 19: "ControlLeft AltLeft KeyC", 20: "ControlLeft AltLeft KeyF", 21.75: "ControlLeft Digit2"}
+for t, keys in SHORTCUTS.items():
+    keys = keys.split()
+    for i, k in enumerate(keys): switch(k, t - .034 * (len(keys) - 1 - i), t + .13 + .012 * i, .24 if i == len(keys) - 1 else .1)
 typed += .9*sosfilt(butter(1, 1500, "highpass", fs=SR, output="sos"), typed, axis=0)
 mix += np.tanh(typed * level) * top
 wavfile.write(sys.argv[1], SR, (np.clip(mix, -1, 1) * 32767).astype(np.int16))
