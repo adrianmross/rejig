@@ -63,6 +63,11 @@ final class Rex {
   }
 
   private static func output(_ path: String, _ arguments: [String]) -> String {
+    var ok = false
+    return run(path, arguments, ok: &ok)
+  }
+
+  @discardableResult private static func run(_ path: String, _ arguments: [String], ok: inout Bool) -> String {
     let p = Process(), pipe = Pipe()
     p.executableURL = URL(fileURLWithPath: path)
     p.arguments = arguments
@@ -72,6 +77,7 @@ final class Rex {
     guard (try? p.run()) != nil else { return "" }
     let data = pipe.fileHandleForReading.readDataToEndOfFile()
     p.waitUntilExit()
+    ok = p.terminationStatus == 0
     return String(decoding: data, as: UTF8.self)
   }
 
@@ -218,10 +224,32 @@ final class Rex {
     }
   }
 
-  /// Brings a terminal to the front of its session. Its window is not Rex's to say: that is found by title.
-  static func focus(_ t: Terminal) {
-    guard let path, !t.block.isEmpty else { return }
-    DispatchQueue.global(qos: .userInitiated).async { _ = output(path, ["--autostart=false", "focus", "-s", t.session, t.block]) }
+  /// Has Rex show a terminal, in the window of it used last; then says whether it did. Asked of the app: `rex focus`
+  /// tells only the server, and each window keeps the tab it had. That still picks the pane, in a tab with several.
+  static func show(_ t: Terminal, in app: pid_t, then: @escaping (Bool) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+      var shown = false
+      if let path, let client = client(Data(output(path, ["--autostart=false", "client", "ls", "--json"]).utf8), of: app) {
+        _ = output(path, ["--autostart=false", "focus", "-s", t.session, t.block])
+        let tab = tab(Data(output(path, ["--autostart=false", "block", "ls", "-s", t.session, "--json"]).utf8), of: t.block)
+        run(
+          path, ["--autostart=false", "-C", client, "do", "session.select", "session_id=\(t.session)"] + (tab.map { ["window_id=\($0)"] } ?? []),
+          ok: &shown)
+      }
+      DispatchQueue.main.async { then(shown) }
+    }
+  }
+
+  /// The app among those connected to the server: `rex client ls --json`.
+  static func client(_ data: Data, of app: pid_t) -> String? {
+    let list = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["clients"] as? [[String: Any]] ?? []
+    return list.first { ($0["principal"] as? [String: Any])?["pid"] as? Int == Int(app) }?["client_id"] as? String
+  }
+
+  /// The tab a terminal is in, which Rex calls a window: `rex block ls --json`.
+  static func tab(_ data: Data, of block: String) -> String? {
+    let list = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["blocks"] as? [[String: Any]] ?? []
+    return list.first { $0["block_id"] as? String == block }?["window_id"] as? String
   }
 }
 
