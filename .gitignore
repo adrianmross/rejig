@@ -2,3 +2,5 @@
 build/
 reel/clips/
 reel/.reel/
+node_modules/
+extras/raycast/raycast-env.d.ts

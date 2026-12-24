@@ -35,14 +35,53 @@ open and receives one event per line.
 - `rejig events` prints events as JSON lines until interrupted:
   `window-opened`, `window-closed`, `focus-changed` (each with id, pid, app,
   title), `workspace-changed` (the desktop showing on each display),
-  `held-changed`, `screen-locked` and `screen-unlocked`. While the screen is
+  `held-changed`, `screen-locked` and `screen-unlocked`, and those under
+  [What needs you](#what-needs-you). While the screen is
   locked macOS won't say where windows are, so window commands exit 1 saying so.
 - `list-windows` also lists windows Rejig has never met (state `unseen`), such
   as those on hidden desktops after a restart, with what the window server
   knows: id, pid, app, frame and workspace, but no title.
+- `rejig items` is everything a launcher can offer, as JSON: see
+  [launchers](launchers.md). `rejig reveal --window-id ID` goes to a window
+  wherever it is, minimized or on another desktop.
 - `rejig move --frame x,y,w,h --window-id ID` floats a window at an exact frame,
   in points from the main display's top-left; it fails if the window refuses it.
 - `"unmanagedDisplays": ["name"]` in the config keeps Rejig off a display.
+
+### What needs you
+
+A terminal waiting for an answer, or done with a long job, says so in Rejig:
+`•4` in the menu bar means something on workspace 4 needs you. Control-Option-N
+(or `rejig attend`, or the top of the menu) goes to it, the most pressing first:
+blocked, then failed, then done. Going to its window by any other way counts too.
+
+- **Rex.** While [Rex](https://www.superlogical.com/rex) runs, Rejig hears from
+  it (`"rex": false` stops that) and never starts it. A program that reports its
+  status, as agents do, calls you when it is blocked, failed or done. A terminal
+  kept open after its program ends does too. One that is in view already does not
+  call, and Rejig can only tell which window is in view, not which tab.
+- **Any script.** `rejig notify blocked "Which account?" --by deploy`, then
+  `rejig notify clear --by deploy`. It means the last used window of the app it
+  runs in, or the one named with `--window-id` or `--rex-session`. A name has one
+  notice at a time; the next replaces it.
+- **Commands at a prompt.** No terminal says when one of those finishes, so the
+  shell has to: put `eval "$(rejig hook zsh)"` at the end of `~/.zshrc`, and one
+  that took ten seconds (`REJIG_AFTER`) tells you how it went. Only the program's
+  name is told, never its arguments.
+
+`rejig events` carries all of it, so whatever reads that stream hears Rex and
+Rejig alike:
+
+| Event | With |
+|---|---|
+| `needs-you`, `needs-you-over` | `notice`, `state` (`blocked`, `error`, `done`), `kind` (`permission`, `question`, `auth`), `title`, `message`, `by`, `session` |
+| `terminal-status` | from Rex, as the program reports it: `state` (also `working`, `idle`), `progress`, `program`, `title`, `message` |
+| `terminal-exited` | `exitCode`, -1 if it was stopped by a signal |
+| `terminal-bell`, `session-opened`, `session-closed` | |
+
+Each has the window's `id`, `app` and `workspace` where known, and those from Rex
+`session` and `terminal`. What is copied or selected in Rex, and terminal
+folders, are never passed on.
 
 ### The agent screen
 

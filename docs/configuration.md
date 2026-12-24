@@ -27,6 +27,7 @@ comments is copied to `config.bak.json` first.
   "tile": ["com.mitchellh.ghostty"],
   "border": { "active": "#E1E3E4", "others": false, "inactive": "#494D64", "width": 5 },
   "fixedSize": "float",
+  "menuBarShown": true,
   "menuBar": "all",
   "menuBarIcon": false,
   "keys": "macos",
@@ -34,6 +35,8 @@ comments is copied to `config.bak.json` first.
   "style": "highlight",
   "launcher": "cmd-space",
   "searchPanel": true,
+  "spotlight": "commands",
+  "rex": true,
   "startup": [],
   "modes": { "main": { "alt-enter": ["fullscreen"] } }
 }
@@ -41,13 +44,16 @@ comments is copied to `config.bak.json` first.
 
 `fixedSize` decides what happens to a window that won't take the size of its
 tile, like System Settings with its fixed width: `"float"` (default) takes it out
-of the layout, `"tile"` keeps it in at whatever size it does take. `menuBar` is
+of the layout, `"tile"` keeps it in at whatever size it does take. With
+`menuBarShown` off Rejig keeps out of the menu bar, and opening the app again
+(or `rejig menu`) brings its menu up. `menuBar` is
 `"all"` (every display's workspace), `"focused"` (one number) or `"icon"`;
 `menuBarIcon` adds the icon before the numbers, and `menuBarTiled` cuts
 the focused display's number out of a filled square while its window is tiled.
 `animate` (default on) glides
 windows to their places, tiled and floating, with the border moving along; it
-is also off while Reduce Motion is on in System Settings. The border marks the
+is also off while Reduce Motion is on in System Settings. `pace` is how fast:
+`"quick"`, `"normal"` or `"slow"`. The border marks the
 focused window; `border.others` outlines the other tiled windows too, in
 `border.inactive`. `style` is `"highlight"` (borders),
 `"shadow"` (a glow round the focused window) or `"plain"`. `keys` picks the
@@ -67,6 +73,14 @@ turns the borders off. In
 split. With `"searchPanel": false` it presses them for `search` too, in place of
 its own panel; with `"launcher": "none"` as well, Control-Option-P is left free.
 
+`spotlight` is what Spotlight finds: `"commands"` (default), `"windows"` for
+those and every open window by title, or `"off"`. Window titles are then file
+names in Rejig's folder on this Mac until the window closes or Rejig quits.
+See [launchers](launchers.md).
+
+`rex` (default on) hears from the Rex terminal while it runs. See
+[What needs you](scripting.md#what-needs-you).
+
 Bindings and commands are plain words (`alt-shift-h`, `move left`,
-`resize smart -50`, ...). Reload from Settings > General, or `Option-Shift-;` then `Esc`.
+`resize smart -50`, ...). Reload from Settings > Advanced, or `Option-Shift-;` then `Esc`.
 

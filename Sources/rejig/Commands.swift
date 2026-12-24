@@ -28,7 +28,8 @@ extension Manager {
       out[n] = id
       waiting[w.pid]?[id] = nil
     }
-    for w in list where w.layer == 0 && out[w.number] == nil {
+    // those showing first: an app can have another at the very same frame, hidden or on another desktop
+    for w in list.filter(\.onScreen) + list.filter({ !$0.onScreen }) where w.layer == 0 && out[w.number] == nil {
       guard let id = waiting[w.pid]?.first(where: { $0.value.near(w.frame, 2) })?.key else { continue }
       out[w.number] = id
       waiting[w.pid]?[id] = nil
@@ -87,26 +88,31 @@ extension Manager {
   }
 
   /// Focuses a window wherever it is: minimized, or on a desktop that is not showing, which is gone to first.
-  func reveal(_ id: Int?, number: CGWindowID?) {
-    if locked { return NSSound.beep() }
-    let show = { (id: Int) in
+  /// `then` hears nil, or why it could not be.
+  func reveal(_ id: Int?, number: CGWindowID?, then: @escaping (String?) -> Void = { if $0 != nil { NSSound.beep() } }) {
+    if locked { return then("the screen is locked") }
+    let show = { (id: Int?) in
+      guard let id else { return then("no such window") }
       if let w = self.wins[id], w.get(kAXMinimizedAttribute) == true {
         AXUIElementSetAttributeValue(w.el, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
       }
       self.activate(id)
+      then(nil)
     }
     spaces.refresh()
     guard let n = number.flatMap({ spaces.desktop(of: $0) }) ?? id.flatMap({ desktop[$0] }), !spaces.shown.values.contains(n) else {
-      if let id = id ?? number.flatMap(window) { show(id) } else { NSSound.beep() }
-      return
+      return show(id ?? number.flatMap(window))
     }
     let went = spaces.switchTo(n) { _ in
       // Accessibility lists a desktop's windows only while it shows: look now that it does
       self.everything = true
       self.reconcile()
-      if let id = id ?? number.flatMap(self.window) { show(id) }
+      show(id ?? number.flatMap(self.window))
     }
-    if !went { shortcutMissing(n) }
+    if !went {
+      shortcutMissing(n)
+      then("the Switch to Desktop \(n) shortcut is off")
+    }
   }
 
   /// Takes window `id` to desktop `n`; `then` hears nil, or why it did not get there.
@@ -176,22 +182,14 @@ extension Manager {
   static let windowless: Set = [
     "mode", "settings", "search", "marks", "press", "enable-desktop-shortcuts", "reload-config", "tiling", "workspace",
     "workspace-back-and-forth", "fetch", "release", "unignore", "agent-screen", "style", "list-windows", "list-workspaces",
-    "move-workspace-to-monitor",
+    "move-workspace-to-monitor", "reveal", "attend",
   ]
 
   /// Commands with nothing to do without a window; those not here say so in words of their own.
   static let needsWindow: Set = ["split", "minimize", "resize", "move", "move-to-display", "stack", "snap", "fullscreen"]
 
-  /// Runs one command, e.g. "focus left" or "resize smart -50".
-  /// `reply` hears how it went, once it is over: false comes with the reason,
-  /// true with any output. Flags: `--window-id <CGWindowID>` acts on that window
-  /// instead of the focused one.
-  func run(_ command: String, caller: pid_t = 0, reply: @escaping (Bool, String) -> Void = { _, _ in }) {
-    if locked, !["list-workspaces", "reload-config", "mode", "agent-screen"].contains(command.split(separator: " ").first.map(String.init)) {
-      return reply(false, "the screen is locked: windows can't be found or moved until it is unlocked")
-    }
-    if intercept(command) { return reply(true, "") }
-    onRun(command)
+  /// A command's words, and its flags with what follows them.
+  static func parse(_ command: String) -> (words: [String], flags: [String: String]) {
     var a = command.split(separator: " ").map(String.init)
     var flags: [String: String] = [:]
     while let i = a.firstIndex(where: { $0.hasPrefix("--") && $0 != "--wrap-around" }) {
@@ -199,6 +197,25 @@ extension Manager {
       flags[name] = ["--window-id", "--frame", "--workspace", "--by", "--owner-pid", "--rex-session"].contains(name) && i < a.count
         ? a.remove(at: i).replacingOccurrences(of: "\u{A0}", with: " ") : ""
     }
+    return (a, flags)
+  }
+
+  /// Runs one command, e.g. "focus left" or "resize smart -50".
+  /// `reply` hears how it went, once it is over: false comes with the reason,
+  /// true with any output. Flags: `--window-id <CGWindowID>` acts on that window
+  /// instead of the focused one.
+  func run(_ command: String, caller: pid_t = 0, reply: @escaping (Bool, String) -> Void = { _, _ in }) {
+    let (a, flags) = Manager.parse(command)
+    // before the lock is looked at: something finishing while you are away is the point of it
+    if a.first == "notify" {
+      let (ok, out) = notify(a, flags, caller: caller)
+      return reply(ok, out)
+    }
+    if locked, !["list-workspaces", "reload-config", "mode", "agent-screen"].contains(command.split(separator: " ").first.map(String.init)) {
+      return reply(false, "the screen is locked: windows can't be found or moved until it is unlocked")
+    }
+    if intercept(command) { return reply(true, "") }
+    onRun(command)
     let dir = a.last.flatMap(Direction.init)
     let n = a.last.flatMap { Int($0) }
     // asked of the front app only by the commands that act on its window: switching desktop must not wait on it
@@ -218,15 +235,11 @@ extension Manager {
         }
         id = window(number)
       }
-      // `fetch` looks again once it is on the window's workspace
-      if id == nil, a.first != "fetch" { return reply(false, "no such window: \(wanted)") }
+      // `fetch` and `reveal` look again once they are on the window's workspace
+      if id == nil, !["fetch", "reveal"].contains(a.first) { return reply(false, "no such window: \(wanted)") }
     }
     if let label = flags["--rex-session"], flags["--window-id"] == nil {
-      // Rex titles its macOS windows "<tab> - <session label>"
-      // ponytail: by title, so only windows Rejig has watched; ask Rex for the window if it ever exposes one
-      id = wins.first { id, w in
-        names[id] == "Rex" && !silent.contains(w.pid) && (w.get(kAXTitleAttribute) as String?)?.hasSuffix(" - \(label)") == true
-      }?.key
+      id = rexWindow(label, fresh: true)
       if id == nil { return reply(false, "no Rex window showing session \(label) that Rejig has seen") }
     }
     let tree = id.flatMap { id in active.first { $0.tree.enabled && $0.tree.contains(id) }?.tree }
@@ -332,6 +345,19 @@ extension Manager {
       result = nil
       let back = flags["--stay"] != nil ? bookmark() : { $0(nil) }
       carry(id, to: n) { error in back { reply(error ?? $0 == nil, error ?? $0 ?? "") } }
+    case "attend":
+      // to what needs you: a terminal blocked or finished, or a script that said so with `notify`
+      result = nil
+      attend(n) { reply($0 == nil, $0 ?? "") }
+    case "reveal":
+      // to a window wherever it is, as the search panel goes to one: what `items` gives for each window
+      let number = flags["--window-id"].flatMap { UInt32($0) }
+      guard id != nil || number.map({ !ServerWindow.list(.optionIncludingWindow, $0).isEmpty }) == true else {
+        result = (false, number.map { "no such window: \($0)" } ?? "usage: reveal --window-id ID")
+        break
+      }
+      result = nil
+      reveal(id, number: number ?? id.flatMap { numbers[$0] }) { reply($0 == nil, $0 ?? "") }
     case "fetch":
       // a window on a workspace that is not showing: go there, take it, come back with it
       guard let wanted = flags["--window-id"].flatMap({ UInt32($0) }),
@@ -621,7 +647,7 @@ extension Manager {
         break
       }
       let area = usable(screen)
-      func at(_ name: String) -> CGRect? { place(name, in: area, inner: config.gaps.inner, size: f.size) }
+      func at(_ name: String) -> CGRect? { TileCore.place(name, in: area, inner: config.gaps.inner, size: f.size) }
       var name = a.last ?? ""
       // maximize is a zoom: pressed again on a window that fills the screen, it goes back
       if name == "maximize", let was = before[id], let full = at("maximize"),
@@ -785,7 +811,7 @@ extension Manager {
       motion.place(w, to)
       return drawBorders()
     }
-    motion.go(w, from: from, to: to, length: 0.34) { got in
+    motion.go(w, from: from, to: to, length: 0.34 * config.stretch) { got in
       if let id = self.ids[w] { self.landed(id, to, got) }  // it may have been tiled meanwhile, at the very same frame
       self.drawBorders()
     }

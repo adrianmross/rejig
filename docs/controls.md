@@ -20,6 +20,9 @@ name, unless Rejig has Screen Recording permission. Settings › Keybindings has
 To use Ferrocast, Raycast or another launcher instead, turn off "Use Rejig's
 search panel" in Settings › General: the same key then opens your launcher.
 
+`Control-Option-N` goes to what needs you, a terminal that is blocked or done:
+see [What needs you](scripting.md#what-needs-you).
+
 `Option-Control-T` (or "Tile This Workspace" in the menu) turns tiling off for
 the workspace you are in: its windows stay where they are and macOS handles them
 as usual until you turn it back on, when the previous layout returns. Other
@@ -64,9 +67,9 @@ edges to tile" in System Settings › Desktop & Dock first, or both will act.
 `haptics` taps the trackpad at a snap place, `cursorFollows` takes the pointer to
 the other display with the window, and `stageStrip` keeps that many points clear
 for Stage Manager's strip while Stage Manager is on. The grow and shrink keys
-repeat while held, and work on floating windows too. Settings › General exports
+repeat while held, and work on floating windows too. Settings › Advanced exports
 and imports the config file. With `"style": "shadow"` the glow's size is
-`border.width` ("Shadow size" in Settings › Appearance › Advanced).
+`border.width` ("Shadow size" in Settings › Appearance).
 macOS's own keys work on them too (Cmd-Tab, Cmd-`, and Window > Move & Resize).
 
 With the mouse: moving or resizing a tiled window takes it out of the layout,

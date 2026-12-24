@@ -69,6 +69,8 @@ final class Manager {
   /// Things scripts can listen for (`rejig subscribe`): a name and a JSON-able payload.
   /// The payload is worked out only if someone listens: a title is a round trip to an app.
   var onEvent: (String, @autoclosure () -> [String: Any]) -> Void = { _, _ in }
+  var notices = Notices()  // what needs its user
+  var rexTitles: (at: Date, of: [Int: String]) = (.distantPast, [:])  // Rex's windows' titles, as last asked for
   var numbers: [Int: CGWindowID] = [:]  // CGWindowIDs already worked out, for events
   var opened: [Int] = []  // new this reconcile, announced at its end
   var announced: Int?  // the window the last focus-changed event named
@@ -491,6 +493,9 @@ final class Manager {
     motion.stop(w)
     guard let id = ids.removeValue(forKey: w) else { return }
     onEvent("window-closed", ["id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? ""])
+    // a Rex session outlives its window; anything else that wanted someone there is gone. While its number is
+    // known: telling of it would look for the number again
+    settle { $0.window == id && $0.session == nil }
     numbers[id] = nil
     if ignored.removeValue(forKey: id) != nil { onChange() }
     parked[id] = nil
@@ -987,7 +992,7 @@ final class Manager {
     going.sort { ($0.to.minX, $0.to.minY) < ($1.to.minX, $1.to.minY) }
     let many = going.count > 3
     let little = going.allSatisfy { $0.from.near($0.to, 80) }
-    let length = many ? 0.42 : little ? 0.25 : 0.34
+    let length = (many ? 0.42 : little ? 0.25 : 0.34) * config.stretch
     for (i, g) in going.enumerated() {
       if gliding, !g.from.near(g.to, 4) || motion.target(g.w) != nil {
         motion.go(g.w, from: g.from, to: g.to, length: length, delay: many ? Double(min(i, 8)) * 0.02 : 0) {
@@ -1056,6 +1061,7 @@ final class Manager {
       learnNumber(id)  // wanted by the marks too, whether or not anyone hears the event
       onEvent("focus-changed", describe(id))
     }
+    seen(id)
     drawBorders()
     guard let screen = NSScreen.holding(f), screen != lastScreen else { return }
     let first = lastScreen == nil
