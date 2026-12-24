@@ -246,6 +246,9 @@ extension Manager {
       bind()
     case "settings":
       openSettings(a.count > 1 ? a[1] : "General")
+    case "search" where !config.searchPanel:
+      // left to the launcher, which finds windows and runs our commands itself
+      if config.searches { Hotkeys.press(config.launcher) } else { result = (false, "the search panel is off, and no launcher is set") }
     case "search":
       openSearch(a.dropFirst().joined(separator: " ").replacingOccurrences(of: "\u{A0}", with: " "))
     case "marks":
@@ -830,6 +833,7 @@ extension Manager {
       }
       if table["cmd-comma"] == nil { table["cmd-comma"] = ["mode main", "settings Keybindings"] }
     }
+    if !config.searches { table = table.filter { $0.value != ["search"] } }  // nothing to open: the key is any app's
     let refused = hotkeys.set(
       table.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { key, commands in
         // hop off the Carbon callback first: a "mode" command re-registers every hotkey

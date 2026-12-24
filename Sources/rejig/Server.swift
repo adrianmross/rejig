@@ -171,7 +171,7 @@ let commands: [(usage: String, does: String)] = [
   ("practice [--agent-screen] [--tile] | practice close", "open a spare window and print its number; close them all"),
   ("style highlight|shadow|plain", "how tiled windows are marked, until the config is next read"),
   ("release", "give held windows back, to where they were: one with a window flag, otherwise all"),
-  ("search [text]", "open the search panel, for windows on any desktop and every command; the text is typed into it"),
+  ("search [text]", "open the search panel, for windows on any desktop and every command, with the text typed into it; with the panel off, your launcher"),
   ("list-windows", "JSON: id, pid, app, title, workspace, display, frame, state, heldBy, visible, focused"),
   ("list-workspaces", "JSON: number, display, visible, focused"),
   ("events", "events as JSON lines until interrupted: window-opened, window-closed, focus-changed, workspace-changed, held-changed, screen-locked, screen-unlocked"),

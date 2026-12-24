@@ -27,6 +27,13 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(c.gaps.inner, 12)
   }
 
+  func testSearchCanBeLeftToALauncherOrToNobody() throws {
+    XCTAssertTrue(try config("{}").searchPanel)
+    XCTAssertTrue(try config(#"{"searchPanel": false, "launcher": "alt-space"}"#).searches)
+    XCTAssertFalse(try config(#"{"searchPanel": false, "launcher": "none"}"#).searches)
+    XCTAssertTrue(try config(#"{"launcher": "none"}"#).searches)
+  }
+
   func testOneGapLeavesTheOthers() throws {
     let c = try config(#"{"gaps": {"inner": 12}}"#)
     XCTAssertEqual(c.gaps.inner, 12)
