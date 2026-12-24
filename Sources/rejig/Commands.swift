@@ -55,9 +55,14 @@ extension Manager {
     return list.lazy.filter { $0.layer == 0 && $0.onScreen }.compactMap { known[$0.number] }.first
   }
 
+  /// Works out a window's number, if it has none yet.
+  func learnNumber(_ id: Int) {
+    if numbers[id] == nil { for (n, id) in windowNumbers() { numbers[id] = n } }
+  }
+
   /// A window as events name it.
   func describe(_ id: Int) -> [String: Any] {
-    if numbers[id] == nil { for (n, id) in windowNumbers() { numbers[id] = n } }
+    learnNumber(id)
     let w = wins[id]
     let title: String? = w.flatMap { silent.contains($0.pid) ? nil : $0.get(kAXTitleAttribute) }
     return [
@@ -174,6 +179,9 @@ extension Manager {
     "move-workspace-to-monitor",
   ]
 
+  /// Commands with nothing to do without a window; those not here say so in words of their own.
+  static let needsWindow: Set = ["split", "minimize", "resize", "move", "move-to-display", "stack", "snap", "fullscreen"]
+
   /// Runs one command, e.g. "focus left" or "resize smart -50".
   /// `reply` hears how it went, once it is over: false comes with the reason,
   /// true with any output. Flags: `--window-id <CGWindowID>` acts on that window
@@ -188,7 +196,8 @@ extension Manager {
     var flags: [String: String] = [:]
     while let i = a.firstIndex(where: { $0.hasPrefix("--") && $0 != "--wrap-around" }) {
       let name = a.remove(at: i)
-      flags[name] = ["--window-id", "--frame", "--workspace", "--by", "--owner-pid", "--rex-session"].contains(name) && i < a.count ? a.remove(at: i) : ""
+      flags[name] = ["--window-id", "--frame", "--workspace", "--by", "--owner-pid", "--rex-session"].contains(name) && i < a.count
+        ? a.remove(at: i).replacingOccurrences(of: "\u{A0}", with: " ") : ""
     }
     let dir = a.last.flatMap(Direction.init)
     let n = a.last.flatMap { Int($0) }
@@ -221,18 +230,24 @@ extension Manager {
       if id == nil { return reply(false, "no Rex window showing session \(label) that Rejig has seen") }
     }
     let tree = id.flatMap { id in active.first { $0.tree.enabled && $0.tree.contains(id) }?.tree }
+    if id == nil, let first = a.first, Manager.needsWindow.contains(first) { return reply(false, "no window to act on") }
     // answered at the end unless a case takes it (nil) to answer later
     var result: (Bool, String)? = (true, "")
     defer { if let result { reply(result.0, result.1) } }
 
     switch a.first {
     case "mode":
-      mode = a.last ?? "main"
+      // a mode with no keys would leave none to come back with
+      guard a.count > 1, a[1] == "main" || config.modes[a[1]] != nil else {
+        result = (false, "no such mode: \(a.dropFirst().joined(separator: " "))")
+        break
+      }
+      mode = a[1]
       bind()
     case "settings":
       openSettings(a.count > 1 ? a[1] : "General")
     case "search":
-      openSearch(a.dropFirst().joined(separator: " "))
+      openSearch(a.dropFirst().joined(separator: " ").replacingOccurrences(of: "\u{A0}", with: " "))
     case "marks":
       // for testing: where each tiled window's mark is drawn right now, by window number
       let fresh = Dictionary(windowNumbers().map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
@@ -293,7 +308,10 @@ extension Manager {
       onChange()
     case "split":
       // the focused window gives up half its tile to whatever is opened or picked next
-      guard let id, let tree else { break }
+      guard let id, let tree else {
+        result = (false, "only a tiled window can be split")
+        break
+      }
       cancelSplit()
       let at = Date()
       armed = (id, tree, a.last == "down" ? .v : .h, at)
@@ -352,24 +370,28 @@ extension Manager {
       {
         break
       }
+      let owner = flags["--owner-pid"].map { pid_t($0) ?? 0 }
+      if let owner, owner <= 0 || kill(owner, 0) != 0 {
+        result = (false, "no process \(flags["--owner-pid"] ?? "") to hold it for")
+        break
+      }
       if let w = wins[id] { motion.stop(w) }
+      waiting.removeValue(forKey: id)?.terminate()  // held for a Rex session until now
+      holdTurn += 1
+      let mine = holdTurn
+      holds[id] = mine
       ignored[id] = flags["--by"] ?? flags["--rex-session"].map { "Rex session \($0)" } ?? process
       // the hold ends with whoever asked for it: a process, or a Rex session
       let letGo = { [unowned self] in
-        guard self.ignored[id] != nil else { return }
+        guard self.holds[id] == mine else { return }  // released since, and perhaps taken by another
         self.free(id)
         self.everything = true
         self.schedule()
         self.onChange()
         self.onEvent("held-changed", ["held": self.ignored.count])
       }
-      if let pid = flags["--owner-pid"].flatMap({ pid_t($0) }) {
-        guard kill(pid, 0) == 0 else {
-          ignored[id] = nil
-          result = (false, "no process \(pid) to hold it for")
-          break
-        }
-        let exit = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: .main)
+      if let owner {
+        let exit = DispatchSource.makeProcessSource(identifier: owner, eventMask: .exit, queue: .main)
         exit.setEventHandler {
           exit.cancel()
           letGo()
@@ -473,7 +495,11 @@ extension Manager {
       }
     case "style":
       // "highlight", "shadow" or "plain", until the config is next read: for trying one, or for a film
-      config.style = a.last ?? config.style
+      guard let style = a.last, ["highlight", "shadow", "plain"].contains(style) else {
+        result = (false, "usage: style highlight|shadow|plain")
+        break
+      }
+      config.style = style
       relayout()
     case "list-windows":
       let details = Win.details(prompt), list = ServerWindow.list()
@@ -521,7 +547,7 @@ extension Manager {
     case "move" where flags["--frame"] != nil:
       // an exact frame, in screen points from the main display's top-left; the window floats to take it
       let v = flags["--frame"]!.split(separator: ",").compactMap { Double($0) }
-      guard let id, let w = wins[id], v.count == 4 else {
+      guard let id, let w = wins[id], v.count == 4, v.allSatisfy(\.isFinite), v[2] > 0, v[3] > 0 else {
         result = (false, "usage: move --frame x,y,w,h [--window-id ID]")
         break
       }

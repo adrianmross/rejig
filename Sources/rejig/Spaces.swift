@@ -113,12 +113,13 @@ final class Spaces {
     exact = live != nil
     for monitor in live ?? filedSpaces() {
       guard let spaces = monitor["Spaces"] as? [[String: Any]] else { continue }  // a display not connected
-      let uuids = spaces.filter { $0["type"] as? Int == 0 }.compactMap { $0["uuid"] as? String }
+      let ordinary = spaces.filter { $0["type"] as? Int == 0 }  // not the full-screen ones
+      let uuids = ordinary.compactMap { $0["uuid"] as? String }
       let display = monitor["Display Identifier"] as? String
       // macOS counts the agent screen's desktop among its "Desktop N"; our numbers leave it out
       defer { counted += uuids.count }
       if display != nil, display == hiddenDisplay { continue }
-      for (i, space) in spaces.filter({ $0["type"] as? Int == 0 }).enumerated() {
+      for (i, space) in ordinary.enumerated() {
         if let id = space["id64"] as? Int { numberOf[id] = desktops + i + 1 }
         macNumber[desktops + i + 1] = counted + i + 1
       }
@@ -340,9 +341,9 @@ final class Spaces {
     guard let r = release else { return }
     release = nil
     r()
-    let c = carried
+    let (c, went) = (carried, moved)
     carried = nil
-    after(0.1) { c?(self.moved) }  // once the mouse-up has landed
+    after(0.1) { c?(went) }  // once the mouse-up has landed
   }
 
   private func mouse(_ type: CGEventType, _ at: CGPoint) {

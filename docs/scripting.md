@@ -17,6 +17,8 @@ open and receives one event per line.
 
 - `--window-id <CGWindowID>` on any window command acts on that window instead
   of the focused one. The number is matched to a window by owning app and frame.
+- A command that finds nothing to act on exits 1 and says so. An argument with
+  spaces works in quotes: `rejig hold --by "my agent"`.
 - `rejig list-windows` and `rejig list-workspaces` print JSON.
 - `rejig move-node-to-workspace 3 --window-id ID --stay` sends a window away and
   puts your workspace, focus and pointer back. `rejig fetch --window-id ID

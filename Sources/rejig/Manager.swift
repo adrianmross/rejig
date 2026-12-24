@@ -57,12 +57,18 @@ final class Manager {
   // `hold`: never tiled, resized or focused by us (a window an agent is filming), with who holds it
   var ignored: [Int: String] = [:] {
     // a hold that is over no longer waits on its Rex session
-    didSet { for id in waiting.keys where ignored[id] == nil { waiting.removeValue(forKey: id)?.terminate() } }
+    didSet {
+      for id in waiting.keys where ignored[id] == nil { waiting.removeValue(forKey: id)?.terminate() }
+      for id in holds.keys where ignored[id] == nil { holds[id] = nil }
+    }
   }
+  var holds: [Int: Int] = [:]  // which hold each is, counted up: one that was replaced can't end its successor
+  var holdTurn = 0
   var waiting: [Int: Process] = [:]  // `rex wait`, one per window held for a Rex session
   var held: [String] { ignored.values.sorted() }
   /// Things scripts can listen for (`rejig subscribe`): a name and a JSON-able payload.
-  var onEvent: (String, [String: Any]) -> Void = { _, _ in }
+  /// The payload is worked out only if someone listens: a title is a round trip to an app.
+  var onEvent: (String, @autoclosure () -> [String: Any]) -> Void = { _, _ in }
   var numbers: [Int: CGWindowID] = [:]  // CGWindowIDs already worked out, for events
   var opened: [Int] = []  // new this reconcile, announced at its end
   var announced: Int?  // the window the last focus-changed event named
@@ -131,6 +137,7 @@ final class Manager {
   var putOff = false  // a reconcile was put off until the mouse button comes up
   var followDrop = false  // the next reconcile follows a drop: focus goes with a window that changed display
   var lastLayout = Date.distantPast
+  private var front: Win??  // the focused window, once asked for; forgotten when the event is dealt with
   var lastScreen: NSScreen?  // the display with keyboard focus
   var stats = (count: 0, lastMs: 0.0, maxMs: 0.0)
   var appMs: [String: Double] = [:]  // time spent asking each app, last reconcile
@@ -174,7 +181,6 @@ final class Manager {
         self.onEvent(state ? "screen-locked" : "screen-unlocked", [:])
       }
     }
-    // a manual drag or resize is left alone until the button comes up
     // a window dragged to a screen edge or corner: show where it would land
     NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [unowned self] _ in
       guard self.config.edgeSnap, !self.paused, self.draggedID != nil else { return }
@@ -290,8 +296,9 @@ final class Manager {
     problems = error.map { [$0] } ?? []
     // what the layout depends on, as text: a few of these types have no == of their own
     func layout(_ c: Config) -> String {
-      "\(c.gaps) \(c.float) \(c.tile) \(c.fixedSize) \(c.newWindows) \(c.drag) \(c.unmanagedDisplays)"
+      "\(c.gaps) \(c.float) \(c.tile) \(c.fixedSize) \(c.newWindows) \(c.drag) \(c.unmanagedDisplays) \(c.stageStrip)"
     }
+    if config.modes[mode] == nil { mode = "main" }  // the mode we were in is gone, and its keys with it
     if !changedOnly || old.modes != config.modes { bind() }
     if !changedOnly || layout(old) != layout(config) {
       everything = true
@@ -314,6 +321,7 @@ final class Manager {
   // MARK: events
 
   func axEvent(_ el: AXUIElement, _ name: String) {
+    front = nil
     var pid: pid_t = 0
     AXUIElementGetPid(el, &pid)
     silent.remove(pid)
@@ -375,6 +383,7 @@ final class Manager {
   }
 
   func workspaceEvent(_ note: Notification) {
+    front = nil
     let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
     // switching apps changes no windows; everything else here can
     if note.name == NSWorkspace.didActivateApplicationNotification, let pid = app?.processIdentifier {
@@ -492,12 +501,15 @@ final class Manager {
     userTile.remove(id)
     desktop[id] = nil
     before[id] = nil
+    snappedTo[id] = nil
     stubborn.remove(id)
     settled[id] = nil
     doubted.remove(id)
     nudged.remove(id)
     roomy[id] = nil
-    if trees.values.contains(where: { $0.contains(id) }) { closedTiled[w.pid, default: []].append(Date()) }
+    if trees.values.contains(where: { $0.contains(id) }) {
+      closedTiled[w.pid] = (closedTiled[w.pid] ?? []).filter { Date().timeIntervalSince($0) < 5 } + [Date()]
+    }
     trees.values.forEach { $0.remove(id) }
   }
 
@@ -938,7 +950,7 @@ final class Manager {
     defer { if config.menuBarTiled { onChange() } }
     rects = [:]
     markAt = [:]
-    var going: [(id: Int, w: Win, from: CGRect, to: CGRect)] = []
+    var tiles: [(id: Int, w: Win, to: CGRect)] = []
     for (screen, tree) in active where tree.enabled {
       for (id, exact) in tree.layout(in: workArea(screen), gaps: config.gaps) {
         let r = CGRect(
@@ -946,22 +958,27 @@ final class Manager {
           height: exact.height.rounded())
         rects[id] = r
         guard let w = wins[id], !silent.contains(w.pid) else { continue }
-        if motion.target(w) == r { continue }  // on its way there already
-        guard let now = motion.at(w) ?? w.frame else {
-          // it did not answer: the frame it was owed is written when it does, not forgotten
-          if let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated {
-            silent.insert(w.pid)
-            probe(app)
-          }
-          continue
-        }
-        if let s = settled[id], s.asked == r, s.got == now {  // as close as this window gets
-          rects[id] = now
-          continue
-        }
-        // only write when something differs: no write, no echo, no fight
-        if motion.target(w) != nil || !now.near(r, 1) { going.append((id, w, now, r)) }
+        if motion.target(w) != r { tiles.append((id, w, r)) }  // else on its way there already
       }
+    }
+    let still = tiles.filter { motion.at($0.w) == nil }
+    let frames = Win.frames(Dictionary(uniqueKeysWithValues: still.map { ($0.id, $0.w) }))
+    var going: [(id: Int, w: Win, from: CGRect, to: CGRect)] = []
+    for (id, w, r) in tiles {
+      guard let now = motion.at(w) ?? frames[id] else {
+        // it did not answer: the frame it was owed is written when it does, not forgotten
+        if let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated {
+          silent.insert(w.pid)
+          probe(app)
+        }
+        continue
+      }
+      if let s = settled[id], s.asked == r, s.got == now {  // as close as this window gets
+        rects[id] = now
+        continue
+      }
+      // only write when something differs: no write, no echo, no fight
+      if motion.target(w) != nil || !now.near(r, 1) { going.append((id, w, now, r)) }
     }
     // a whole desktop falling into place goes one window after another, left to right; a change to one or
     // two all at once; and growing or shrinking in short steps, since the key is often held
@@ -973,7 +990,8 @@ final class Manager {
       if gliding, !g.from.near(g.to, 4) || motion.target(g.w) != nil {
         motion.go(g.w, from: g.from, to: g.to, length: length, delay: many ? Double(min(i, 8)) * 0.02 : 0) {
           self.landed(g.id, g.to, $0)
-          self.drawBorders()
+          // worked out afresh once, with the last to land: until then the marks only follow
+          if !self.motion.moving || self.markAt[g.id] != nil { self.drawBorders() }
         }
       } else {
         motion.place(g.w, g.to, from: g.from)
@@ -996,11 +1014,21 @@ final class Manager {
 
   // MARK: focus
 
-  func focusedID() -> Int? {
-    guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier else { return nil }
-    let app = Win(el: AXUIElementCreateApplication(pid), pid: pid)
-    guard let el: AXUIElement = app.get(kAXFocusedWindowAttribute) else { return nil }
-    return ids[Win(el: el, pid: pid)]
+  func focusedID() -> Int? { focusedWindow().flatMap { ids[$0] } }
+
+  /// The front app is asked once for everything one event sets off (the marks, the menu bar, the layout),
+  /// and again for the next.
+  private func focusedWindow() -> Win? {
+    if case .some(let known) = front { return known }
+    var w: Win?
+    if let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
+      let el: AXUIElement = Win(el: AXUIElementCreateApplication(pid), pid: pid).get(kAXFocusedWindowAttribute)
+    {
+      w = Win(el: el, pid: pid)
+    }
+    front = .some(w)
+    DispatchQueue.main.async { self.front = nil }
+    return w
   }
 
   func focusChanged() {
@@ -1019,6 +1047,7 @@ final class Manager {
       announced = id
       recent.removeAll { $0 == id }
       recent.insert(id, at: 0)
+      learnNumber(id)  // wanted by the marks too, whether or not anyone hears the event
       onEvent("focus-changed", describe(id))
     }
     drawBorders()
@@ -1034,6 +1063,7 @@ final class Manager {
 
   func activate(_ id: Int) {
     guard let w = wins[id] else { return }
+    front = nil
     AXUIElementPerformAction(w.el, kAXRaiseAction as CFString)
     AXUIElementSetAttributeValue(w.el, kAXMainAttribute as CFString, kCFBooleanTrue)
     // through Accessibility rather than NSRunningApplication.activate(), which
