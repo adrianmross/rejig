@@ -221,7 +221,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private func openMenu() {
     // being opened brought Rejig forward: the menu is about the window that was in use, which gets the keyboard back
     if NSApp.isActive, let id = manager.frontmostKnown() { manager.activate(id) }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.item.button?.performClick(nil) }
+    // by a timer: the menu is open for as long as this runs, and from a block of the main queue no other would run meanwhile
+    Timer.scheduledTimer(withTimeInterval: 0.15, repeats: false) { [unowned self] _ in item.button?.performClick(nil) }
   }
 
   func applicationWillTerminate(_: Notification) {
