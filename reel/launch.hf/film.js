@@ -38,14 +38,24 @@ let ringed = null;
 const focus = (e, t) => { if (ringed) an(ringed.querySelector(".ring"), t, .1, { opacity: 0 }, "none"); ringed = e; if (e) an(e.querySelector(".ring"), t, .1, { opacity: 1 }, "none"); };
 const show = (e, t, on) => { tl.set(e, { opacity: on }, t); last.get(e).opacity = on; };
 
-// ---- words
+// ---- words and keys
 let capOn = null;
-const cap = (t, text) => {
+const cap = (t, text, mid) => {
   if (capOn) an(capOn, t - .22, .18, { opacity: 0, y: -14 }, "power2.in");
   capOn = null;
   if (!text) return;
-  capOn = add($("#caps"), `<div class="cap">${text}</div>`);
+  capOn = add($("#caps"), `<div class="cap ${mid ? "mid" : ""}">${text}</div>`);
   init(capOn, { opacity: 0, y: 22 }); an(capOn, t, .38, { opacity: 1, y: 0 });
+};
+const svg = p => `<svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#1b1e30" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="${p}"/></svg>`;
+const glyph = {
+  ctrl: svg("M5 14l7-7 7 7") + "<small>control</small>", opt: svg("M3 6h5l8 12h5M14 6h7") + "<small>option</small>", shift: svg("M12 4l8 8h-4v7H8v-7H4z") + "<small>shift</small>",
+  left: svg("M20 12H4M10 6l-6 6 6 6"), right: svg("M4 12h16M14 6l6 6-6 6"), up: svg("M12 20V4M6 10l6-6 6 6"), down: svg("M12 4v16M6 14l6 6 6-6"),
+};
+const press = (t, keys, until = t + .42) => {
+  const c = add($("#keys"), `<div class="combo">${keys.split(" ").map(k => `<div class="key">${glyph[k] || k}</div>`).join("")}</div>`);
+  init(c, { opacity: 0 }); an(c, t - .2, .08, { opacity: 1 }, "none"); an(c, until, .07, { opacity: 0 }, "none");
+  c.querySelectorAll(".key").forEach((k, i) => { init(k, { y: 0 }); an(k, t - .06, .06, { y: 7 }, "power2.in"); an(k, t + .13, .16, { y: 0 }); });
 };
 // typed text: each letter appears, with the caret after it, as its key goes down (typing.js)
 const type = (e, { at }, from = 0, until = 99) => {
@@ -88,6 +98,7 @@ show(br, 0, 1);
 [[ed, .5], [ca, 1], [is, 1.5], [mu, 2]].forEach(([e, t]) => pop(e, t));
 cap(.15, "Windows pile up.");
 cap(3, "Rejig puts every window\nin its place.");
+press(4, "ctrl opt T", 5.4);
 [[ed, STEM], [br, ARM], [is, [545, 360, 357, 430]], [ca, [912, 360, 358, 210]], [mu, [912, 580, 358, 210]]].forEach(([e, r], i) => go(e, 4 + i * .02, r, .42));
 focus(mu, 4);
 
@@ -101,22 +112,22 @@ scatter(9.2);
 
 // ==== 10  the keyboard
 cap(10, "Focus, move and resize\nfrom the keyboard.");
-focus(br, 10.5);
-focus(is, 11.25);
-go(is, 12, [545, 38, 725, 430]); go(br, 12, [545, 478, 725, 312]);
-go(is, 13, [545, 38, 725, 480], .25); go(br, 13, [545, 528, 725, 262], .25);
-go(is, 13.5, [545, 38, 725, 530], .25); go(br, 13.5, [545, 578, 725, 212], .25);
+press(10.5, "ctrl opt right"); focus(br, 10.5);
+press(11.25, "ctrl opt down"); focus(is, 11.25);
+press(12, "ctrl opt shift up"); go(is, 12, [545, 38, 725, 430]); go(br, 12, [545, 478, 725, 312]);
+press(13, "opt =", 13.3); go(is, 13, [545, 38, 725, 480], .25); go(br, 13, [545, 528, 725, 262], .25);
+press(13.5, "opt =", 14); go(is, 13.5, [545, 38, 725, 530], .25); go(br, 13.5, [545, 578, 725, 212], .25);
 cap(14.5, "Split a tile. The next\nwindow fills it.");
-const LEFT = [545, 38, 357, 530], SLOT = [912, 38, 358, 530];
+press(15, "opt D"); const LEFT = [545, 38, 357, 530], SLOT = [912, 38, 358, 530];
 go(is, 15, LEFT);
 const te = win("te", SLOT); init(te, { zIndex: 9 }); pop(te, 15.5); focus(te, 15.55);
 
 // ==== 17  snapping
 cap(17, "Or lift one out\nand snap it anywhere.");
-go(te, 17.5, [433, 38, 837, 752]); go(is, 17.5, [545, 38, 725, 530]);
-go(te, 18.25, [10, 38, 625, 371]);
-go(te, 19, [327, 228, 625, 371]);
-go(te, 20, SLOT); go(is, 20, LEFT);
+press(17.5, "ctrl opt R"); go(te, 17.5, [433, 38, 837, 752]); go(is, 17.5, [545, 38, 725, 530]);
+press(18.25, "ctrl opt U"); go(te, 18.25, [10, 38, 625, 371]);
+press(19, "ctrl opt C"); go(te, 19, [327, 228, 625, 371]);
+press(20, "ctrl opt F", 20.7); go(te, 20, SLOT); go(is, 20, LEFT);
 
 // ==== 21  real desktops
 cap(21, "Real macOS desktops.");
@@ -124,7 +135,7 @@ const two = { ca: [10, 38, 415, 752], br: [435, 38, 835, 460], mu: [435, 508, 83
 const on2 = Object.entries(two).map(([k, r]) => { const e = win(k, r, d2); init(e, { opacity: 1 }); return e; });
 init(on2[1].querySelector(".ring"), { opacity: 1 });
 const slide = (t, to) => { an(d1, t, .5, { x: to === 1 ? 0 : -1280 }, "power3.inOut"); an(d2, t, .5, { x: to === 1 ? 1280 : 0 }, "power3.inOut"); an($("#n1"), t + .2, .1, { opacity: to === 1 ? 1 : 0 }, "none"); an($("#n2"), t + .2, .1, { opacity: to === 2 ? 1 : 0 }, "none"); };
-slide(21.75, 2);
+press(21.75, "ctrl 2"); slide(21.75, 2);
 cap(23.1, "Mission Control still works.\nSystem Integrity Protection stays on.");
 const thumb = (i, cls, wins) => { const e = add(mc, `<div class="th" style="left:${310 + i * 230}px"><p>Desktop ${i + 1}</p><div class="cut"><div class="desk ${cls}"></div></div><div class="sel"></div></div>`); wins.forEach(([k, r]) => e.querySelector(".desk").appendChild(makeWin(k, r))); return e; };
 const th = [thumb(0, "d1", [["ed", STEM], ["is", LEFT], ["br", [545, 578, 725, 212]], ["te", SLOT]]), thumb(1, "d2", Object.entries(two)), thumb(2, "d3", [["te", [330, 150, 620, 460]]])];
@@ -147,7 +158,7 @@ an($("#n1"), 26, .1, { opacity: 1 }, "none"); an($("#n2"), 26, .1, { opacity: 0 
 an(mc, 26.3, .01, { opacity: 0 }, "none");
 
 // ==== 26.5  a screen for the agent
-cap(26.75, "Give your agent a screen of its own.");
+cap(26.75, "Give your agent a screen of its own.", 1);
 const K = .672, L = { x: 60, y: 176, scale: K }, R = { x: 1000, y: 176, scale: K };
 an(mine, 26.75, .7, L, "power3.inOut"); init(agents, { opacity: 1 }); tl.set(agents, { opacity: 1 }, 26.7); gsap.set(agents, { opacity: 0 }); an(agents, 26.85, .7, { x: R.x }, "power3.inOut");
 [["#mine-tag", 60], ["#agents-tag", 1000]].forEach(([s, x]) => { init($(s), { x, y: 116, opacity: 0 }); an($(s), 27.4, .3, { opacity: 1 }, "none"); });
@@ -164,7 +175,7 @@ const THERE = [215, 150, 850, 440];
 init(fw, at(L, LEFT)); 
 tl.set(fly, { opacity: 1 }, 31.75); show(is, 31.75, 0); an(fw, 31.75, .5, at(R, THERE), "power3.inOut");
 go(te, 31.9, [545, 38, 725, 530], .4); focus(ed, 31.75);
-cap(33.25, "It works there. You keep your screen,\nyour focus and your keyboard.");
+cap(33.25, "It works there. You keep your screen,\nyour focus and your keyboard.", 1);
 // both at work: ticks there, typing here
 const hand = $("#hand"); const spot = i => ({ x: R.x + (THERE[0] + 26) * K - 6, y: R.y + (THERE[1] + 34 + 32 + 44 * i + 22) * K - 4 });
 init(hand, { x: 1700, y: 640, opacity: 0 }); an(hand, 32.5, .3, { opacity: 1 }, "none");
@@ -172,7 +183,7 @@ init(hand, { x: 1700, y: 640, opacity: 0 }); an(hand, 32.5, .3, { opacity: 1 }, 
 document.querySelectorAll(".is").forEach(e => [0, 1, 2, 3].forEach(i => { const k = e.querySelectorAll(".tick")[i]; gsap.set(k, { scale: .3 }); tl.to(k, { opacity: 1, scale: 1, duration: .2, ease: "back.out(2)" }, 33.5 + i); }));
 type(ed.querySelector(".ty0"), TYPING.code, 0, TYPING.code.at[26]); type(ed.querySelector(".ty1"), TYPING.code, 26);
 focus(te, 36.8);
-cap(37, "And script all of it.");
+cap(37, "And script all of it.", 1);
 cmd(36.9, TYPING.list, "rejig list-windows", [38.38, `{ "id": 4127, "app": "Issues", "state": <em>"held"</em>, "display": <em>"Rejig Agents"</em> }`], 40.35);
 an(hand, 36.95, .2, { opacity: 0 }, "none");
 

@@ -70,7 +70,12 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:#0d0f1a}
 
 /* words under the picture, never on it */
 #caps{left:288px;top:884px;width:1344px;height:196px}
-.cap{position:absolute;left:0;top:0;height:178px;width:1344px;display:flex;align-items:center;justify-content:center;text-align:center;font:750 47px/1.18 Nunito;letter-spacing:-.01em;opacity:0;white-space:pre-line}
+.cap{position:absolute;left:0;top:0;height:178px;display:flex;align-items:center;font:750 47px/1.18 Nunito;letter-spacing:-.01em;opacity:0;white-space:pre-line}
+.cap.mid{width:1344px;justify-content:center;text-align:center}
+#keys{left:288px;top:884px;width:1344px;height:178px}
+.combo{position:absolute;right:0;top:0;height:178px;display:flex;align-items:center;gap:12px;opacity:0}
+.key{width:92px;height:92px;border-radius:18px;background:linear-gradient(#fff,#d5d9e6);color:#1b1e30;box-shadow:0 7px 0 #8d93ad,0 16px 26px #0006;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:800 38px/1 Nunito}
+.key small{font:700 14px/1 Inter;color:#5a5f78}
 
 .tag{font:750 32px/1 Nunito;opacity:0;width:860px;text-align:center;top:0}
 #fly{left:0;top:0;width:0;height:0;transform-origin:0 0;opacity:0}
