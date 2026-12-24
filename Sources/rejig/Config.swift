@@ -52,8 +52,14 @@ struct Config: Decodable {
   var launcher = "cmd-space"
   /// `search` opens Rejig's own panel. Off, it is left to the launcher; with no launcher either, its key is let go.
   var searchPanel = true
-  /// Whether `search` has anything to open.
-  var searches: Bool { searchPanel || Hotkeys.parse(launcher) != nil }
+  /// Whether `search` has anything to open. Not a launcher on search's own key: that would press itself for ever.
+  var searches: Bool {
+    guard !searchPanel else { return true }
+    guard let open = Hotkeys.parse(launcher) else { return false }
+    return !modes.values.joined().contains { key, commands in
+      commands.contains("search") && Hotkeys.parse(key).map { $0 == open } ?? false
+    }
+  }
   /// Keybinding preset: "macos" (Control-Option-arrows), "vim" (Option-h/j/k/l),
   /// "rex" (Control-Command throughout), or the name of a saved one.
   var keys = "macos"
