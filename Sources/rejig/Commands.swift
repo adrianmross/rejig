@@ -8,35 +8,45 @@ extension Manager {
   // (_AXUIElementGetWindow) is private; two windows of one app at exactly the
   // same frame can't be told apart.
   func windowNumbers() -> [CGWindowID: Int] {
-    // asked afresh, except of slow apps, whose windows count at the frame last heard
-    var frames = wins.filter { !silent.contains($0.value.pid) }.compactMapValues(\.frame)
+    windowNumbers(ServerWindow.list(), Win.details(prompt).compactMapValues(\.frame))
+  }
+
+  /// The windows whose apps answer in good time.
+  var prompt: [Int: Win] { wins.filter { !silent.contains($0.value.pid) } }
+
+  /// The same from a list already in hand, and the frames the windows gave just now.
+  func windowNumbers(_ list: [ServerWindow], _ asked: [Int: CGRect]) -> [CGWindowID: Int] {
+    // slow apps' windows count at the frame last heard
+    var frames = asked
     for w in cache.values.joined() where frames[w.id] == nil { frames[w.id] = w.frame }
+    var waiting: [pid_t: [Int: CGRect]] = [:]
+    for (id, f) in frames { if let pid = wins[id]?.pid { waiting[pid, default: [:]][id] = f } }
     var out: [CGWindowID: Int] = [:]
-    var taken = Set<Int>()
-    for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
-    where w[kCGWindowLayer as String] as? Int == 0 {
-      guard let n = w[kCGWindowNumber as String] as? CGWindowID, let pid = w[kCGWindowOwnerPID as String] as? pid_t,
-        let b = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
-        let id = frames.first(where: { id, f in
-          !taken.contains(id) && wins[id]?.pid == pid && abs(f.minX - b.minX) < 2 && abs(f.minY - b.minY) < 2
-            && abs(f.width - b.width) < 2 && abs(f.height - b.height) < 2
-        })?.key
-      else { continue }
-      out[n] = id
-      taken.insert(id)
+    for w in list where w.layer == 0 {
+      guard let id = waiting[w.pid]?.first(where: { $0.value.near(w.frame, 2) })?.key else { continue }
+      out[w.number] = id
+      waiting[w.pid]?[id] = nil
     }
     return out
+  }
+
+  /// The window with this number. One met before is only checked, not looked for among all of them.
+  func window(_ number: CGWindowID) -> Int? {
+    if let id = numbers.first(where: { $0.value == number })?.key, let w = wins[id], !silent.contains(w.pid),
+      let there = ServerWindow.list(.optionIncludingWindow, number).first, there.pid == w.pid,
+      w.frame?.near(there.frame, 2) == true
+    {
+      return id
+    }
+    return windowNumbers()[number]
   }
 
   /// When the frontmost thing is a panel Rejig doesn't track (a launcher, a HUD), commands
   /// should hit the window under it: the first known window in front-to-back order.
   func frontmostKnown() -> Int? {
-    let known = windowNumbers()
-    for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
-    where w[kCGWindowLayer as String] as? Int == 0 && w[kCGWindowIsOnscreen as String] as? Bool == true {
-      if let n = w[kCGWindowNumber as String] as? CGWindowID, let id = known[n] { return id }
-    }
-    return nil
+    let list = ServerWindow.list()
+    let known = windowNumbers(list, Win.details(prompt).compactMapValues(\.frame))
+    return list.lazy.filter { $0.layer == 0 && $0.onScreen }.compactMap { known[$0.number] }.first
   }
 
   /// A window as events name it.
@@ -55,10 +65,43 @@ extension Manager {
     return data.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
   }
 
+  /// Windows on desktops that are not showing are beyond Accessibility, so Rejig may never have
+  /// met them (after a restart, say): from the window server, with what it knows.
+  func unmet(_ list: [ServerWindow], besides met: Set<CGWindowID>) -> [ServerWindow] {
+    let regular = Set(
+      NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
+    return list.filter {
+      $0.ordinary && $0.alpha != 0 && $0.pid != getpid() && regular.contains($0.pid) && !met.contains($0.number)
+    }
+  }
+
+  /// Focuses a window wherever it is: minimized, or on a desktop that is not showing, which is gone to first.
+  func reveal(_ id: Int?, number: CGWindowID?) {
+    if locked { return NSSound.beep() }
+    let show = { (id: Int) in
+      if let w = self.wins[id], w.get(kAXMinimizedAttribute) == true {
+        AXUIElementSetAttributeValue(w.el, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+      }
+      self.activate(id)
+    }
+    spaces.refresh()
+    guard let n = number.flatMap({ spaces.desktop(of: $0) }) ?? id.flatMap({ desktop[$0] }), !spaces.shown.values.contains(n) else {
+      if let id = id ?? number.flatMap(window) { show(id) } else { NSSound.beep() }
+      return
+    }
+    let went = spaces.switchTo(n) { _ in
+      // Accessibility lists a desktop's windows only while it shows: look now that it does
+      self.everything = true
+      self.reconcile()
+      if let id = id ?? number.flatMap(self.window) { show(id) }
+    }
+    if !went { shortcutMissing(n) }
+  }
+
   /// Takes window `id` to desktop `n`; `then` hears nil, or why it did not get there.
   func carry(_ id: Int, to n: Int, then: @escaping (String?) -> Void) {
     guard let w = wins[id], let f = w.frame else { return then("no such window") }
-    let here = NSScreen.screens.first { $0.axFrame.contains(CGPoint(x: f.midX, y: f.midY)) }
+    let here = NSScreen.holding(f)
     if let here, spaces.shown[here] == n { return then(nil) }  // already there
     if let there = spaces.shown.first(where: { $0.value == n })?.key {
       // showing on another display: no Space has to change, the window is just put there
@@ -117,6 +160,13 @@ extension Manager {
     }
   }
 
+  /// Commands about no window in particular, or that find their own.
+  static let windowless: Set = [
+    "mode", "settings", "search", "marks", "press", "enable-desktop-shortcuts", "reload-config", "tiling", "workspace",
+    "workspace-back-and-forth", "fetch", "release", "unignore", "agent-screen", "style", "list-windows", "list-workspaces",
+    "move-workspace-to-monitor",
+  ]
+
   /// Runs one command, e.g. "focus left" or "resize smart -50".
   /// `reply` hears how it went, once it is over: false comes with the reason,
   /// true with any output. Flags: `--window-id <CGWindowID>` acts on that window
@@ -135,13 +185,14 @@ extension Manager {
     }
     let dir = a.last.flatMap(Direction.init)
     let n = a.last.flatMap { Int($0) }
-    var id = focusedID() ?? frontmostKnown()
+    // asked of the front app only by the commands that act on its window: switching desktop must not wait on it
+    let named = flags["--window-id"] != nil || flags["--rex-session"] != nil
+    var id = named || Manager.windowless.contains(a.first ?? "") ? nil : focusedID() ?? frontmostKnown()
     if let wanted = flags["--window-id"] {
-      id = UInt32(wanted).flatMap { windowNumbers()[$0] }
+      id = UInt32(wanted).flatMap(window)
       // not one we know: its app may have just opened it, or not answered when last asked. Ask now.
       if id == nil, let number = UInt32(wanted),
-        let owner = (CGWindowListCopyWindowInfo([.optionIncludingWindow], number) as? [[String: Any]])?.first?[
-          kCGWindowOwnerPID as String] as? pid_t
+        let owner = ServerWindow.list(.optionIncludingWindow, number).first?.pid
       {
         // ponytail: waits on the main thread, up to 3 s for a slow app; only for a window named on purpose
         let answer = Manager.ask(owner, patience: 3)
@@ -149,7 +200,7 @@ extension Manager {
           cache[owner] = adopt(answer.windows, app)
           schedule()
         }
-        id = windowNumbers()[number]
+        id = window(number)
       }
       // `fetch` looks again once it is on the window's workspace
       if id == nil, a.first != "fetch" { return reply(false, "no such window: \(wanted)") }
@@ -173,6 +224,8 @@ extension Manager {
       bind()
     case "settings":
       openSettings(a.count > 1 ? a[1] : "General")
+    case "search":
+      openSearch(a.dropFirst().joined(separator: " "))
     case "marks":
       // for testing: where each tiled window's mark is drawn right now, by window number
       let fresh = Dictionary(windowNumbers().map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
@@ -259,6 +312,7 @@ extension Manager {
         result = (false, "usage: fetch --window-id ID [--workspace N]")
         break
       }
+      spaces.refresh()
       guard let from = flags["--workspace"].flatMap({ Int($0) }) ?? spaces.desktop(of: wanted) ?? id.flatMap({ desktop[$0] })
       else {
         result = (false, "which workspace is it on? pass --workspace N")
@@ -287,7 +341,7 @@ extension Manager {
       let process = caller > 0 && proc_name(caller, &name, 256) > 0 ? String(cString: name) : "a script"
       // while the agent screen is being tiled, for a demo or a film, a window already there stays in its layout
       if flags["--agent-screen"] != nil, agentTiling, let f = wins[id]?.frame,
-        agentScreen.screen?.axFrame.contains(CGPoint(x: f.midX, y: f.midY)) == true
+        agentScreen.screen?.axFrame.contains(f.centre) == true
       {
         break
       }
@@ -360,7 +414,7 @@ extension Manager {
         carry(id, to: n) { error in back { reply(error ?? $0 == nil, error ?? $0 ?? "") } }
       }
     case "release", "unignore":
-      if flags["--window-id"] != nil || flags["--rex-session"] != nil, let id { free(id) } else { ignored.keys.forEach(free) }
+      if named, let id { free(id) } else { ignored.keys.forEach(free) }
       everything = true
       schedule()
       onChange()
@@ -414,45 +468,34 @@ extension Manager {
       config.style = a.last ?? config.style
       relayout()
     case "list-windows":
-      let numbers = Dictionary(windowNumbers().map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
+      let details = Win.details(prompt), list = ServerWindow.list()
+      let numbers = Dictionary(
+        windowNumbers(list, details.compactMapValues(\.frame)).map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
       let visible = Set(cache.values.joined().map(\.id))
-      let known: [[String: Any]] =
-          wins.keys.sorted().filter { numbers[$0] != nil || silent.contains(wins[$0]!.pid) == false }.map { id -> [String: Any] in
-            let w = wins[id]!
-            let f = silent.contains(w.pid) ? cache[w.pid]?.first { $0.id == id }?.frame : w.frame
-            let screen = f.flatMap { f in NSScreen.screens.first { $0.axFrame.contains(CGPoint(x: f.midX, y: f.midY)) } }
-            let title: String? = silent.contains(w.pid) ? nil : w.get(kAXTitleAttribute)
-            return [
-              "id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? "",
-              "title": title ?? "",
-              "workspace": (numbers[id].flatMap { spaces.desktop(of: $0) } ?? desktop[id]).map { $0 as Any } ?? NSNull(),
-              "display": screen.map { $0.localizedName as Any } ?? NSNull(), "visible": visible.contains(id),
-              "frame": f.map { ["x": $0.minX, "y": $0.minY, "w": $0.width, "h": $0.height] as Any } ?? NSNull(),
-              "state": ignored[id] != nil ? "held" : trees.values.contains { $0.contains(id) } ? "tiled" : "floating",
-              "heldBy": ignored[id].map { $0 as Any } ?? NSNull(),
-              "focused": id == focusedID(),
-            ]
-          }
-      // windows on desktops that are not showing are beyond Accessibility, so Rejig may never have
-      // met them (after a restart, say): listed from the window server, with what it knows
-      let met = Set(numbers.values)
-      let unseen: [[String: Any]] = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [])
-        .compactMap { w in
-          guard w[kCGWindowLayer as String] as? Int == 0,
-            let n = w[kCGWindowNumber as String] as? CGWindowID, !met.contains(n),
-            let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
-            NSRunningApplication(processIdentifier: pid)?.activationPolicy == .regular,
-            let b = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
-            b.width > 100, b.height > 100, w[kCGWindowAlpha as String] as? Double != 0
-          else { return nil }
-          return [
-            "id": Int(n), "pid": Int(pid), "app": w[kCGWindowOwnerName as String] as? String ?? "", "title": "",
-            "workspace": spaces.desktop(of: n).map { $0 as Any } ?? NSNull(), "display": NSNull(),
-            "visible": w[kCGWindowIsOnscreen as String] as? Bool == true,
-            "state": "unseen", "heldBy": NSNull(),
-            "focused": false, "frame": ["x": b.minX, "y": b.minY, "w": b.width, "h": b.height],
-          ]
-        }
+      let front = focusedID()
+      spaces.refresh()
+      let known = wins.keys.sorted().filter { numbers[$0] != nil || !silent.contains(wins[$0]!.pid) }.map { id -> [String: Any] in
+        let w = wins[id]!
+        let f = silent.contains(w.pid) ? cache[w.pid]?.first { $0.id == id }?.frame : details[id]?.frame
+        return [
+          "id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? "",
+          "title": details[id]?.title ?? "",
+          "workspace": (numbers[id].flatMap { spaces.desktop(of: $0) } ?? desktop[id]).map { $0 as Any } ?? NSNull(),
+          "display": f.flatMap(NSScreen.holding).map { $0.localizedName as Any } ?? NSNull(), "visible": visible.contains(id),
+          "frame": f.map { ["x": $0.minX, "y": $0.minY, "w": $0.width, "h": $0.height] as Any } ?? NSNull(),
+          "state": ignored[id] != nil ? "held" : trees.values.contains { $0.contains(id) } ? "tiled" : "floating",
+          "heldBy": ignored[id].map { $0 as Any } ?? NSNull(),
+          "focused": id == front,
+        ]
+      }
+      let unseen = unmet(list, besides: Set(numbers.values)).map { w -> [String: Any] in
+        [
+          "id": Int(w.number), "pid": Int(w.pid), "app": w.owner, "title": "",
+          "workspace": spaces.desktop(of: w.number).map { $0 as Any } ?? NSNull(), "display": NSNull(),
+          "visible": w.onScreen, "state": "unseen", "heldBy": NSNull(), "focused": false,
+          "frame": ["x": w.frame.minX, "y": w.frame.minY, "w": w.frame.width, "h": w.frame.height],
+        ]
+      }
       result = (true, json(known + unseen))
     case "list-workspaces":
       let focused = lastScreen ?? NSScreen.screens.first
@@ -482,9 +525,7 @@ extension Manager {
       func attempt(_ left: Int) {
         lastLayout = Date()
         w.setFrame(r)
-        guard let got = w.frame, abs(got.minX - r.minX) > 2 || abs(got.minY - r.minY) > 2 || abs(got.width - r.width) > 2
-            || abs(got.height - r.height) > 2
-        else {
+        guard let got = w.frame, !got.near(r, 2) else {
           schedule()
           return reply(true, "")
         }
@@ -511,9 +552,9 @@ extension Manager {
         // the display on that side, at the window last used there
         let screens = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
         func on(_ area: CGRect?) -> [Int: CGRect] {
-          seen.filter { area?.contains(CGPoint(x: $0.value.midX, y: $0.value.midY)) ?? true }
+          seen.filter { area?.contains($0.value.centre) ?? true }
         }
-        let here = screens.first { $0.value.contains(CGPoint(x: from.midX, y: from.midY)) }
+        let here = screens.first { $0.value.contains(from.centre) }
         var to = nearest(from: from, dir, in: on(here?.value))
         if to == nil, let here, let i = nearest(from: here.value, dir, in: screens) {
           let there = on(screens[i])
@@ -527,7 +568,7 @@ extension Manager {
           let over = seen.filter { $0.key != id && $0.value.intersects(from) }.keys.sorted()
           if let to = over.first(where: { $0 > id }) ?? over.first { activate(to) }
         }
-      } else if dir == nil, flags["--window-id"] != nil || flags["--rex-session"] != nil, let id {
+      } else if dir == nil, named, let id {
         activate(id)  // a window named on purpose, and no direction: that window
       } else if let to = currentTree()?.focused ?? seen.keys.min() {
         // nothing focused here (the front app's windows are on another desktop): take any window
@@ -535,8 +576,7 @@ extension Manager {
       }
     case "snap":
       // The named places. A tiled window leaves the layout to take one.
-      guard let id, let w = wins[id], let f = w.frame,
-        let screen = NSScreen.screens.first(where: { $0.axFrame.contains(CGPoint(x: f.midX, y: f.midY)) })
+      guard let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f)
       else { break }
       if a.last == "restore" {
         snappedTo[id] = nil
@@ -548,7 +588,7 @@ extension Manager {
       var name = a.last ?? ""
       // maximize is a zoom: pressed again on a window that fills the screen, it goes back
       if name == "maximize", let was = before[id], let full = at("maximize"),
-        abs(full.width - f.width) < 20, abs(full.height - f.height) < 20
+        full.sized(f, 20)
       {
         snappedTo[id] = nil
         before[id] = nil
@@ -558,9 +598,7 @@ extension Manager {
       // pressed again where the window already is, a half goes on to two thirds, then a third, then round
       if config.cycle, name == "left-half" || name == "right-half" {
         let sizes = [name, name.replacingOccurrences(of: "half", with: "two-thirds"), name.replacingOccurrences(of: "half", with: "third")]
-        let here = sizes.firstIndex {
-          at($0).map { abs($0.minX - f.minX) < 20 && abs($0.width - f.width) < 20 && abs($0.height - f.height) < 20 } ?? false
-        }
+        let here = sizes.firstIndex { at($0).map { abs($0.minX - f.minX) < 20 && $0.sized(f, 20) } ?? false }
         if let here { name = sizes[(here + 1) % sizes.count] }
       }
       // one dimension only: the full height or width, where it stands
@@ -586,8 +624,7 @@ extension Manager {
       AXUIElementSetAttributeValue(w.el, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
     case "resize" where tree == nil:
       // a floating window grows or shrinks about its centre, within its display
-      guard let id, let w = wins[id], let f = w.frame, let n,
-        let screen = NSScreen.screens.first(where: { $0.axFrame.contains(CGPoint(x: f.midX, y: f.midY)) })
+      guard let id, let w = wins[id], let f = bound(w), let n, let screen = NSScreen.holding(f)
       else { break }
       let r = f.insetBy(dx: -CGFloat(n) / 2, dy: -CGFloat(n) / 2).intersection(usable(screen))
       if r.width >= 200, r.height >= 150 { glide(w, from: f, to: r) }
@@ -595,7 +632,7 @@ extension Manager {
       // next or prev, left to right and round again
       guard let id, let w = wins[id], let f = w.frame else { break }
       let screens = NSScreen.screens.filter { !unmanaged($0) }.sorted { $0.frame.minX < $1.frame.minX }
-      guard screens.count > 1, let i = screens.firstIndex(where: { $0.axFrame.contains(CGPoint(x: f.midX, y: f.midY)) })
+      guard screens.count > 1, let i = screens.firstIndex(where: { $0.axFrame.contains(f.centre) })
       else {
         result = (false, "no other display")
         break
@@ -617,7 +654,7 @@ extension Manager {
         w.setFrame(r)
         schedule()
       }
-      if config.cursorFollows { CGWarpMouseCursorPosition(CGPoint(x: r.midX, y: r.midY)) }
+      if config.cursorFollows { CGWarpMouseCursorPosition(r.centre) }
     case "stack":
       // windows sharing a spot, whether an accordion or several snapped to one place: next or prev of them
       guard let id else { break }
@@ -627,8 +664,7 @@ extension Manager {
       }
     case "move" where tree == nil:
       // a floating window steps through halves and quarters, then on to the next display
-      guard let dir, let id, let w = wins[id], let f = w.frame,
-        let screen = NSScreen.screens.first(where: { $0.axFrame.contains(CGPoint(x: f.midX, y: f.midY)) })
+      guard let dir, let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f)
       else { break }
       let others = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
       let next = nearest(from: screen.axFrame, dir, in: others).map { usable(NSScreen.screens[$0]) }
@@ -636,7 +672,7 @@ extension Manager {
       // toward a floating window lying right beside it: the two trade places, as tiles would
       // ponytail: any window on that spot, not the frontmost of several piled there
       let beside = seen.keys.filter { $0 != id && rects[$0] == nil && !silent.contains(wins[$0]?.pid ?? 0) }
-      let floats = Dictionary(uniqueKeysWithValues: beside.compactMap { k in wins[k]?.frame.map { (k, $0) } })
+      let floats = Dictionary(uniqueKeysWithValues: beside.compactMap { k in wins[k].flatMap(bound).map { (k, $0) } })
       if let t = trade(f, dir, with: floats, gap: config.gaps.inner), let o = wins[t.id], let from = floats[t.id] {
         glide(o, from: from, to: t.other)
         glide(w, from: f, to: t.mover)
@@ -645,11 +681,10 @@ extension Manager {
       glide(w, from: f, to: snap(f, in: usable(screen), dir, inner: config.gaps.inner, next: next))
     case "fullscreen" where tree == nil:
       // a floating window fills its display; again puts it back
-      guard let id, let w = wins[id], let f = w.frame,
-        let screen = NSScreen.screens.first(where: { $0.axFrame.contains(CGPoint(x: f.midX, y: f.midY)) })
+      guard let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f)
       else { break }
       let full = usable(screen)
-      if abs(f.width - full.width) < 20, abs(f.height - full.height) < 20, let was = before[id] {
+      if f.sized(full, 20), let was = before[id] {
         glide(w, from: f, to: was)
       } else {
         before[id] = f
@@ -714,21 +749,33 @@ extension Manager {
       return drawBorders()
     }
     borders.dim()  // the mark waits for the window to arrive rather than chase it
-    let steps = 6
-    for i in 1...steps {
-      DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) / 60) {
-        let t = 1 - pow(1 - CGFloat(i) / CGFloat(steps), 3)  // ease out
-        self.lastLayout = Date()  // these are our writes, not the user's
-        if i == steps { DispatchQueue.main.async { self.drawBorders() } }  // the mark follows the window
-        w.setFrame(
-          i == steps
-            ? to
-            : CGRect(
-              x: from.minX + (to.minX - from.minX) * t, y: from.minY + (to.minY - from.minY) * t,
-              width: from.width + (to.width - from.width) * t, height: from.height + (to.height - from.height) * t))
+    // a second key before the first has played out: this takes over from where that one has got to
+    glideTurn += 1
+    let turn = glideTurn, start = Date(), from = glides[w]?.at ?? from
+    glides[w] = (turn, from, to)
+    // by the clock, one frame asked for after the last was taken: a slow app gets fewer, not a late pile of them
+    func step() {
+      guard let now = glides[w], now.turn == turn else { return }
+      lastLayout = Date()  // these are our writes, not the user's
+      let t = CGFloat(min(1, Date().timeIntervalSince(start) / 0.1))
+      guard t < 1 else {
+        glides[w] = nil
+        w.setFrame(to)
+        return DispatchQueue.main.async { self.drawBorders() }  // the mark follows the window
       }
+      let eased = 1 - pow(1 - t, 3)
+      let r = CGRect(
+        x: from.minX + (to.minX - from.minX) * eased, y: from.minY + (to.minY - from.minY) * eased,
+        width: from.width + (to.width - from.width) * eased, height: from.height + (to.height - from.height) * eased)
+      w.setFrame(r, from: now.at)
+      glides[w]?.at = r
+      DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60, execute: step)
     }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60, execute: step)
   }
+
+  /// Where a window is, or is on its way to: the next key counts from there.
+  func bound(_ w: Win) -> CGRect? { glides[w]?.to ?? w.frame }
 
   /// Below the menu bar and clear of the Dock; and of Stage Manager's strip, when asked and it is showing.
   func workArea(_ screen: NSScreen) -> CGRect {
@@ -747,15 +794,11 @@ extension Manager {
       x: r.minX + g.left, y: r.minY + g.top, width: r.width - g.left - g.right, height: r.height - g.top - g.bottom)
   }
 
-  /// At the edge of a workspace, "move" carries on to the monitor in that direction.
   /// The windows sharing a spot with `id`, in a steady order: its accordion, else those piled on its frame.
   func pile(_ id: Int) -> [Int] {
     if let p = trees.values.lazy.map({ $0.pile(id) }).first(where: { $0.count > 1 }) { return p }
     guard let f = seen[id] else { return [] }
-    return seen.filter {
-      abs($0.value.minX - f.minX) < 20 && abs($0.value.minY - f.minY) < 20 && abs($0.value.width - f.width) < 20
-        && abs($0.value.height - f.height) < 20
-    }.keys.sorted()
+    return seen.filter { $0.value.near(f, 20) }.keys.sorted()
   }
 
   func shortcutMissing(_: Int) {

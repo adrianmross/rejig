@@ -1,4 +1,5 @@
 import AppKit
+import TileCore
 
 /// Borders around tiled windows, with public API only. Two click-through
 /// overlays per display:
@@ -40,14 +41,13 @@ final class Borders {
     }
     for o in overlays {
       let area = screens[o.screen].axFrame
-      o.view.style = style
-      o.view.glow = glow
+      var drawing = BorderView.Drawing(style: style, glow: glow)
       // the mark needs a window just wide enough for the ring or halo past
       // the frame, clamped a point shy of the display so it can never cover
       // the Space. When the focused window fills the display anyway, that
       // box still covers it — the mark is hidden and the halo falls back to
       // the underlay, peeking out from under the window at the edges.
-      let mark = rects.first(where: { $0.active && area.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) })?.rect
+      let mark = rects.first(where: { $0.active && area.contains($0.rect.centre) })?.rect
       let box = mark.map {
         $0.insetBy(dx: -style.width * 4 - 16, dy: -style.width * 4 - 16).intersection(area.insetBy(dx: 1, dy: 1))
       }
@@ -55,22 +55,23 @@ final class Borders {
       if o.view.above {
         guard let mark, let box, !covering else {
           o.window.orderOut(nil)
-          o.view.rects = []
+          o.view.drawing = nil
           continue
         }
-        o.window.setFrame(screens[0].flipped(box), display: false)
+        o.window.setFrame(screens[o.screen].flipped(box), display: false)
         o.window.orderFrontRegardless()
         let origin = screens[o.screen].flipped(o.window.frame).origin
-        o.view.covers = covers.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
-        o.view.rects = [(mark.offsetBy(dx: -origin.x, dy: -origin.y), true)]
+        drawing.size = box.size
+        drawing.covers = covers.map { $0.offsetBy(dx: -origin.x, dy: -origin.y) }
+        drawing.marks = [.init(rect: mark.offsetBy(dx: -origin.x, dy: -origin.y), active: true)]
       } else {
-        o.view.underGlow = covering
+        drawing.underGlow = covering
         let origin = screens[o.screen].flipped(o.window.frame).origin
-        o.view.covers = []
         // each display draws its own windows only: a halo at the edge would spill onto the display next door
-        o.view.rects = rects.filter { area.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) }
-          .map { ($0.rect.offsetBy(dx: -origin.x, dy: -origin.y), $0.active) }
+        drawing.marks = rects.filter { area.contains($0.rect.centre) }
+          .map { .init(rect: $0.rect.offsetBy(dx: -origin.x, dy: -origin.y), active: $0.active) }
       }
+      o.view.drawing = drawing
       if o.window.alphaValue == 0 {
         o.view.displayIfNeeded()  // never a frame of what was drawn before
         o.window.alphaValue = 1
@@ -108,31 +109,42 @@ final class Borders {
 }
 
 private final class BorderView: NSView {
-  var above = false
-  var style = Config.Border()
-  var glow = false  // a soft halo round the focused window instead of hard borders
-  var underGlow = false  // the mark window can't fly: the halo shows under it instead
-  var covers: [CGRect] = []
-  var rects: [(CGRect, Bool)] = [] {
-    didSet { needsDisplay = true }
+  struct Mark: Equatable {
+    var rect: CGRect
+    var active: Bool
   }
+  /// Everything a drawing depends on: the same again is not drawn again, and a display's worth of
+  /// borders is asked for on every look round.
+  struct Drawing: Equatable {
+    var style: Config.Border
+    var glow: Bool  // a soft halo round the focused window instead of hard borders
+    var underGlow = false  // the mark window can't fly: the halo shows under it instead
+    var size = CGSize.zero
+    var covers: [CGRect] = []
+    var marks: [Mark] = []
+  }
+  var above = false
+  var drawing: Drawing? { didSet { if drawing != oldValue { needsDisplay = true } } }
   override var isFlipped: Bool { true }  // top-left origin, like Accessibility frames
 
   override func draw(_: NSRect) {
+    guard let drawing else { return }
+    let style = drawing.style
     // ponytail: macOS doesn't report a window's corner radius. 18 is a guess on
     // the round side, so the top overlay never paints over a window's corner.
     let radius: CGFloat = 18
     // one clip per window in front, each cutting its own frame out: they may overlap one another
-    for cover in covers {
+    for cover in drawing.covers {
       let clip = NSBezierPath(rect: bounds)
       clip.append(NSBezierPath(rect: cover))
       clip.windingRule = .evenOdd
       clip.addClip()
     }
     // inactive first, so the active colour wins where neighbours share a gap
-    for (rect, active) in rects.sorted(by: { !$0.1 && $1.1 }) {
-      if glow {
-        guard above || underGlow, active else { continue }
+    for mark in drawing.marks.sorted(by: { !$0.active && $1.active }) {
+      let (rect, active) = (mark.rect, mark.active)
+      if drawing.glow {
+        guard above || drawing.underGlow, active else { continue }
         let window = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
         let outside = NSBezierPath(rect: bounds)
         outside.append(window)
@@ -188,7 +200,7 @@ final class Footprint {
   func show(_ rect: CGRect?) {
     guard let rect else { return window.orderOut(nil) }
     window.setFrame(
-      CGRect(x: rect.minX, y: NSScreen.screens[0].frame.maxY - rect.maxY, width: rect.width, height: rect.height),
+      CGRect(x: rect.minX, y: NSScreen.top - rect.maxY, width: rect.width, height: rect.height),
       display: true)
     window.orderFrontRegardless()
   }
