@@ -35,6 +35,7 @@ comments is copied to `config.bak.json` first.
   "launcher": "cmd-space",
   "searchPanel": true,
   "spotlight": "commands",
+  "rex": true,
   "startup": [],
   "modes": { "main": { "alt-enter": ["fullscreen"] } }
 }
@@ -72,6 +73,9 @@ its own panel; with `"launcher": "none"` as well, Control-Option-P is left free.
 those and every open window by title, or `"off"`. Window titles then sit in
 Spotlight's index on this Mac until the window closes or Rejig quits.
 See [launchers](launchers.md).
+
+`rex` (default on) hears from the Rex terminal while it runs. See
+[What needs you](scripting.md#what-needs-you).
 
 Bindings and commands are plain words (`alt-shift-h`, `move left`,
 `resize smart -50`, ...). Reload from Settings > General, or `Option-Shift-;` then `Esc`.

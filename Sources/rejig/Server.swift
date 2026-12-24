@@ -172,12 +172,16 @@ let commands: [(usage: String, does: String)] = [
   ("style highlight|shadow|plain", "how tiled windows are marked, until the config is next read"),
   ("release", "give held windows back, to where they were: one with a window flag, otherwise all"),
   ("search [text]", "open the search panel, for windows on any desktop and every command, with the text typed into it; with the panel off, your launcher"),
+  ("notify blocked|done|error|clear [text] [--by <name>]", "say that the window you run in, or the one named, needs its user; clear takes it back. Works while the screen is locked"),
+  ("attend [n]", "go to what needs you: the most pressing, or notice n"),
+  ("hook zsh", "a snippet for ~/.zshrc: a command that took a while tells you when it is done"),
   ("items", "JSON for a launcher: every window, the last used first, then every command, each with a title, a subtitle and the command that opens or runs it"),
   ("reveal --window-id <id>", "go to a window wherever it is: minimized, or on another desktop"),
   ("list-windows", "JSON: id, pid, app, title, workspace, display, frame, state, heldBy, visible, focused"),
   ("list-workspaces", "JSON: number, display, visible, focused"),
-  ("events", "events as JSON lines until interrupted: window-opened, window-closed, focus-changed, workspace-changed, held-changed, screen-locked, screen-unlocked"),
+  ("events", "events as JSON lines until interrupted: window-opened, window-closed, focus-changed, workspace-changed, held-changed, screen-locked, screen-unlocked, needs-you, needs-you-over; and from Rex: terminal-status, terminal-exited, terminal-bell, session-opened, session-closed"),
   ("tiling toggle", "tiling on or off for this workspace"),
+  ("menu", "open the menu bar menu, as choosing Rejig in a launcher does"),
   ("reload-config", "read the config file again"),
   ("settings [tab] | welcome [step] | onboarding", "open Settings, the tutorial, or the setup step"),
   ("api", "this list as JSON"),
@@ -247,6 +251,12 @@ let skill = """
   Give a window an exact size for a recording:
 
       rejig move --frame 100,100,1600,1000 --window-id "$id"
+
+  Tell the user you are stuck, or done, when they are elsewhere (not in Rex: use
+  its program status there, which Rejig hears):
+
+      rejig notify blocked "Which account should I use?" --by me
+      rejig notify clear --by me
 
   Everything a launcher can offer, and how to run one of them:
 

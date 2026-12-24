@@ -5,6 +5,8 @@
 Whatever opens your apps can also go to any window and run any of Rejig's
 commands. It is the search panel's own list, handed over.
 
+Choosing Rejig itself, while it runs, opens its menu bar menu.
+
 ## Spotlight and Shortcuts
 
 Type a command's name in Spotlight ("left third", "split right") and press
@@ -34,11 +36,14 @@ it to your Raycast, where it stays.
 ]
 ```
 
+An entry of kind `notice` is something that needs you, and comes first: a
+terminal waiting for an answer, say. See [What needs you](scripting.md#what-needs-you).
+
 Run the one chosen with `rejig "<command>"`, after your launcher has closed. A
 command acts on the window in use; add `--window-id ID` to name another. Exit
 status 1 comes with the reason on stderr. `"confirm": true` marks what a launcher
 should ask about first.
 
 `rejig events` says when the list has changed (`window-opened`,
-`window-closed`, `focus-changed`, `workspace-changed`), for a launcher that
+`window-closed`, `focus-changed`, `workspace-changed`, `needs-you`, `needs-you-over`), for a launcher that
 keeps its own copy.

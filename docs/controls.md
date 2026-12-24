@@ -20,6 +20,9 @@ name, unless Rejig has Screen Recording permission. Settings › Keybindings has
 To use Ferrocast, Raycast or another launcher instead, turn off "Use Rejig's
 search panel" in Settings › General: the same key then opens your launcher.
 
+`Control-Option-N` goes to what needs you, a terminal that is blocked or done:
+see [What needs you](scripting.md#what-needs-you).
+
 `Option-Control-T` (or "Tile This Workspace" in the menu) turns tiling off for
 the workspace you are in: its windows stay where they are and macOS handles them
 as usual until you turn it back on, when the previous layout returns. Other
