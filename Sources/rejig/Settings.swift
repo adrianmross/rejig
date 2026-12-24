@@ -105,7 +105,8 @@ private struct SettingsView: View {
     Section("Search") {
       Toggle(isOn: setting("searchPanel", config.searchPanel)) {
         Text("Use Rejig's search panel")
-        Text("Finds any window or command with \(glyphs(config.key("main", ["search"]))). Off, that opens your launcher instead.")
+        let key = config.key("main", ["search"]).map { " with \(glyphs($0))" } ?? ""
+        Text("Finds any window or command\(key). Off, that opens your launcher instead.")
       }
       Picker(selection: setting("launcher", config.launcher)) {
         Text("⌘Space").tag("cmd-space")
