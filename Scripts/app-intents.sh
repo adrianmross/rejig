@@ -10,7 +10,10 @@ if ! tool=$(xcrun --find appintentsmetadataprocessor 2>/dev/null); then
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-find -L "$PWD/.build/release/rejig.build" -name '*.swiftconstvalues' >"$work/values"
+# where Swift 6.4's build system leaves them, or else where the older one does
+for objects in .build/out/Intermediates.noindex/rejig.build/Release/rejig-p.build .build/release/rejig.build; do
+  [ -s "$work/values" ] || [ ! -d "$objects" ] || find -L "$PWD/$objects" -name '*.swiftconstvalues' >"$work/values"
+done
 [ -s "$work/values" ] || { echo "the compiler left no constant values for App Intents" >&2; exit 1; }
 find "$PWD/Sources/rejig" -name '*.swift' >"$work/sources"
 "$tool" --output "$app/Contents/Resources" \

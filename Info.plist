@@ -6,6 +6,8 @@
   <string>com.adrianmross.rejig</string>
   <key>CFBundleName</key>
   <string>Rejig</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
   <key>CFBundleExecutable</key>
   <string>rejig</string>
   <key>CFBundlePackageType</key>
