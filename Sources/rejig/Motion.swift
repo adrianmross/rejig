@@ -26,6 +26,7 @@ final class Motion {
   /// Some windows have just moved a step.
   var onStep: () -> Void = {}
 
+  var moving: Bool { !moves.isEmpty }
   /// Where a window is bound, while it is on its way.
   func target(_ w: Win) -> CGRect? { moves[w]?.glide.to }
   /// Where it has got to.
