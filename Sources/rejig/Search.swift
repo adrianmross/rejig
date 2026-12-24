@@ -11,16 +11,36 @@ struct SearchItem: Identifiable {
   var keys: [String] = []
   let text: Searchable
   var isCommand = false
+  /// What `rejig` is given to do the same: nil for a window whose number is not known yet.
+  var command: String?
+  var app: pid_t?
+  var isNotice = false
   let act: () -> Void
 
   init(
     id: String, title: String, detail: String = "", icon: NSImage? = nil, keys: [String] = [], isCommand: Bool = false, words: String,
+    command: String? = nil, app: pid_t? = nil,
     act: @escaping () -> Void
   ) {
     (self.id, self.title, self.detail, self.icon, self.keys, self.act) = (id, title, detail, icon, keys, act)
-    self.isCommand = isCommand
+    (self.isCommand, self.command, self.app) = (isCommand, command, app)
     text = Searchable(words)
   }
+
+  /// As a launcher is told of it (`rejig items`).
+  var offer: [String: Any]? {
+    guard let command else { return nil }
+    var o: [String: Any] = ["kind": isCommand ? "command" : isNotice ? "notice" : "window", "title": title, "subtitle": detail, "command": command]
+    if isCommand {
+      o["keys"] = keys.joined()
+      // for a launcher to ask first, as it would before anything else that can't be undone
+      o["confirm"] = SearchItem.drastic.contains(command)
+    }
+    if let path = app.flatMap(NSRunningApplication.init(processIdentifier:))?.bundleURL?.path { o["app"] = path }
+    return o
+  }
+
+  static let drastic: Set = ["close-all-windows-but-current"]
 }
 
 final class SearchModel: ObservableObject {
@@ -64,7 +84,7 @@ final class SearchPanel {
     let front = manager.focusedID()
     let list = ServerWindow.list()
     model.commands = commands()
-    model.windows = windows(list, titles: [:], front: front)
+    model.windows = beside(windows(list, titles: [:], front: front))
     model.query = query
     model.find(keeping: nil)
 
@@ -80,6 +100,10 @@ final class SearchPanel {
       // up into place, as the film's words come: quickly enough not to be waited for
       let at = p.frame
       p.setFrame(at.offsetBy(dx: 0, dy: -14), display: true)
+      // drawn before the clock starts: the first drawing takes about as long as the way up
+      p.contentView?.layoutSubtreeIfNeeded()
+      p.displayIfNeeded()
+      CATransaction.flush()
       NSAnimationContext.runAnimationGroup { c in
         c.duration = 0.18
         c.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
@@ -91,17 +115,25 @@ final class SearchPanel {
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] in self.key($0) ? nil : $0 }
     }
     // the titles are for the apps to say, and a slow one must not hold the panel up: filled in as they come
-    let ask = manager.prompt
+    // but not while it is on its way up, which listing them again would hold still
+    let ask = manager.prompt, up = DispatchTime.now() + (fresh && !still ? 0.2 : 0)
     DispatchQueue.global(qos: .userInitiated).async {
       let titles = Win.details(ask).mapValues(\.title)
-      DispatchQueue.main.async {
+      DispatchQueue.main.asyncAfter(deadline: max(up, .now())) {
         guard self.opened == mine, self.panel?.isVisible == true else { return }
         // still on the first row: the first may be another now. Moved off it: that one stays
         let moved = self.model.selected != self.model.found.first?.id
-        self.model.windows = self.windows(list, titles: titles, front: front)
+        self.model.windows = self.beside(self.windows(list, titles: titles, front: front))
         self.model.find(keeping: moved ? self.model.selected : nil)
       }
     }
+  }
+
+  /// What the panel would list, for a launcher to list instead: windows, the last used first, then commands.
+  func items() -> [SearchItem] {
+    let list = ServerWindow.list(), details = Win.details(manager.prompt)
+    for (n, id) in manager.windowNumbers(list, details.compactMapValues(\.frame)) { manager.numbers[id] = n }
+    return notices() + windows(list, titles: details.mapValues(\.title), front: manager.focusedID()) + commands()
   }
 
   func close() {
@@ -154,6 +186,23 @@ final class SearchPanel {
 
   // MARK: what there is to find
 
+  /// What needs its user.
+  func notices() -> [SearchItem] {
+    manager.notices.all.map { n in
+      var it = SearchItem(
+        id: "notice \(n.number)", title: n.title, detail: n.detail, icon: placeIcon(["attend"]),
+        words: "\(n.title) \(n.detail) needs you", command: "attend \(n.number)", app: n.window.flatMap { manager.wins[$0]?.pid }
+      ) { manager.run("attend \(n.number)") }
+      it.isNotice = true
+      return it
+    }
+  }
+
+  /// With what needs its user second: Return with nothing typed still goes back to the window before this one.
+  private func beside(_ windows: [SearchItem]) -> [SearchItem] {
+    Array(windows.prefix(1)) + notices() + windows.dropFirst()
+  }
+
   /// Every window Rejig knows of, the last used first, then those on other desktops it has not met,
   /// and the one in front last.
   private func windows(_ list: [ServerWindow], titles: [Int: String], front: Int?) -> [SearchItem] {
@@ -167,17 +216,18 @@ final class SearchPanel {
         return x != y ? x < y : a < b
       }
     var last: [SearchItem] = []  // the window you are in: at the very end, after even those not met
-    func item(_ id: String, _ app: String, _ title: String, _ pid: pid_t, _ n: Int?, _ act: @escaping () -> Void) -> SearchItem {
+    func item(_ id: String, _ app: String, _ title: String, _ pid: pid_t, _ number: CGWindowID?, _ n: Int?, _ act: @escaping () -> Void) -> SearchItem {
       SearchItem(
         id: id, title: title.isEmpty ? app : title,
         detail: [title.isEmpty ? "" : app, n.map { "Workspace \($0)" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
-        icon: NSRunningApplication(processIdentifier: pid)?.icon, words: "\(app) \(title)", act: act)
+        icon: NSRunningApplication(processIdentifier: pid)?.icon, words: "\(app) \(title)",
+        command: number.map { "reveal --window-id \($0)" }, app: pid, act: act)
     }
     let met = known.compactMap { id -> SearchItem? in
       guard let w = manager.wins[id] else { return nil }
       let number = manager.numbers[id]
       let n = number.flatMap { manager.spaces.desktop(of: $0) } ?? manager.desktop[id]
-      let it = item("window \(id)", manager.names[id] ?? "", titles[id] ?? "", w.pid, n) { manager.reveal(id, number: number) }
+      let it = item("window \(id)", manager.names[id] ?? "", titles[id] ?? "", w.pid, number, n) { manager.reveal(id, number: number) }
       if id == front { last = [it] }
       return id == front ? nil : it
     }
@@ -185,16 +235,16 @@ final class SearchPanel {
       + manager.unmet(list, besides: Set(manager.numbers.values)).compactMap { w in
         // not on a desktop: an app's leftovers, kept but never shown
         guard let n = manager.spaces.desktop(of: w.number), !manager.spaces.shown.values.contains(n) else { return nil }
-        return item("number \(w.number)", w.owner, w.title, w.pid, n) { manager.reveal(nil, number: w.number) }
+        return item("number \(w.number)", w.owner, w.title, w.pid, w.number, n) { manager.reveal(nil, number: w.number) }
       } + last
   }
 
-  private func commands() -> [SearchItem] {
+  func commands() -> [SearchItem] {
     let config = manager.config, desktops = manager.spaces.desktops
     let main = config.commands("main").map { $0[0] }
     // service mode's do their one thing and leave the mode: from here there is no mode to leave
     let service = config.commands("service").map { $0[0] }
-    let settings = ["General", "Appearance", "Keybindings", "Apps", "Tips"].map { "settings \($0)" }
+    let settings = ["General", "Appearance", "Keybindings", "Apps", "Tips", "Advanced"].map { "settings \($0)" }
     var met = Set(["search", "mode service", "mode main"])
     return (main + service + settings).filter { met.insert($0).inserted }.compactMap { command in
       let words = command.split(separator: " ")
@@ -207,7 +257,7 @@ final class SearchPanel {
         id: command, title: name, detail: words[0] == "snap" ? "Snap" : "", icon: placeIcon([command]), keys: keys(key),
         isCommand: true,
         // by its plain name or as it is written in the config
-        words: name.lowercased() == command ? name : "\(name) \(command)"
+        words: name.lowercased() == command ? name : "\(name) \(command)", command: command
       ) { manager.run(command) }
     }
   }

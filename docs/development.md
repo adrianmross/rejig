@@ -14,7 +14,10 @@ names. `make smoke` drives
 the installed app through its window commands on the agent screen. `Manager.swift`
 holds state, events and reconciling; `Commands.swift` is everything `rejig
 <command>` can do; `Win.swift` is every read and write of a window;
-`Search.swift` is the search panel.
+`Search.swift` is the search panel, `Spotlight.swift` and `Intents.swift` the same list
+for Spotlight and Shortcuts. `Notices.swift` is what needs its user and
+`Rex.swift` hears it from Rex. `make app` also runs Xcode's App Intents processor, which
+`swift build` does not; without Xcode the app is built with no Shortcuts actions.
 
 `make notarize` builds, signs with the Developer ID in the keychain, has Apple
 notarize it and leaves `build/Rejig.zip` and `build/appcast.xml`.

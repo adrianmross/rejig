@@ -36,6 +36,18 @@ final class ConfigTests: XCTestCase {
     XCTAssertFalse(try config(#"{"searchPanel": false, "launcher": "alt-ctrl-p"}"#).searches)
   }
 
+  func testRejigShowsInTheMenuBarUnlessToldNotTo() throws {
+    XCTAssertTrue(try config("{}").menuBarShown)
+    XCTAssertFalse(try config(#"{"menuBarShown": false}"#).menuBarShown)
+  }
+
+  func testThePaceStretchesAGlide() throws {
+    XCTAssertEqual(try config("{}").stretch, 1)
+    XCTAssertLessThan(try config(#"{"pace": "quick"}"#).stretch, 1)
+    XCTAssertGreaterThan(try config(#"{"pace": "slow"}"#).stretch, 1)
+    XCTAssertEqual(try config(#"{"pace": "whatever"}"#).stretch, 1)
+  }
+
   func testOneGapLeavesTheOthers() throws {
     let c = try config(#"{"gaps": {"inner": 12}}"#)
     XCTAssertEqual(c.gaps.inner, 12)

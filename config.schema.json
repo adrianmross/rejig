@@ -89,6 +89,10 @@
       ],
       "description": "A window that won't take its tile's size."
     },
+    "menuBarShown": {
+      "type": "boolean",
+      "description": "Show Rejig in the menu bar. Off, opening the app again brings its menu up."
+    },
     "menuBar": {
       "enum": [
         "all",
@@ -150,7 +154,15 @@
     },
     "animate": {
       "type": "boolean",
-      "description": "Glide floating windows when snapping."
+      "description": "Glide windows into place, tiled and floating."
+    },
+    "pace": {
+      "enum": [
+        "quick",
+        "normal",
+        "slow"
+      ],
+      "description": "How fast windows glide."
     },
     "style": {
       "enum": [
@@ -167,6 +179,18 @@
     "searchPanel": {
       "type": "boolean",
       "description": "search opens Rejig's own panel. Off, it opens the launcher instead."
+    },
+    "spotlight": {
+      "enum": [
+        "commands",
+        "windows",
+        "off"
+      ],
+      "description": "What Spotlight finds: Rejig's commands, those and the open windows by title, or nothing."
+    },
+    "rex": {
+      "type": "boolean",
+      "description": "Hear from the Rex terminal: pass its events on, and mark terminals that need you in the menu bar."
     },
     "keys": {
       "type": "string",

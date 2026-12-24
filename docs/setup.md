@@ -12,7 +12,7 @@ Then:
 
 The first launch opens a welcome: a hello, the setup below, a choice of keys
 (macOS or Vim first), a checklist to try them on your own windows, and a
-goodbye. Replay it from Settings > General or with `rejig welcome`. `rejig
+goodbye. Replay it from Settings > Tips or with `rejig welcome`. `rejig
 practice` opens a spare floating window to try things on. The setup step ticks off two things:
 
 1. **Permission to move windows.** Click "Grant Access". On macOS 27.3 and later,
