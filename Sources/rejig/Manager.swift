@@ -886,6 +886,7 @@ final class Manager {
         }
         // only write when something differs: no write, no echo, no fight
         if !now.near(r, 1) {
+          glides[w] = nil  // snapped a moment ago, and tiled before it got there
           w.setFrame(r, from: now)
           wrote[id] = r
           // marked where it really is, not where it was sent: a window with a smallest size of its own (an
