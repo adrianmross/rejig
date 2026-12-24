@@ -101,9 +101,21 @@ private struct SettingsView: View {
         Text("Adjusts the layout").tag("adjust")
       }
       Toggle("Glide windows into place", isOn: setting("animate", config.animate))
-      Picker("After a split", selection: setting("launcher", config.launcher)) {
-        Text("Open the launcher (⌘Space)").tag("cmd-space")
-        Text("Wait for a window").tag("none")
+    }
+    Section("Search") {
+      Toggle(isOn: setting("searchPanel", config.searchPanel)) {
+        Text("Use Rejig's search panel")
+        Text("Finds any window or command with \(glyphs(config.key("main", ["search"]))). Off, that opens your launcher instead.")
+      }
+      Picker(selection: setting("launcher", config.launcher)) {
+        Text("⌘Space").tag("cmd-space")
+        Text("⌥Space").tag("alt-space")
+        // any other keys, from the file
+        if !["cmd-space", "alt-space", "none"].contains(config.launcher) { Text(glyphs(config.launcher)).tag(config.launcher) }
+        Text("None").tag("none")
+      } label: {
+        Text("Launcher")
+        Text("The keys that open Ferrocast, Raycast or Spotlight. Rejig presses them after a split too, to pick the new window.")
       }
     }
     Section("Snapping") {

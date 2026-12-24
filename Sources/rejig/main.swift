@@ -326,7 +326,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     if !AXIsProcessTrusted() || !onboarding.missing.isEmpty { add("Finish Setup…", #selector(setUp)) }
     for problem in manager.problems { add(problem, nil) }
     menu.addItem(.separator())
-    add("Search…", #selector(openSearch), key: main.first { $0.value == ["search"] }?.key)
+    if manager.config.searches { add("Search…", #selector(openSearch), key: main.first { $0.value == ["search"] }?.key) }
     add(
       "Tile This Workspace", #selector(tiling), on: manager.tilingHere,
       key: main.first { $0.value == ["tiling toggle"] }?.key)

@@ -299,7 +299,7 @@ final class Manager {
       "\(c.gaps) \(c.float) \(c.tile) \(c.fixedSize) \(c.newWindows) \(c.drag) \(c.unmanagedDisplays) \(c.stageStrip)"
     }
     if config.modes[mode] == nil { mode = "main" }  // the mode we were in is gone, and its keys with it
-    if !changedOnly || old.modes != config.modes { bind() }
+    if !changedOnly || old.modes != config.modes || old.searches != config.searches { bind() }
     if !changedOnly || layout(old) != layout(config) {
       everything = true
       stubborn = []  // fixedSize may have changed: judge every window afresh
