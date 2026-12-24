@@ -181,22 +181,14 @@ extension Manager {
   static let windowless: Set = [
     "mode", "settings", "search", "marks", "press", "enable-desktop-shortcuts", "reload-config", "tiling", "workspace",
     "workspace-back-and-forth", "fetch", "release", "unignore", "agent-screen", "style", "list-windows", "list-workspaces",
-    "move-workspace-to-monitor", "reveal",
+    "move-workspace-to-monitor", "reveal", "attend",
   ]
 
   /// Commands with nothing to do without a window; those not here say so in words of their own.
   static let needsWindow: Set = ["split", "minimize", "resize", "move", "move-to-display", "stack", "snap", "fullscreen"]
 
-  /// Runs one command, e.g. "focus left" or "resize smart -50".
-  /// `reply` hears how it went, once it is over: false comes with the reason,
-  /// true with any output. Flags: `--window-id <CGWindowID>` acts on that window
-  /// instead of the focused one.
-  func run(_ command: String, caller: pid_t = 0, reply: @escaping (Bool, String) -> Void = { _, _ in }) {
-    if locked, !["list-workspaces", "reload-config", "mode", "agent-screen"].contains(command.split(separator: " ").first.map(String.init)) {
-      return reply(false, "the screen is locked: windows can't be found or moved until it is unlocked")
-    }
-    if intercept(command) { return reply(true, "") }
-    onRun(command)
+  /// A command's words, and its flags with what follows them.
+  static func parse(_ command: String) -> (words: [String], flags: [String: String]) {
     var a = command.split(separator: " ").map(String.init)
     var flags: [String: String] = [:]
     while let i = a.firstIndex(where: { $0.hasPrefix("--") && $0 != "--wrap-around" }) {
@@ -204,6 +196,25 @@ extension Manager {
       flags[name] = ["--window-id", "--frame", "--workspace", "--by", "--owner-pid", "--rex-session"].contains(name) && i < a.count
         ? a.remove(at: i).replacingOccurrences(of: "\u{A0}", with: " ") : ""
     }
+    return (a, flags)
+  }
+
+  /// Runs one command, e.g. "focus left" or "resize smart -50".
+  /// `reply` hears how it went, once it is over: false comes with the reason,
+  /// true with any output. Flags: `--window-id <CGWindowID>` acts on that window
+  /// instead of the focused one.
+  func run(_ command: String, caller: pid_t = 0, reply: @escaping (Bool, String) -> Void = { _, _ in }) {
+    var (a, flags) = Manager.parse(command)
+    // before the lock is looked at: something finishing while you are away is the point of it
+    if a.first == "notify" {
+      let (ok, out) = notify(a, flags, caller: caller)
+      return reply(ok, out)
+    }
+    if locked, !["list-workspaces", "reload-config", "mode", "agent-screen"].contains(command.split(separator: " ").first.map(String.init)) {
+      return reply(false, "the screen is locked: windows can't be found or moved until it is unlocked")
+    }
+    if intercept(command) { return reply(true, "") }
+    onRun(command)
     let dir = a.last.flatMap(Direction.init)
     let n = a.last.flatMap { Int($0) }
     // asked of the front app only by the commands that act on its window: switching desktop must not wait on it
@@ -227,11 +238,7 @@ extension Manager {
       if id == nil, !["fetch", "reveal"].contains(a.first) { return reply(false, "no such window: \(wanted)") }
     }
     if let label = flags["--rex-session"], flags["--window-id"] == nil {
-      // Rex titles its macOS windows "<tab> - <session label>"
-      // ponytail: by title, so only windows Rejig has watched; ask Rex for the window if it ever exposes one
-      id = wins.first { id, w in
-        names[id] == "Rex" && !silent.contains(w.pid) && (w.get(kAXTitleAttribute) as String?)?.hasSuffix(" - \(label)") == true
-      }?.key
+      id = rexWindow(label)
       if id == nil { return reply(false, "no Rex window showing session \(label) that Rejig has seen") }
     }
     let tree = id.flatMap { id in active.first { $0.tree.enabled && $0.tree.contains(id) }?.tree }
@@ -337,6 +344,10 @@ extension Manager {
       result = nil
       let back = flags["--stay"] != nil ? bookmark() : { $0(nil) }
       carry(id, to: n) { error in back { reply(error ?? $0 == nil, error ?? $0 ?? "") } }
+    case "attend":
+      // to what needs you: a terminal blocked or finished, or a script that said so with `notify`
+      result = nil
+      attend(n) { reply($0 == nil, $0 ?? "") }
     case "reveal":
       // to a window wherever it is, as the search panel goes to one: what `items` gives for each window
       let number = flags["--window-id"].flatMap { UInt32($0) }

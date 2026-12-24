@@ -69,6 +69,7 @@ final class Manager {
   /// Things scripts can listen for (`rejig subscribe`): a name and a JSON-able payload.
   /// The payload is worked out only if someone listens: a title is a round trip to an app.
   var onEvent: (String, @autoclosure () -> [String: Any]) -> Void = { _, _ in }
+  var notices = Notices()  // what needs its user
   var numbers: [Int: CGWindowID] = [:]  // CGWindowIDs already worked out, for events
   var opened: [Int] = []  // new this reconcile, announced at its end
   var announced: Int?  // the window the last focus-changed event named
@@ -492,6 +493,8 @@ final class Manager {
     guard let id = ids.removeValue(forKey: w) else { return }
     onEvent("window-closed", ["id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? ""])
     numbers[id] = nil
+    // a Rex session outlives its window; anything else that wanted someone there is gone
+    settle { $0.window == id && $0.session == nil }
     if ignored.removeValue(forKey: id) != nil { onChange() }
     parked[id] = nil
     wins[id] = nil
@@ -1056,6 +1059,7 @@ final class Manager {
       learnNumber(id)  // wanted by the marks too, whether or not anyone hears the event
       onEvent("focus-changed", describe(id))
     }
+    seen(id)
     drawBorders()
     guard let screen = NSScreen.holding(f), screen != lastScreen else { return }
     let first = lastScreen == nil

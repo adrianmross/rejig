@@ -48,6 +48,7 @@ Details and recommended System Settings: [docs/setup.md](docs/setup.md).
 | Option-[ and Option-] | previous / next workspace |
 | Option-D / Option-Shift-D | split right / down |
 | Option-Control-F | float or tile the focused window |
+| Control-Option-N | go to the terminal that needs you |
 | Option-Control-T | tiling off or on for this workspace |
 | Control-Option U I J K | snap to quarters (D S G thirds, C centre, Return maximise) |
 | Control-Option-P | search windows and commands |
