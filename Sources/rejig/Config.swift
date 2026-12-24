@@ -199,7 +199,7 @@ struct Config: Decodable {
   }
 
   /// Changes the file's JSON in place, keeping whatever else is in it. False, and
-  /// nothing written, when the file exists but doesn't parse: it is the user's to fix.
+  /// nothing written, when the file exists but doesn't parse: it is the user's to fix. False too when it can't be written.
   static func edit(_ change: (inout [String: Any]) -> Void) -> Bool {
     var json: [String: Any] = [:]
     if let data = try? Data(contentsOf: url) {
@@ -213,8 +213,8 @@ struct Config: Decodable {
     }
     change(&json)
     try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]).write(to: url)
-    return true
+    // in place, not swapped for a new file: people keep this one as a link into their dotfiles
+    return (try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]).write(to: url)) != nil
   }
 
   /// JSON5: comments, trailing commas and unquoted keys are fine; plain JSON still reads.

@@ -87,17 +87,23 @@ struct Win: Hashable {
     if wasEnhanced { AXUIElementSetAttributeValue(app.el, enhanced as CFString, kCFBooleanTrue) }
   }
 
-  /// The title and frame of each window, every one asked at once: the wait is the slowest, not the sum.
-  /// A window that is gone, or whose app does not answer, is left out.
+  /// The title and frame of each window. One that is gone, or whose app does not answer, is left out.
   static func details(_ windows: [Int: Win]) -> [Int: (title: String, frame: CGRect?)] {
-    // our own app answers on the main thread, which may be the one waiting here: asked apart
-    let mine = windows.filter { $0.value.pid == getpid() }
-    let others = windows.filter { $0.value.pid != getpid() }.map { ($0.key, $0.value) }
-    func ask(_ w: Win) -> (title: String, frame: CGRect?)? {
+    every(windows) { w in
       let v = w.read([kAXTitleAttribute] + frameNames)
       return v.isEmpty ? nil : (v[0] as? String ?? "", frame(v[1...]))
     }
-    var answers = [(title: String, frame: CGRect?)?](repeating: nil, count: others.count)
+  }
+
+  /// The frame of each window, the same way.
+  static func frames(_ windows: [Int: Win]) -> [Int: CGRect] { every(windows) { $0.frame } }
+
+  /// Asks every window at once: the wait is the slowest, not the sum.
+  private static func every<T>(_ windows: [Int: Win], _ ask: (Win) -> T?) -> [Int: T] {
+    // our own app answers on the main thread, which may be the one waiting here: asked apart
+    let mine = windows.filter { $0.value.pid == getpid() }
+    let others = windows.filter { $0.value.pid != getpid() }.map { ($0.key, $0.value) }
+    var answers = [T?](repeating: nil, count: others.count)
     answers.withUnsafeMutableBufferPointer { out in
       DispatchQueue.concurrentPerform(iterations: others.count) { out[$0] = ask(others[$0].1) }
     }

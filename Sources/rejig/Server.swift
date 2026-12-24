@@ -98,6 +98,9 @@ final class Server {
     guard fd >= 0 else { return }
     var on: Int32 = 1
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+    // a client that has stopped reading (suspended, say) is given up on, not waited for
+    var patience = timeval(tv_sec: 5, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
     var peer = xucred()
     var size = socklen_t(MemoryLayout<xucred>.size)
     guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &peer, &size) == 0, peer.cr_uid == getuid() else {
@@ -121,13 +124,19 @@ final class Server {
           self.subscribers.append(fd)
           return
         }
-        handle(command, pid_t(request?["caller"] as? Int ?? 0)) { ok, out in
-          Socket.send(fd, ["ok": ok, "out": out])
-          close(fd)
+        handle(command, (request?["caller"] as? Int).flatMap(pid_t.init(exactly:)) ?? 0) { ok, out in
+          // off the main thread, like the request: a long answer waits until the client has read it
+          DispatchQueue.global(qos: .userInitiated).async {
+            Socket.send(fd, ["ok": ok, "out": out])
+            close(fd)
+          }
         }
       }
     }
   }
+
+  /// Whether anyone is subscribed: with nobody there, what an event says need not be found out.
+  var heard: Bool { !subscribers.isEmpty }
 
   /// One event to every `subscribe`; a listener that is gone or not keeping up is dropped.
   func emit(_ event: [String: Any]) {
