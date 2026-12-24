@@ -21,7 +21,7 @@ enum Intents {
   }
 
   @MainActor static func offered(commands: Bool) -> [SearchItem] {
-    (commands ? self.commands() : items()).filter { $0.isCommand == commands && $0.command != nil }
+    (commands ? self.commands() : items()).filter { $0.isCommand == commands && !$0.isNotice && $0.command != nil }
   }
 }
 

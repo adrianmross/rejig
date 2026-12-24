@@ -14,6 +14,7 @@ struct SearchItem: Identifiable {
   /// What `rejig` is given to do the same: nil for a window whose number is not known yet.
   var command: String?
   var app: pid_t?
+  var isNotice = false
   let act: () -> Void
 
   init(
@@ -29,7 +30,7 @@ struct SearchItem: Identifiable {
   /// As a launcher is told of it (`rejig items`).
   var offer: [String: Any]? {
     guard let command else { return nil }
-    var o: [String: Any] = ["kind": isCommand ? "command" : "window", "title": title, "subtitle": detail, "command": command]
+    var o: [String: Any] = ["kind": isCommand ? "command" : isNotice ? "notice" : "window", "title": title, "subtitle": detail, "command": command]
     if isCommand {
       o["keys"] = keys.joined()
       // for a launcher to ask first, as it would before anything else that can't be undone
@@ -83,7 +84,7 @@ final class SearchPanel {
     let front = manager.focusedID()
     let list = ServerWindow.list()
     model.commands = commands()
-    model.windows = windows(list, titles: [:], front: front)
+    model.windows = beside(windows(list, titles: [:], front: front))
     model.query = query
     model.find(keeping: nil)
 
@@ -117,7 +118,7 @@ final class SearchPanel {
         guard self.opened == mine, self.panel?.isVisible == true else { return }
         // still on the first row: the first may be another now. Moved off it: that one stays
         let moved = self.model.selected != self.model.found.first?.id
-        self.model.windows = self.windows(list, titles: titles, front: front)
+        self.model.windows = self.beside(self.windows(list, titles: titles, front: front))
         self.model.find(keeping: moved ? self.model.selected : nil)
       }
     }
@@ -127,7 +128,7 @@ final class SearchPanel {
   func items() -> [SearchItem] {
     let list = ServerWindow.list(), details = Win.details(manager.prompt)
     for (n, id) in manager.windowNumbers(list, details.compactMapValues(\.frame)) { manager.numbers[id] = n }
-    return windows(list, titles: details.mapValues(\.title), front: manager.focusedID()) + commands()
+    return notices() + windows(list, titles: details.mapValues(\.title), front: manager.focusedID()) + commands()
   }
 
   func close() {
@@ -179,6 +180,23 @@ final class SearchPanel {
   }
 
   // MARK: what there is to find
+
+  /// What needs its user.
+  func notices() -> [SearchItem] {
+    manager.notices.all.map { n in
+      var it = SearchItem(
+        id: "notice \(n.number)", title: n.title, detail: n.detail, icon: placeIcon(["attend"]),
+        words: "\(n.title) \(n.detail) needs you", command: "attend \(n.number)", app: n.window.flatMap { manager.wins[$0]?.pid }
+      ) { manager.run("attend \(n.number)") }
+      it.isNotice = true
+      return it
+    }
+  }
+
+  /// With what needs its user second: Return with nothing typed still goes back to the window before this one.
+  private func beside(_ windows: [SearchItem]) -> [SearchItem] {
+    Array(windows.prefix(1)) + notices() + windows.dropFirst()
+  }
 
   /// Every window Rejig knows of, the last used first, then those on other desktops it has not met,
   /// and the one in front last.

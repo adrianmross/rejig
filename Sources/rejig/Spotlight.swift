@@ -38,8 +38,8 @@ final class Spotlight {
     // the windows can't be read then, which is not to say they are gone
     if wanted == "windows", manager.locked { return }
     let items = (wanted == "off" ? [] : wanted == "windows" ? search.items() : search.commands())
-      // nothing asks first in Spotlight
-      .filter { $0.command.map { !SearchItem.drastic.contains($0) } ?? false }
+      // nothing asks first in Spotlight; and what needs you is over before Spotlight would forget it
+      .filter { !$0.isNotice }.filter { $0.command.map { !SearchItem.drastic.contains($0) } ?? false }
     // a window's entry lasts a day: it reads differently each half day, so one still open is put in again
     let half = Int(Date().timeIntervalSince1970 / 43200)
     let now = Dictionary(

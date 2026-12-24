@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 
 /** One entry of `rejig items`. */
 type Item = {
-  kind: "window" | "command";
+  kind: "notice" | "window" | "command";
   title: string;
   subtitle: string;
   command: string;
@@ -65,7 +65,7 @@ export default function Command() {
             accessories={i.keys ? [{ text: i.keys }] : []}
             actions={
               <ActionPanel>
-                <Action title={kind === "window" ? "Go to Window" : "Run"} icon={Icon.ArrowRight} onAction={() => run(i)} />
+                <Action title={kind === "command" ? "Run" : "Go to Window"} icon={Icon.ArrowRight} onAction={() => run(i)} />
                 <Action.CopyToClipboard title="Copy Command" content={`rejig "${i.command}"`} />
               </ActionPanel>
             }
@@ -76,6 +76,7 @@ export default function Command() {
 
   return (
     <List isLoading={!items} searchBarPlaceholder="Go to a window or run a command">
+      {section("Needs You", "notice")}
       {section("Windows", "window")}
       {section("Commands", "command")}
     </List>

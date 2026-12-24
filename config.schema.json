@@ -176,6 +176,10 @@
       ],
       "description": "What Spotlight finds: Rejig's commands, those and the open windows by title, or nothing."
     },
+    "rex": {
+      "type": "boolean",
+      "description": "Hear from the Rex terminal: pass its events on, and mark terminals that need you in the menu bar."
+    },
     "keys": {
       "type": "string",
       "description": "Keybinding preset: macos, vim, rex, or a saved preset's name."

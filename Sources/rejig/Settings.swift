@@ -127,6 +127,13 @@ private struct SettingsView: View {
         Text("With windows, their titles are in Spotlight's index on this Mac while they are open.")
       }
     }
+    Section("Terminals") {
+      Toggle(isOn: setting("rex", config.rex)) {
+        Text("Say when a Rex terminal needs you")
+        let key = config.key("main", ["attend"]).map { " \(glyphs($0)) goes to it." } ?? ""
+        Text("One that is blocked, failed or done puts a dot and its workspace in the menu bar.\(key)")
+      }
+    }
     Section("Snapping") {
       Toggle(isOn: setting("edgeSnap", config.edgeSnap)) {
         Text("Snap windows dragged to a screen edge")
@@ -663,6 +670,7 @@ func title(_ cmds: [String]) -> String {
   switch a[0] {
   case "focus": return "Focus \(last)"
   case "search": return "Search windows and commands"
+  case "attend": return "Go to what needs you"
   case "settings": return "Settings: \(last)"
   case "minimize": return "Minimize window"
   case "move": return "Move \(last)"
@@ -740,6 +748,7 @@ func placeIcon(_ cmds: [String]) -> NSImage? {
   // the window itself solid, its neighbours faint, a place waiting to be filled only outlined
   var solid: [CGRect] = [], faint: [CGRect] = [], empty: [CGRect] = [], lines: [(CGPoint, CGPoint)] = []
   switch a[0] {
+  case "attend": return NSImage(systemSymbolName: "bell.badge", accessibilityDescription: nil)
   case "stack": return NSImage(systemSymbolName: "square.stack", accessibilityDescription: nil)
   case "move-to-display":
     return NSImage(systemSymbolName: name == "prev" ? "arrow.left.square" : "arrow.right.square", accessibilityDescription: nil)
