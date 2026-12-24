@@ -4,8 +4,9 @@ import AppKit
 /// Rejig in Shortcuts, Siri and Spotlight's actions: run any command, or go to any window. Xcode's
 /// processor reads these at build time (see the Makefile): without its output macOS doesn't know of them.
 enum Intents {
-  /// What the search panel lists: set by the app delegate.
+  /// What the search panel lists, and its commands alone, which no app has to be asked for: set by the app delegate.
   static var items: () -> [SearchItem] = { [] }
+  static var commands: () -> [SearchItem] = { [] }
 
   /// One command, heard to its end.
   @MainActor static func run(_ command: String) async throws {
@@ -20,7 +21,7 @@ enum Intents {
   }
 
   @MainActor static func offered(commands: Bool) -> [SearchItem] {
-    items().filter { $0.isCommand == commands && $0.command != nil }
+    (commands ? self.commands() : items()).filter { $0.isCommand == commands && $0.command != nil }
   }
 }
 

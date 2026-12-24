@@ -83,6 +83,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       self.onboarding.start(tip)
     }
     Intents.items = { [unowned self] in self.search.items() }
+    Intents.commands = { [unowned self] in self.search.commands() }
+    RejigShortcuts.updateAppShortcutParameters()  // the phrase that names a command has to be told which there are
     refresh()
     spotlight.refresh()
     onboarding.check()

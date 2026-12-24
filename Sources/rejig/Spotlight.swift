@@ -40,7 +40,10 @@ final class Spotlight {
     let items = (wanted == "off" ? [] : wanted == "windows" ? search.items() : search.commands())
       // nothing asks first in Spotlight
       .filter { $0.command.map { !SearchItem.drastic.contains($0) } ?? false }
-    let now = Dictionary(items.map { ($0.command!, "\($0.title)\n\($0.detail)") }, uniquingKeysWith: { a, _ in a })
+    // a window's entry lasts a day: it reads differently each half day, so one still open is put in again
+    let half = Int(Date().timeIntervalSince1970 / 43200)
+    let now = Dictionary(
+      items.map { ($0.command!, "\($0.title)\n\($0.detail)\($0.isCommand ? "" : "\n\(half)")") }, uniquingKeysWith: { a, _ in a })
     let (add, remove) = Spotlight.change(there ?? [:], now)
     let first = there == nil
     guard first || !add.isEmpty || !remove.isEmpty else { return }
