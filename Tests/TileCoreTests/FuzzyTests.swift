@@ -49,7 +49,7 @@ final class FuzzyTests: XCTestCase {
     XCTAssertEqual(rank("a", ["", "a"]), ["a"])
   }
 
-  /// A key typed must not be felt: 500 long titles, well inside a frame even unoptimised.
+  /// 500 long titles, far more than anyone has open: about 3 ms optimised, 65 ms in a debug build.
   func testSpeed() {
     let titles = (0..<500).map { Searchable("Safari Issue \($0): the window manager forgets where a window was · GitHub") }
     let query = FuzzyQuery("gh window forg")

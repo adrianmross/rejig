@@ -10,13 +10,15 @@ struct SearchItem: Identifiable {
   var icon: NSImage?
   var keys: [String] = []
   let text: Searchable
+  var isCommand = false
   let act: () -> Void
 
   init(
-    id: String, title: String, detail: String = "", icon: NSImage? = nil, keys: [String] = [], words: String,
+    id: String, title: String, detail: String = "", icon: NSImage? = nil, keys: [String] = [], isCommand: Bool = false, words: String,
     act: @escaping () -> Void
   ) {
     (self.id, self.title, self.detail, self.icon, self.keys, self.act) = (id, title, detail, icon, keys, act)
+    self.isCommand = isCommand
     text = Searchable(words)
   }
 }
@@ -185,6 +187,7 @@ final class SearchPanel {
       let key = config.key("main", [command])
       return SearchItem(
         id: command, title: name, detail: words[0] == "snap" ? "Snap" : "", icon: placeIcon([command]), keys: keys(key),
+        isCommand: true,
         // by its plain name or as it is written in the config
         words: name.lowercased() == command ? name : "\(name) \(command)"
       ) { manager.run(command) }
@@ -240,7 +243,10 @@ struct SearchView: View {
       Text(item.title).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 12)
       Text(item.detail).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary).lineLimit(1).fixedSize()
-      if !item.keys.isEmpty { Text(item.keys.joined()).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary) }
+      if item.isCommand {  // a column of its own, so what is beside it lines up
+        Text(item.keys.joined()).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary)
+          .frame(minWidth: 56, alignment: .trailing)
+      }
     }
     .foregroundStyle(on ? Color.white : .primary)
     .padding(.horizontal, 10)
