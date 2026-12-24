@@ -199,17 +199,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   /// One of ours chosen in Spotlight.
-  func application(_: NSApplication, continue activity: NSUserActivity, restorationHandler _: @escaping ([NSUserActivityRestoring]) -> Void)
-    -> Bool
-  {
-    guard let command = Spotlight.command(activity) else { return false }
+  func application(_: NSApplication, open files: [URL]) {
+    guard let command = files.lazy.compactMap({ Spotlight.command($0) }).first else { return }
     // Spotlight brought Rejig forward to say so: the window that was in use gets the keyboard back,
     // and the command, which is about that window, runs once it has it
     if let id = manager.frontmostKnown() { manager.activate(id) }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
       manager.run(command) { ok, why in if !ok { manager.note(why) } }
     }
-    return true
   }
 
   /// Rejig chosen in a launcher, or opened from the Finder, while it runs: its menu, as from the menu bar.
