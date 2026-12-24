@@ -70,24 +70,16 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:#0d0f1a}
 
 /* words under the picture, never on it */
 #caps{left:288px;top:884px;width:1344px;height:196px}
-.cap{position:absolute;left:0;top:0;height:178px;display:flex;align-items:center;font:750 47px/1.18 Nunito;letter-spacing:-.01em;opacity:0;white-space:pre-line}
-.cap.mid{width:1344px;justify-content:center;text-align:center}
-#keys{left:288px;top:884px;width:1344px;height:178px}
-.combo{position:absolute;right:0;top:0;height:178px;display:flex;align-items:center;gap:12px;opacity:0}
-.key{width:92px;height:92px;border-radius:18px;background:linear-gradient(#fff,#d5d9e6);color:#1b1e30;box-shadow:0 7px 0 #8d93ad,0 16px 26px #0006;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:800 38px/1 Nunito}
-.key small{font:700 14px/1 Inter;color:#5a5f78}
+.cap{position:absolute;left:0;top:0;height:178px;width:1344px;display:flex;align-items:center;justify-content:center;text-align:center;font:750 47px/1.18 Nunito;letter-spacing:-.01em;opacity:0;white-space:pre-line}
 
 .tag{font:750 32px/1 Nunito;opacity:0;width:860px;text-align:center;top:0}
 #fly{left:0;top:0;width:0;height:0;transform-origin:0 0;opacity:0}
 #hand{left:0;top:0;opacity:0}#hand b{position:absolute;left:-88px;top:22px;font:800 21px/1 Nunito;background:#6b5cfa;padding:7px 13px 8px;border-radius:12px}
-#line{left:1000px;top:738px;width:860px;height:150px}
-.cmd{position:absolute;left:0;right:0;top:0;opacity:0;text-align:center;white-space:pre;font:500 28px/1.5 "JetBrains Mono",monospace}
-.cmd .box{display:inline-block;text-align:left;background:#07080fd9;border-radius:18px;padding:12px 28px;box-shadow:0 0 0 2px #ffffff24}
+#line{left:60px;top:772px;width:1800px;height:120px}
+.cmd{position:absolute;left:0;right:0;top:0;opacity:0;text-align:center;white-space:pre;font:500 31px/1.75 "JetBrains Mono",monospace}
+.cmd .box{display:inline-block;text-align:left;background:#07080fd9;border-radius:18px;padding:12px 32px;box-shadow:0 0 0 2px #ffffff24}
 .cmd b{color:#7ee2b8;font-weight:600}.cmd .out{color:#aab2d5}.cmd .out em{font-style:normal;color:#ffc98a}
 .ch{position:relative;opacity:0}.ch i{position:absolute;left:100%;top:.12em;width:.55em;height:1.05em;background:#8b9cff;opacity:.9}
-#board{left:160px;top:738px;width:660px;height:150px}
-.k{position:absolute;height:26px;border-radius:6px;background:#2d3252;color:#c6cbe6;box-shadow:0 3px 0 #14172a,0 0 0 1px #ffffff1c;font:650 11.5px/26px Inter;text-align:center}
-.k u{position:absolute;inset:0;border-radius:6px;background:#a99eff;box-shadow:0 0 14px #8b7dffcc;opacity:0;mix-blend-mode:screen}
 
 /* the logo: Rejig's own icon, drawn as its welcome draws it */
 #logo{left:0;top:0;width:0;height:0}

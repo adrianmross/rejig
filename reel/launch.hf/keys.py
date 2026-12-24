@@ -1,4 +1,4 @@
-# When each key goes down and comes up: python3 keys.py writes typing.js, which film.js draws and sound.py plays.
+# When each key goes down and comes up: python3 keys.py writes typing.js, so film.js shows each letter as sound.py plays its key.
 # Fast, but a person: easy pairs roll into each other, words start with a breath, symbols and digits take a reach.
 import json
 import numpy as np

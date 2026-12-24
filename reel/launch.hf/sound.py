@@ -94,7 +94,32 @@ for i, c in enumerate("FDAEFAD"): bar(c, 26.5 + 2*i, .4 if i == 0 else .85, 1)
 chord("E", 40.5, 1.2, .13); put(fx, rise(1.2), 40.93, .11, 0, .2)
 name(41.6, 3.8)
 
-# the keys: each one's own recording, the press bottoming out on the frame its letter appears, then its release
+# a soft, low knock as windows move; no key sounds until there is typing to see
+MOVES = (4, 10.5, 11.25, 12, 13, 13.5, 15, 17.5, 18.25, 19, 20, 21.75)
+for t in MOVES: put(fx, noise(.09, 160, 700, .02), t + .001, .85)
+for t in (4, 12, 17.5, 18.25, 19, 20): put(fx, whoosh(.3, 500, 2400), t, .3, 0, .15)
+put(fx, whoosh(.55, 400, 1800), 21.75, .3, .2, .2); put(fx, whoosh(.55, 1800, 500), 23.2, .24); put(fx, whoosh(.55, 500, 2000), 25.7, .26)
+put(fx, pluck(hz("E5"), d=.16), 15.52, .24, .3, .3)
+put(fx, whoosh(.7, 400, 1500), 26.75, .25, .3, .2); put(fx, whoosh(.55, 600, 2800), 31.72, .36, .4, .3)
+for i, n in enumerate(("A5", "B5", "C#6", "E6")): put(fx, bell(hz(n), 1.2, .25), 33.5 + i, .1, .5, .45)
+put(fx, pluck(hz("C#6"), d=.1), 38.38, .12, 0, .3); put(fx, whoosh(.55, 2400, 500), 40.5, .28, -.2, .2)
+
+# the music dips a little under each move
+duck = np.ones(len(music))
+for t in MOVES:
+    i = int(t*SR); d = T(.25); duck[i:i + len(d)] = np.minimum(duck[i:i + len(d)], 1 - .35*np.exp(-d/.09))
+t = T(1.8); room = rng.standard_normal((len(t), 2)) * np.exp(-t/.42)[:, None] * np.minimum(t/.012, 1)[:, None]
+room = sosfilt(butter(2, [250, 6500], "bandpass", fs=SR, output="sos"), room, axis=0); room /= np.sqrt((room**2).sum(0))
+mix = music*duck[:, None] + fx + .55*np.stack([fftconvolve(wet[:, c], room[:, c])[:len(wet)] for c in (0, 1)], 1)
+mix = sosfilt(butter(2, 30, "highpass", fs=SR, output="sos"), mix, axis=0)[:N]
+mix *= np.clip((DUR - np.arange(N)/SR)/1.2, 0, 1)[:, None]
+mix += .9*sosfilt(butter(1, 1500, "highpass", fs=SR, output="sos"), mix, axis=0)  # air
+level = .8 / np.percentile(np.abs(mix), 99.8)
+mix = np.tanh(mix * level); top = .84 / np.abs(mix).max(); mix *= top
+
+# the typing goes on top of the finished mix, which stays as it is: each key's own recording,
+# the press bottoming out on the frame its letter appears, then its release
+typed = np.zeros((N, 2)); rng = np.random.default_rng(7)
 HERE = Path(__file__).parent
 raw = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(HERE / "switches/sound.ogg"), "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
                                    capture_output=True, check=True).stdout, np.float32).astype(float)
@@ -109,34 +134,10 @@ def switch(key, down, up, gain=.5, where=0.0):
         x *= np.minimum(np.minimum(np.arange(len(x)) / 96, 1), np.arange(len(x))[::-1] / 480).clip(0, 1)
         hit = int(np.argmax(np.abs(x)))
         body = np.sqrt((x[max(0, hit - 240):hit + 1200] ** 2).mean())  # even out the takes by loudness, not by peak
-        put(fx, np.tanh(x / body * .16 * level * 1.4) / 1.4, max(0, at - hit / SR), loud, pan, .1)
-COMBOS = [(4, "KeyT"), (10.5, "ArrowRight"), (11.25, "ArrowDown"), (12, "ShiftLeft ArrowUp"), (13, "Equal"), (13.5, "Equal"), (15, "KeyD"),
-          (17.5, "KeyR"), (18.25, "KeyU"), (19, "KeyC"), (20, "KeyF"), (21.75, "Digit2")]
-for t, keys in COMBOS:
-    keys = ([] if t in (13, 13.5, 15) else ["ControlLeft"]) + ([] if t == 21.75 else ["AltLeft"]) + keys.split()
-    for i, k in enumerate(keys): switch(k, t - .034 * (len(keys) - 1 - i), t + .13 + .012 * i, .6 if i == len(keys) - 1 else .28)
+        put(typed, np.tanh(x / body * .16 * level * 1.4) / 1.4, max(0, at - hit / SR), loud, pan)
 TYPING = json.loads((HERE / "typing.js").read_text().split("=", 1)[1].rstrip(" ;\n"))
-for part in TYPING.values():
-    for k, down, up in part["keys"]: switch(k, down, up, .4 if k in ("Enter", "Space") else .16 if k == "ShiftLeft" else .3, -.25)
-for t in (4, 12, 17.5, 18.25, 19, 20): put(fx, whoosh(.3, 500, 2400), t, .3, 0, .15)
-put(fx, whoosh(.55, 400, 1800), 21.75, .3, .2, .2); put(fx, whoosh(.55, 1800, 500), 23.2, .24); put(fx, whoosh(.55, 500, 2000), 25.7, .26)
-put(fx, pluck(hz("E5"), d=.16), 15.52, .24, .3, .3)
-put(fx, whoosh(.7, 400, 1500), 26.75, .25, .3, .2); put(fx, whoosh(.55, 600, 2800), 31.72, .36, .4, .3)
-for i, n in enumerate(("A5", "B5", "C#6", "E6")): put(fx, bell(hz(n), 1.2, .25), 33.5 + i, .1, .5, .45)
-put(fx, pluck(hz("C#6"), d=.1), 38.38, .12, 0, .3); put(fx, whoosh(.55, 2400, 500), 40.5, .28, -.2, .2)
-
-# the music dips a little under each press, so the keys read
-duck = np.ones(len(music))
-for t in (4, 10.5, 11.25, 12, 13, 13.5, 15, 17.5, 18.25, 19, 20, 21.75):
-    i = int(t*SR); d = T(.25); duck[i:i + len(d)] = np.minimum(duck[i:i + len(d)], 1 - .35*np.exp(-d/.09))
-for part in TYPING.values():  # and steps back while someone types
-    a, b = part["at"][0], part["at"][-1]; x = np.arange(len(music)) / SR
-    duck *= 1 - .3 * np.clip(np.minimum(x - a + .25, b + .4 - x) / .25, 0, 1)
-t = T(1.8); room = rng.standard_normal((len(t), 2)) * np.exp(-t/.42)[:, None] * np.minimum(t/.012, 1)[:, None]
-room = sosfilt(butter(2, [250, 6500], "bandpass", fs=SR, output="sos"), room, axis=0); room /= np.sqrt((room**2).sum(0))
-mix = music*duck[:, None] + fx + .55*np.stack([fftconvolve(wet[:, c], room[:, c])[:len(wet)] for c in (0, 1)], 1)
-mix = sosfilt(butter(2, 30, "highpass", fs=SR, output="sos"), mix, axis=0)[:N]
-mix *= np.clip((DUR - np.arange(N)/SR)/1.2, 0, 1)[:, None]
-mix += .9*sosfilt(butter(1, 1500, "highpass", fs=SR, output="sos"), mix, axis=0)  # air
-mix = np.tanh(mix / np.percentile(np.abs(mix), 99.8) * .8)
-wavfile.write(sys.argv[1], SR, (mix / np.abs(mix).max() * .84 * 32767).astype(np.int16))
+for name, part in TYPING.items():
+    for k, down, up in part["keys"]: switch(k, down, up, .4 if k in ("Enter", "Space") else .16 if k == "ShiftLeft" else .3, -.25 if name == "code" else 0)
+typed += .9*sosfilt(butter(1, 1500, "highpass", fs=SR, output="sos"), typed, axis=0)
+mix += np.tanh(typed * level) * top
+wavfile.write(sys.argv[1], SR, (np.clip(mix, -1, 1) * 32767).astype(np.int16))
