@@ -62,6 +62,28 @@ final class NoticeTests: XCTestCase {
     XCTAssertTrue(n.isEmpty)
   }
 
+  func testARenamedSessionTakesItsNoticesAlong() {
+    var n = Notices()
+    for s in ["session:1", "session:2"] {
+      _ = n.put(Notice(source: s, state: .blocked, title: s, by: "rex", session: "web", terminal: Rex.Terminal(session: s, block: "b")))
+    }
+    n.rename("session:1", "api")
+    XCTAssertEqual(n.all.map(\.session), ["api", "web"])
+  }
+
+  func testTheHookNamesACommandOfOneWord() throws {
+    // `rejig` and the clock stood in for: what is told, not how long it took
+    let script = zshHook + "\nrejig() { print -r -- \"$*\" }\nREJIG_AFTER=0; unset REX_BLOCK\n_rejig_tell() { print -r -- \"$1 $2\" }\n"
+      + "for c in ls 'make test' vim; do _rejig_began $c; true; _rejig_ended; done\n"
+    let p = Process(), out = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+    p.arguments = ["-f", "-c", script]
+    p.standardOutput = out
+    try p.run()
+    let said = String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+    XCTAssertEqual(said.split(separator: "\n").filter { !$0.hasPrefix("clear") }, ["done ls finished", "done make finished"])
+  }
+
   func testFlagsAreToldFromWords() {
     let (words, flags) = Manager.parse("notify done Build\u{A0}finished --by my\u{A0}agent")
     XCTAssertEqual(words, ["notify", "done", "Build\u{A0}finished"])

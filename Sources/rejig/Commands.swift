@@ -204,7 +204,7 @@ extension Manager {
   /// true with any output. Flags: `--window-id <CGWindowID>` acts on that window
   /// instead of the focused one.
   func run(_ command: String, caller: pid_t = 0, reply: @escaping (Bool, String) -> Void = { _, _ in }) {
-    var (a, flags) = Manager.parse(command)
+    let (a, flags) = Manager.parse(command)
     // before the lock is looked at: something finishing while you are away is the point of it
     if a.first == "notify" {
       let (ok, out) = notify(a, flags, caller: caller)
@@ -238,7 +238,7 @@ extension Manager {
       if id == nil, !["fetch", "reveal"].contains(a.first) { return reply(false, "no such window: \(wanted)") }
     }
     if let label = flags["--rex-session"], flags["--window-id"] == nil {
-      id = rexWindow(label)
+      id = rexWindow(label, fresh: true)
       if id == nil { return reply(false, "no Rex window showing session \(label) that Rejig has seen") }
     }
     let tree = id.flatMap { id in active.first { $0.tree.enabled && $0.tree.contains(id) }?.tree }
@@ -646,7 +646,7 @@ extension Manager {
         break
       }
       let area = usable(screen)
-      func at(_ name: String) -> CGRect? { place(name, in: area, inner: config.gaps.inner, size: f.size) }
+      func at(_ name: String) -> CGRect? { TileCore.place(name, in: area, inner: config.gaps.inner, size: f.size) }
       var name = a.last ?? ""
       // maximize is a zoom: pressed again on a window that fills the screen, it goes back
       if name == "maximize", let was = before[id], let full = at("maximize"),
