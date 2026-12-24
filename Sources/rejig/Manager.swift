@@ -942,6 +942,8 @@ final class Manager {
   }
 
   func relayout() {
+    // a window tiled or floated changes the layout: the menu bar's mark follows it, not only focus
+    defer { if config.menuBarTiled { onChange() } }
     rects = [:]
     markAt = [:]
     let checking = !wrote.isEmpty
