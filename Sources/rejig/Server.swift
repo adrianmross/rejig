@@ -98,6 +98,9 @@ final class Server {
     guard fd >= 0 else { return }
     var on: Int32 = 1
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
+    // a client that has stopped reading (suspended, say) is given up on, not waited for
+    var patience = timeval(tv_sec: 5, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
     var peer = xucred()
     var size = socklen_t(MemoryLayout<xucred>.size)
     guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERCRED, &peer, &size) == 0, peer.cr_uid == getuid() else {
@@ -121,13 +124,19 @@ final class Server {
           self.subscribers.append(fd)
           return
         }
-        handle(command, pid_t(request?["caller"] as? Int ?? 0)) { ok, out in
-          Socket.send(fd, ["ok": ok, "out": out])
-          close(fd)
+        handle(command, (request?["caller"] as? Int).flatMap(pid_t.init(exactly:)) ?? 0) { ok, out in
+          // off the main thread, like the request: a long answer waits until the client has read it
+          DispatchQueue.global(qos: .userInitiated).async {
+            Socket.send(fd, ["ok": ok, "out": out])
+            close(fd)
+          }
         }
       }
     }
   }
+
+  /// Whether anyone is subscribed: with nobody there, what an event says need not be found out.
+  var heard: Bool { !subscribers.isEmpty }
 
   /// One event to every `subscribe`; a listener that is gone or not keeping up is dropped.
   func emit(_ event: [String: Any]) {
@@ -144,11 +153,12 @@ let commands: [(usage: String, does: String)] = [
   ("focus left|down|up|right", "focus the window on that side; with a window flag and no direction, that window"),
   ("move left|down|up|right", "move the window: a tile within the layout, a floating one through halves and displays"),
   ("move --frame x,y,w,h", "float the window at an exact frame, in points from the main display's top-left"),
-  ("snap <place>|restore", "left-half, right-half, top-half, bottom-half, top-left, top-right, bottom-left, bottom-right, left-third, center-third, right-third, left-two-thirds, right-two-thirds, center, maximize, almost-maximize, maximize-height"),
+  ("snap <place>|restore", "left-half, right-half, top-half, bottom-half, top-left, top-right, bottom-left, bottom-right, left-third, center-third, right-third, left-two-thirds, right-two-thirds, first-fourth, second-fourth, third-fourth, last-fourth, top-left-sixth (and top-center, top-right, bottom-left, bottom-center, bottom-right), center, reasonable-size, maximize, almost-maximize, maximize-height, maximize-width"),
   ("move-to-display next|prev", "send the window to the next display, left to right"),
   ("stack next|prev", "focus the next window piled on the same spot as this one"),
   ("layout floating tiling", "float the window, or put it in the layout"),
   ("layout tiles|accordion horizontal vertical", "change the layout the window is in"),
+  ("minimize", "send the window to the Dock"),
   ("fullscreen", "fill the workspace, or go back"),
   ("split right|down", "the next window opened or picked takes half of this one's tile"),
   ("resize smart <n>", "grow or shrink the window by n points: a tile within the layout, a floating one about its centre"),
@@ -161,6 +171,7 @@ let commands: [(usage: String, does: String)] = [
   ("practice [--agent-screen] [--tile] | practice close", "open a spare window and print its number; close them all"),
   ("style highlight|shadow|plain", "how tiled windows are marked, until the config is next read"),
   ("release", "give held windows back, to where they were: one with a window flag, otherwise all"),
+  ("search [text]", "open the search panel, for windows on any desktop and every command, with the text typed into it; with the panel off, your launcher"),
   ("list-windows", "JSON: id, pid, app, title, workspace, display, frame, state, heldBy, visible, focused"),
   ("list-workspaces", "JSON: number, display, visible, focused"),
   ("events", "events as JSON lines until interrupted: window-opened, window-closed, focus-changed, workspace-changed, held-changed, screen-locked, screen-unlocked"),

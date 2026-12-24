@@ -26,6 +26,7 @@ final class Spaces {
   private var carried: ((Bool) -> Void)?
   private var moved = false
   private var waits = 0
+  private var carries = 0
 
   init() {
     let saved = savedNumbers()
@@ -74,16 +75,27 @@ final class Spaces {
     }
   }()
 
+  /// Counts the desktops again: some may have been added or removed since a Space last changed.
+  func refresh() { _ = savedNumbers() }
+
   /// Whether macOS has a desktop `n`, counted afresh: one may have just been added in Mission Control.
   func exists(_ n: Int) -> Bool {
-    _ = savedNumbers()
+    refresh()
     return desktops == 0 || (1...desktops).contains(n)
   }
 
   /// The desktop a window is on, showing or not; nil for one on a full-screen Space, or when unknown.
+  /// As desktops stood at the last `refresh`.
   func desktop(of window: CGWindowID) -> Int? {
-    _ = savedNumbers()  // desktops may have been added or removed since
-    return spacesOf(window)?.lazy.compactMap { self.numberOf[$0] }.first
+    spacesOf(window)?.lazy.compactMap { self.numberOf[$0] }.first
+  }
+
+  /// What macOS last saved of its Spaces, for when the window server won't say.
+  private func filedSpaces() -> [[String: Any]] {
+    let domain = "com.apple.spaces" as CFString
+    CFPreferencesAppSynchronize(domain)
+    let conf = CFPreferencesCopyAppValue("SpacesDisplayConfiguration" as CFString, domain) as? [String: Any]
+    return (conf?["Management Data"] as? [String: Any])?["Monitors"] as? [[String: Any]] ?? []
   }
 
   /// Desktop numbers as Mission Control counts them: across displays in its
@@ -92,9 +104,6 @@ final class Spaces {
   // call. macOS saves it lazily (it was still stale 8 s after a switch), so it is
   // trusted for the desktop count and once at launch, never for what is showing now.
   private func savedNumbers() -> [NSScreen: Int] {
-    let domain = "com.apple.spaces" as CFString
-    CFPreferencesAppSynchronize(domain)
-    let conf = CFPreferencesCopyAppValue("SpacesDisplayConfiguration" as CFString, domain) as? [String: Any]
     var out: [NSScreen: Int] = [:]
     desktops = 0
     ranges = [:]
@@ -103,14 +112,15 @@ final class Spaces {
     var counted = 0
     let live = liveSpaces()
     exact = live != nil
-    for monitor in live ?? (conf?["Management Data"] as? [String: Any])?["Monitors"] as? [[String: Any]] ?? [] {
+    for monitor in live ?? filedSpaces() {
       guard let spaces = monitor["Spaces"] as? [[String: Any]] else { continue }  // a display not connected
-      let uuids = spaces.filter { $0["type"] as? Int == 0 }.compactMap { $0["uuid"] as? String }
+      let ordinary = spaces.filter { $0["type"] as? Int == 0 }  // not the full-screen ones
+      let uuids = ordinary.compactMap { $0["uuid"] as? String }
       let display = monitor["Display Identifier"] as? String
       // macOS counts the agent screen's desktop among its "Desktop N"; our numbers leave it out
       defer { counted += uuids.count }
       if display != nil, display == hiddenDisplay { continue }
-      for (i, space) in spaces.filter({ $0["type"] as? Int == 0 }).enumerated() {
+      for (i, space) in ordinary.enumerated() {
         if let id = space["id64"] as? Int { numberOf[id] = desktops + i + 1 }
         macNumber[desktops + i + 1] = counted + i + 1
       }
@@ -252,8 +262,8 @@ final class Spaces {
     guard let s = shortcut(n), release == nil else { return false }
     carried = then
     moved = false
-    waits += 1
-    let mine = waits
+    carries += 1  // counted apart from switches: one starting must not call off letting go of the mouse
+    let mine = carries
     let home = CGEvent(source: nil)?.location ?? .zero
     // along the top edge, the spot nearest the middle that is bare title bar, not a tab, button or field
     let bare = ["AXWindow", "AXToolbar", "AXGroup", "AXStaticText", "AXSplitGroup"]
@@ -275,7 +285,7 @@ final class Spaces {
       after(0.03 * Double(step)) { self.mouse(.leftMouseDragged, CGPoint(x: grab.x, y: grab.y + CGFloat(step) * 10)) }
     }
     after(0.3) { self.press(s, n) }
-    after(1.5) { if self.waits == mine { self.letGo() } }  // the Space never changed (already there): let go anyway
+    after(1.5) { if self.carries == mine { self.letGo() } }  // the Space never changed (already there): let go anyway
     return true
   }
 
@@ -332,9 +342,9 @@ final class Spaces {
     guard let r = release else { return }
     release = nil
     r()
-    let c = carried
+    let (c, went) = (carried, moved)
     carried = nil
-    after(0.1) { c?(self.moved) }  // once the mouse-up has landed
+    after(0.1) { c?(went) }  // once the mouse-up has landed
   }
 
   private func mouse(_ type: CGEventType, _ at: CGPoint) {

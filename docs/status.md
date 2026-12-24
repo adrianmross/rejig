@@ -3,7 +3,7 @@
 [Back to the README](../README.md)
 
 
-Status as of 2026-11-17 on macOS 27.2.1 (rows dated 2026-11-21 are later; the current release is v0.3.1, 2026-12-02, which needs macOS 13 or later to run). "Working" was exercised live on this
+Status as of 2026-11-17 on macOS 27.2.1 (rows with a later date say so). "Working" was exercised live on this
 Mac through the CLI. "Built" means implemented, and unit-tested where it is pure
 logic, but not yet exercised live.
 
@@ -42,6 +42,7 @@ logic, but not yet exercised live.
 | Grow and shrink a floating window | working | checked by `make smoke` |
 | Hold a resize key to repeat | built | needs a real keyboard: a typed-by-software key reads as let go at once |
 | Drag to a screen edge to snap, restore on drag-away | working | `rejig drag` on the agent screen with a TextEdit window: right and left halves, top-left quarter, top edge to maximise, and the earlier size back on drag-away, three times running. Needs macOS's own edge tiling off |
+| Search panel for windows and commands | built | 2026-12-24: matching is unit-tested |
 | Haptics on a snap place | built | not felt |
 | Next / previous display, stacked windows | built | not exercised: this Mac has one monitor, and the agent screen is not a destination |
 | Room for Stage Manager's strip | built | Stage Manager is off on this Mac; never exercised |

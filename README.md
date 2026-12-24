@@ -2,7 +2,7 @@
 
 A small Swift/AppKit tiling window manager for macOS that uses real Spaces, so
 desktops, Mission Control and Cmd-Tab keep working as macOS intends. Tiles and
-accordions, focus and move keys, snap places, borders, workspaces by number, and
+accordions, focus and move keys, snap places, fuzzy search for any window or command, borders, workspaces by number, and
 a CLI with JSON for scripts and agents. No scripting addition, SIP stays on.
 
 ## Install
@@ -19,7 +19,7 @@ make install
 ```
 
 A notarized `Rejig.zip` is also attached to each
-[GitHub release](https://github.com/adrianmross/rejig/releases) (latest v0.3.1);
+[GitHub release](https://github.com/adrianmross/rejig/releases);
 unzip it and move it to `~/Applications`. Requires macOS 13 or later. Either
 way Rejig then looks daily for a newer release and installs it.
 
@@ -28,8 +28,9 @@ way Rejig then looks daily for a newer release and installs it.
 The first launch opens a welcome with the setup and a checklist to try the keys
 on your own windows (replay: `rejig welcome`; spare window: `rejig practice`).
 
-1. **Accessibility.** Open Settings from the setup step, drag the icon into the
-   list, switch it on. The only permission needed (Screen Recording only for the
+1. **Permission to move windows.** Click "Grant Access". On macOS 27.3 and later,
+   click +, pick Rejig and choose "Override System Protections"; before that, drag
+   the icon into the list and switch it on. The only permission needed (Screen Recording only for the
    agent screen's live view).
 2. **Desktop shortcuts.** "Turn On" ticks macOS's "Switch to Desktop 1" to "9";
    that is how workspaces are switched. Add desktops in Mission Control for more
@@ -50,6 +51,7 @@ Details and recommended System Settings: [docs/setup.md](docs/setup.md).
 | Option-Control-F | float or tile the focused window |
 | Option-Control-T | tiling off or on for this workspace |
 | Control-Option U I J K | snap to quarters (D S G thirds, C centre, Return maximise) |
+| Control-Option-P | search windows and commands |
 | Option-Shift-; | service mode (Esc leaves) |
 
 `"keys": "vim"` uses Option-h/j/k/l. Any command also runs from a terminal:

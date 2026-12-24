@@ -41,14 +41,25 @@ struct Config: Decodable {
   var haptics = false
   /// Width kept clear for Stage Manager's strip of recent apps, while Stage Manager is on. 0 keeps none.
   var stageStrip: CGFloat = 0
-  /// Ask GitHub at launch, and daily, whether a newer release exists. Nothing is downloaded or installed.
+  /// Look daily for a newer release and install it when Rejig next quits.
   var updates = true
-  /// Glide floating windows to where the snap keys send them, instead of jumping.
+  /// Glide windows to their places, tiled and floating, instead of jumping. Off too with macOS's Reduce Motion.
   var animate = true
   /// Tiled windows: "highlight" draws borders, "shadow" a glow round the focused one, "plain" nothing.
   var style = "highlight"
-  /// Pressed after `split`, to pick what fills the new half. Anything unparseable ("none") presses nothing.
+  /// The keys that open your launcher (Ferrocast, Raycast, Spotlight): pressed after `split`, to pick what
+  /// fills the new half, and for `search` while `searchPanel` is off. Anything unparseable ("none") presses nothing.
   var launcher = "cmd-space"
+  /// `search` opens Rejig's own panel. Off, it is left to the launcher; with no launcher either, its key is let go.
+  var searchPanel = true
+  /// Whether `search` has anything to open. Not a launcher on search's own key: that would press itself for ever.
+  var searches: Bool {
+    guard !searchPanel else { return true }
+    guard let open = Hotkeys.parse(launcher) else { return false }
+    return !modes.values.joined().contains { key, commands in
+      commands.contains("search") && Hotkeys.parse(key).map { $0 == open } ?? false
+    }
+  }
   /// Keybinding preset: "macos" (Control-Option-arrows), "vim" (Option-h/j/k/l),
   /// "rex" (Control-Command throughout), or the name of a saved one.
   var keys = "macos"
@@ -57,17 +68,21 @@ struct Config: Decodable {
   typealias Modes = [String: [String: [String]]]
 
   /// Colours are "#RRGGBB". A width of 0 turns borders off.
-  struct Border: Decodable {
+  struct Border: Decodable, Equatable {
     var active = "#E1E3E4"
     var inactive = "#494D64"
+    /// Outline the other tiled windows too, in `inactive`, not only the focused one.
+    var others = false
     var width: CGFloat = 5
 
     init() {}
-    private enum Key: String, CodingKey { case active, inactive, width }
+    private enum Key: String, CodingKey { case active, inactive, others, width }
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: Key.self)
       active = try c.decodeIfPresent(String.self, forKey: .active) ?? active
       inactive = try c.decodeIfPresent(String.self, forKey: .inactive) ?? inactive
+      // a file from before this switch that chose their colour wants them drawn
+      others = try c.decodeIfPresent(Bool.self, forKey: .others) ?? c.contains(.inactive)
       width = try c.decodeIfPresent(CGFloat.self, forKey: .width) ?? width
     }
 
@@ -101,6 +116,7 @@ struct Config: Decodable {
       "alt-shift-tab": ["move-workspace-to-monitor --wrap-around next"],
       "alt-shift-semicolon": ["mode service"],
       "alt-ctrl-t": ["tiling toggle"],
+      "ctrl-alt-p": ["search"],
       "\(mod)-leftSquareBracket": ["workspace prev"],
       "\(mod)-rightSquareBracket": ["workspace next"],
       "\(mod)-d": ["split right"],
@@ -147,7 +163,7 @@ struct Config: Decodable {
   init() {}
 
   private enum Key: String, CodingKey { case gaps, float, tile, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
-    case style, menuBar, menuBarIcon, menuBarTiled, launcher, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
+    case style, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
   init(from decoder: Decoder) throws {
@@ -179,6 +195,7 @@ struct Config: Decodable {
     stageStrip = try c.decodeIfPresent(CGFloat.self, forKey: .stageStrip) ?? stageStrip
     updates = try c.decodeIfPresent(Bool.self, forKey: .updates) ?? updates
     launcher = try c.decodeIfPresent(String.self, forKey: .launcher) ?? launcher
+    searchPanel = try c.decodeIfPresent(Bool.self, forKey: .searchPanel) ?? searchPanel
     presets = try c.decodeIfPresent([String: Modes].self, forKey: .presets) ?? presets
     float = try c.decodeIfPresent([String].self, forKey: .float) ?? float
     tile = try c.decodeIfPresent([String].self, forKey: .tile) ?? tile
@@ -194,7 +211,7 @@ struct Config: Decodable {
   }
 
   /// Changes the file's JSON in place, keeping whatever else is in it. False, and
-  /// nothing written, when the file exists but doesn't parse: it is the user's to fix.
+  /// nothing written, when the file exists but doesn't parse: it is the user's to fix. False too when it can't be written.
   static func edit(_ change: (inout [String: Any]) -> Void) -> Bool {
     var json: [String: Any] = [:]
     if let data = try? Data(contentsOf: url) {
@@ -208,8 +225,8 @@ struct Config: Decodable {
     }
     change(&json)
     try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-    try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]).write(to: url)
-    return true
+    // in place, not swapped for a new file: people keep this one as a link into their dotfiles
+    return (try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys]).write(to: url)) != nil
   }
 
   /// JSON5: comments, trailing commas and unquoted keys are fine; plain JSON still reads.

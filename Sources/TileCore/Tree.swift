@@ -37,7 +37,21 @@ public final class Node {
     self.orientation = orientation
   }
 
-  var leaves: [Node] { window != nil ? [self] : children.flatMap(\.leaves) }
+  var leaves: [Node] {
+    var out: [Node] = []
+    collect(&out)
+    return out
+  }
+  private func collect(_ out: inout [Node]) {
+    if window != nil { out.append(self) } else { children.forEach { $0.collect(&out) } }
+  }
+
+  /// The leaf holding `id`, without listing the rest.
+  func leaf(_ id: Int) -> Node? {
+    if window != nil { return window == id ? self : nil }
+    for c in children { if let found = c.leaf(id) { return found } }
+    return nil
+  }
   var index: Int? { parent?.children.firstIndex { $0 === self } }
 }
 
@@ -58,7 +72,7 @@ public final class Tree {
 
   public var windows: [Int] { root.leaves.compactMap(\.window) }
   public func contains(_ id: Int) -> Bool { leaf(id) != nil }
-  func leaf(_ id: Int) -> Node? { root.leaves.first { $0.window == id } }
+  func leaf(_ id: Int) -> Node? { root.leaf(id) }
 
   /// New windows land after the focused one.
   public func insert(_ id: Int) {
