@@ -47,8 +47,13 @@ struct Config: Decodable {
   var animate = true
   /// Tiled windows: "highlight" draws borders, "shadow" a glow round the focused one, "plain" nothing.
   var style = "highlight"
-  /// Pressed after `split`, to pick what fills the new half. Anything unparseable ("none") presses nothing.
+  /// The keys that open your launcher (Ferrocast, Raycast, Spotlight): pressed after `split`, to pick what
+  /// fills the new half, and for `search` while `searchPanel` is off. Anything unparseable ("none") presses nothing.
   var launcher = "cmd-space"
+  /// `search` opens Rejig's own panel. Off, it is left to the launcher; with no launcher either, its key is let go.
+  var searchPanel = true
+  /// Whether `search` has anything to open.
+  var searches: Bool { searchPanel || Hotkeys.parse(launcher) != nil }
   /// Keybinding preset: "macos" (Control-Option-arrows), "vim" (Option-h/j/k/l),
   /// "rex" (Control-Command throughout), or the name of a saved one.
   var keys = "macos"
@@ -152,7 +157,7 @@ struct Config: Decodable {
   init() {}
 
   private enum Key: String, CodingKey { case gaps, float, tile, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
-    case style, menuBar, menuBarIcon, menuBarTiled, launcher, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
+    case style, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
   init(from decoder: Decoder) throws {
@@ -184,6 +189,7 @@ struct Config: Decodable {
     stageStrip = try c.decodeIfPresent(CGFloat.self, forKey: .stageStrip) ?? stageStrip
     updates = try c.decodeIfPresent(Bool.self, forKey: .updates) ?? updates
     launcher = try c.decodeIfPresent(String.self, forKey: .launcher) ?? launcher
+    searchPanel = try c.decodeIfPresent(Bool.self, forKey: .searchPanel) ?? searchPanel
     presets = try c.decodeIfPresent([String: Modes].self, forKey: .presets) ?? presets
     float = try c.decodeIfPresent([String].self, forKey: .float) ?? float
     tile = try c.decodeIfPresent([String].self, forKey: .tile) ?? tile

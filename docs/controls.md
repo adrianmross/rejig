@@ -17,6 +17,8 @@ one. Arrows (or Control-N and Control-P) choose, Return goes, Esc closes. A
 window on another desktop is switched to, and a minimized one comes back from the
 Dock. A window on a desktop not visited since Rejig started shows only its app's
 name, unless Rejig has Screen Recording permission. Settings › Keybindings has the same search for shortcuts.
+To use Ferrocast, Raycast or another launcher instead, turn off "Use Rejig's
+search panel" in Settings › General: the same key then opens your launcher.
 
 `Option-Control-T` (or "Tile This Workspace" in the menu) turns tiling off for
 the workspace you are in: its windows stay where they are and macOS handles them

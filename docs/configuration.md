@@ -33,6 +33,7 @@ comments is copied to `config.bak.json` first.
   "newWindows": "float",
   "style": "highlight",
   "launcher": "cmd-space",
+  "searchPanel": true,
   "startup": [],
   "modes": { "main": { "alt-enter": ["fullscreen"] } }
 }
@@ -60,6 +61,11 @@ shows as a jump because a window can only be resized after it appears. Windows
 already open at launch, and apps in `tile`, are tiled either way. `highlight`
 turns the borders off. In
 `modes`, an empty list (`"alt-tab": []`) unbinds a default key.
+
+`launcher` is the keys that open your launcher: `"cmd-space"` for Spotlight,
+`"alt-space"` for Ferrocast, or whatever yours uses. Rejig presses them after a
+split. With `"searchPanel": false` it presses them for `search` too, in place of
+its own panel; with `"launcher": "none"` as well, Control-Option-P is left free.
 
 Bindings and commands are plain words (`alt-shift-h`, `move left`,
 `resize smart -50`, ...). Reload from Settings > General, or `Option-Shift-;` then `Esc`.
