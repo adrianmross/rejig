@@ -4,6 +4,46 @@ import ServiceManagement
 import SwiftUI
 import TileCore
 
+/// The permission to move other apps' windows. Its place in System Settings has had three names.
+enum Access {
+  /// From macOS 27.3 it can be given for chosen apps only, and AXIsProcessTrusted is true of that too. These
+  /// ask about every app; looked up by name, since the SDK of an older Xcode has not got them.
+  private static let everyApp: [String: Any] = {
+    func constant(_ name: String) -> String? {
+      dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)?  // RTLD_DEFAULT
+        .assumingMemoryBound(to: Unmanaged<CFString>.self).pointee.takeUnretainedValue() as String?
+    }
+    guard let target = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+      let all = constant("kAXTrustedCheckTargetAllApplications")
+    else { return [:] }  // without them the answer is AXIsProcessTrusted's
+    return [target: all]
+  }()
+
+  /// Whether Rejig may move every app's windows. A window manager with some of them is no use.
+  static var granted: Bool { AXIsProcessTrustedWithOptions(everyApp as CFDictionary) }
+  /// Allowed, but only for some apps.
+  static var partial: Bool { !granted && AXIsProcessTrusted() }
+  /// Has macOS ask for it: for every app, or it would have nothing to ask someone who allowed a few.
+  static func request() {
+    let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    _ = AXIsProcessTrustedWithOptions(everyApp.merging([prompt: true]) { $1 } as CFDictionary)
+  }
+
+  /// macOS 27.3 and later: added with the + under the list, which no longer takes a dropped icon.
+  static let added = ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 3, patchVersion: 0))
+  static let name =
+    added
+    ? "System & App Protection Override"
+    : ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 ? "Device Control and Data Access" : "Accessibility"
+
+  static var steps: String {
+    if !added { return "Grant Access, then switch Rejig on in the list" }
+    return partial
+      ? "Rejig is limited to chosen apps. Remove it with −, then\nadd it with + and choose Override System Protections"
+      : "Grant Access, click + under the list and pick Rejig,\nthen choose Override System Protections"
+  }
+}
+
 /// The first-run welcome and the setup it leads into: a hello, the two things
 /// Rejig needs (Accessibility, to move windows; macOS's "Switch to Desktop"
 /// shortcuts, to change workspace), a choice of keys, three basics to try, and
@@ -17,7 +57,7 @@ final class Onboarding: ObservableObject {
   @Published var done = Set<String>()  // the kinds of command tried on the practice windows
   private var practice: [NSWindow] = []
   @Published var numbers: [Int: Int] = [:]  // practice window n's window number, the id scripts use
-  @Published var trusted = AXIsProcessTrusted()
+  @Published var trusted = Access.granted
   @Published var shortcutsOn = true
   @Published var nudging = false  // Settings was opened: point at the drag
   @Published var keys = manager.config.keys
@@ -63,7 +103,7 @@ final class Onboarding: ObservableObject {
   var missing: [Int] { (1...max(spaces.desktops, 1)).prefix(9).filter { spaces.shortcut($0) == nil } }
 
   func check() {
-    trusted = AXIsProcessTrusted()
+    trusted = Access.granted
     shortcutsOn = missing.isEmpty
     if trusted { granted() }
     let ready = trusted && shortcutsOn
@@ -322,8 +362,8 @@ final class Onboarding: ObservableObject {
   /// no dialog at all, so the pane is opened too: either way the user has a switch to flip. A
   /// stale entry from an older signature can't sit "on" without trusting this binary.
   func requestAccessibility() {
-    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    trusted = AXIsProcessTrustedWithOptions(opts)
+    Access.request()
+    trusted = Access.granted
     if trusted {
       granted()
     } else {
@@ -331,6 +371,7 @@ final class Onboarding: ObservableObject {
     }
   }
 
+  /// The address kept its old name: on 27.3 it opens System & App Protection Override.
   func openAccessibility() {
     NSWorkspace.shared.open(
       URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
@@ -475,15 +516,16 @@ private struct Setup: View {
   var body: some View {
     VStack(spacing: 16) {
       DragApp().frame(width: 112, height: 112)
-        .offset(y: o.nudging && !o.trusted && bob ? -10 : 0)
+        .offset(y: o.nudging && !o.trusted && !Access.added && bob ? -10 : 0)
         .animation(o.nudging ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: bob)
         .onChange(of: o.nudging) { bob = $0 }
-      Text("Grant Access, then switch Rejig on in the list")
+      Text(Access.steps)
+        .multilineTextAlignment(.center)
         .font(.system(size: 13, weight: o.nudging ? .semibold : .regular))
         .foregroundStyle(o.nudging ? Color.accentColor : .white.opacity(0.6))
         .opacity(o.trusted ? 0 : 1)
       VStack(spacing: 1) {
-        row(o.trusted, "Accessibility", "Grant Access", o.requestAccessibility)
+        row(o.trusted, Access.name, "Grant Access", o.requestAccessibility)
         row(o.shortcutsOn, "Desktop shortcuts", "Turn On", o.enableShortcuts)
       }
       .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -881,7 +923,7 @@ private struct DragApp: NSViewRepresentable {
     let image = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
     image.size = NSSize(width: 112, height: 112)  // it comes at 32 pt and an image view won't scale it up
     let icon = DragIcon(image: image)
-    icon.toolTip = "Drag me into the Accessibility list"
+    icon.toolTip = Access.added ? nil : "Drag me into the list"
     return icon
   }
 
