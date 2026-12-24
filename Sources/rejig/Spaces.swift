@@ -74,16 +74,27 @@ final class Spaces {
     }
   }()
 
+  /// Counts the desktops again: some may have been added or removed since a Space last changed.
+  func refresh() { _ = savedNumbers() }
+
   /// Whether macOS has a desktop `n`, counted afresh: one may have just been added in Mission Control.
   func exists(_ n: Int) -> Bool {
-    _ = savedNumbers()
+    refresh()
     return desktops == 0 || (1...desktops).contains(n)
   }
 
   /// The desktop a window is on, showing or not; nil for one on a full-screen Space, or when unknown.
+  /// As desktops stood at the last `refresh`.
   func desktop(of window: CGWindowID) -> Int? {
-    _ = savedNumbers()  // desktops may have been added or removed since
-    return spacesOf(window)?.lazy.compactMap { self.numberOf[$0] }.first
+    spacesOf(window)?.lazy.compactMap { self.numberOf[$0] }.first
+  }
+
+  /// What macOS last saved of its Spaces, for when the window server won't say.
+  private func filedSpaces() -> [[String: Any]] {
+    let domain = "com.apple.spaces" as CFString
+    CFPreferencesAppSynchronize(domain)
+    let conf = CFPreferencesCopyAppValue("SpacesDisplayConfiguration" as CFString, domain) as? [String: Any]
+    return (conf?["Management Data"] as? [String: Any])?["Monitors"] as? [[String: Any]] ?? []
   }
 
   /// Desktop numbers as Mission Control counts them: across displays in its
@@ -92,9 +103,6 @@ final class Spaces {
   // call. macOS saves it lazily (it was still stale 8 s after a switch), so it is
   // trusted for the desktop count and once at launch, never for what is showing now.
   private func savedNumbers() -> [NSScreen: Int] {
-    let domain = "com.apple.spaces" as CFString
-    CFPreferencesAppSynchronize(domain)
-    let conf = CFPreferencesCopyAppValue("SpacesDisplayConfiguration" as CFString, domain) as? [String: Any]
     var out: [NSScreen: Int] = [:]
     desktops = 0
     ranges = [:]
@@ -103,7 +111,7 @@ final class Spaces {
     var counted = 0
     let live = liveSpaces()
     exact = live != nil
-    for monitor in live ?? (conf?["Management Data"] as? [String: Any])?["Monitors"] as? [[String: Any]] ?? [] {
+    for monitor in live ?? filedSpaces() {
       guard let spaces = monitor["Spaces"] as? [[String: Any]] else { continue }  // a display not connected
       let uuids = spaces.filter { $0["type"] as? Int == 0 }.compactMap { $0["uuid"] as? String }
       let display = monitor["Display Identifier"] as? String

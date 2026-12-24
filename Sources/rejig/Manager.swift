@@ -1,71 +1,6 @@
 import AppKit
 import TileCore
 
-/// A window, by its Accessibility element.
-struct Win: Hashable {
-  let el: AXUIElement
-  let pid: pid_t
-
-  static func == (a: Win, b: Win) -> Bool { CFEqual(a.el, b.el) }
-  func hash(into h: inout Hasher) { h.combine(CFHash(el)) }
-
-  func get<T>(_ name: String) -> T? {
-    var v: CFTypeRef?
-    return AXUIElementCopyAttributeValue(el, name as CFString, &v) == .success ? v as? T : nil
-  }
-
-  var frame: CGRect? {
-    var p: CFTypeRef?
-    var s: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(el, kAXPositionAttribute as CFString, &p) == .success,
-      AXUIElementCopyAttributeValue(el, kAXSizeAttribute as CFString, &s) == .success
-    else { return nil }
-    var r = CGRect.zero
-    AXValueGetValue(p as! AXValue, .cgPoint, &r.origin)
-    AXValueGetValue(s as! AXValue, .cgSize, &r.size)
-    return r
-  }
-
-  func setFrame(_ r: CGRect) {
-    var origin = r.origin
-    var size = r.size
-    let s = AXValueCreate(.cgSize, &size)!
-    let p = AXValueCreate(.cgPoint, &origin)!
-    // Assistive tools (Shortcat, VoiceOver) switch this on, and apps then animate
-    // every resize themselves, slowly. Off while we write.
-    let app = AXUIElementCreateApplication(pid)
-    var enhanced: CFTypeRef?
-    AXUIElementCopyAttributeValue(app, "AXEnhancedUserInterface" as CFString, &enhanced)
-    let wasEnhanced = enhanced as? Bool == true
-    if wasEnhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) }
-    // each write is a visible step, so only the ones that change something
-    let now = frame
-    let resize = now.map { abs($0.width - r.width) > 1 || abs($0.height - r.height) > 1 } ?? true
-    if now.map({ abs($0.minX - r.minX) > 1 || abs($0.minY - r.minY) > 1 }) ?? true {
-      AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, p)
-    }
-    if resize {
-      AXUIElementSetAttributeValue(el, kAXSizeAttribute as CFString, s)
-      // a window can't outgrow its display, so the size may only have taken once it had moved; and
-      // growing can push it back off the edge
-      if let got = frame, abs(got.minX - r.minX) > 1 || abs(got.minY - r.minY) > 1 {
-        AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, p)
-        AXUIElementSetAttributeValue(el, kAXSizeAttribute as CFString, s)
-      }
-    }
-    if wasEnhanced { AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
-  }
-}
-
-extension NSScreen {
-  /// Frames in Accessibility coordinates: origin at the primary display's top-left.
-  func flipped(_ r: CGRect) -> CGRect {
-    CGRect(x: r.minX, y: NSScreen.screens[0].frame.maxY - r.maxY, width: r.width, height: r.height)
-  }
-  var axFrame: CGRect { flipped(frame) }
-  var axVisibleFrame: CGRect { flipped(visibleFrame) }
-}
-
 let manager = Manager()
 
 private func axCallback(_: AXObserver, _ el: AXUIElement, _ name: CFString, _: UnsafeMutableRawPointer?) {
@@ -89,6 +24,7 @@ final class Manager {
   }
   var onChange: () -> Void = {}
   var openSettings: (String) -> Void = { _ in }  // a Settings tab, by name: set by the app delegate
+  var openSearch: (String) -> Void = { _ in }  // the search panel, with this already typed: likewise
   var onShortcutMissing: () -> Void = {}
   var onRun: (String) -> Void = { _ in }  // every command, for the welcome's checklist
   var intercept: (String) -> Bool = { _ in false }  // the welcome's basics keep commands off the user's windows
@@ -110,6 +46,11 @@ final class Manager {
   var ids: [Win: Int] = [:]
   var wins: [Int: Win] = [:]
   var names: [Int: String] = [:]
+  private var lastID = 0
+  var recent: [Int] = []  // windows by when they last had focus, latest first
+  var floats: [String: Bool] = [:]  // app name -> whether a float rule names it: the rules are regexes, slow to ask
+  var glides: [Win: (turn: Int, at: CGRect, to: CGRect)] = [:]  // windows on their way to a place, and how far they have got
+  var glideTurn = 0
   var userFloat = Set<Int>()
   var userTile = Set<Int>()
   // `hold`: never tiled, resized or focused by us (a window an agent is filming), with who holds it
@@ -136,13 +77,7 @@ final class Manager {
   var floatOnSight: [Int: Int] = {
     let saved = UserDefaults.standard.dictionary(forKey: "floating") as? [String: Int] ?? [:]
     var out: [Int: Int] = [:]
-    for w in CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? [] {
-      if let n = w[kCGWindowNumber as String] as? Int, let pid = w[kCGWindowOwnerPID as String] as? Int,
-        saved["\(n)"] == pid
-      {
-        out[n] = pid
-      }
-    }
+    for w in ServerWindow.list() where saved["\(w.number)"] == Int(w.pid) { out[Int(w.number)] = Int(w.pid) }
     return out
   }()
   var savedFloating: [String: Int] = [:]
@@ -199,7 +134,7 @@ final class Manager {
   var appMs: [String: Double] = [:]  // time spent asking each app, last reconcile
   // too slow to answer on the main thread: asked in the background instead, and not laid out meanwhile
   var silent = Set<pid_t>()
-  var onScreen: [pid_t: Set<Int>] = [:]  // each app's windows in the window server's list, last reconcile
+  var onScreen: [pid_t: Set<CGWindowID>] = [:]  // each app's windows in the window server's list, last reconcile
   var probing = Set<pid_t>()  // being asked in the background right now
   // While the screen is locked Accessibility says a window exists but not where it is, so
   // nothing can be laid out, found by number or moved: we wait, and say so when asked.
@@ -267,7 +202,7 @@ final class Manager {
       if let place = self.drop, let id = self.draggedID {
         self.footprint.show(nil)
         // run() wants the window server's number, not ours; a dragged window nearly always has focus anyway
-        let number = self.windowNumbers().first { $0.value == id }?.key
+        let number = self.numbers[id] ?? self.windowNumbers().first { $0.value == id }?.key
         self.run("snap \(place)" + (number.map { " --window-id \($0)" } ?? ""))
       }
       self.drop = nil
@@ -289,7 +224,7 @@ final class Manager {
       // a click where the marked window keeps its close and minimize buttons: take the mark off now,
       // ahead of the animation. If the window stays after all, the mark is back within a second.
       // ponytail: by position, not by asking which button it was; a click there on anything else blinks the mark
-      let at = CGPoint(x: NSEvent.mouseLocation.x, y: NSScreen.screens[0].frame.maxY - NSEvent.mouseLocation.y)
+      let at = NSScreen.pointer
       if let lit = self.lit, CGRect(x: lit.minX, y: lit.minY, width: 64, height: 34).contains(at) {
         self.unmark()
       } else if self.rects.values.contains(where: { CGRect(x: $0.minX, y: $0.minY, width: 64, height: 34).contains(at) }) {
@@ -301,7 +236,7 @@ final class Manager {
     }
     // and already on the way down, so the mark is gone before the window starts to move
     NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [unowned self] _ in
-      let at = CGPoint(x: NSEvent.mouseLocation.x, y: NSScreen.screens[0].frame.maxY - NSEvent.mouseLocation.y)
+      let at = NSScreen.pointer
       // the same for its edges, where a resize starts
       guard let lit = self.lit, lit.insetBy(dx: -8, dy: -8).contains(at),
         CGRect(x: lit.minX, y: lit.minY, width: 64, height: 34).contains(at) || !lit.insetBy(dx: 8, dy: 8).contains(at)
@@ -336,6 +271,7 @@ final class Manager {
     let old = config
     let (loaded, error) = Config.load()
     config = loaded
+    floats = [:]
     problems = error.map { [$0] } ?? []
     // what the layout depends on, as text: a few of these types have no == of their own
     func layout(_ c: Config) -> String {
@@ -384,7 +320,7 @@ final class Manager {
           // a snapped window pulled away takes back the size it had, under the pointer where it was held
           if config.restoreOnDrag, let id = draggedID, let to = snappedTo.removeValue(forKey: id),
             let was = before.removeValue(forKey: id), let w = wins[id], let f = w.frame,
-            abs(f.width - to.width) < 20, abs(f.height - to.height) < 20
+            f.sized(to, 20)
           {
             let x = NSEvent.mouseLocation.x
             w.setFrame(CGRect(x: x - was.width * (x - f.minX) / f.width, y: f.minY, width: was.width, height: was.height))
@@ -394,7 +330,7 @@ final class Manager {
         schedule()
       } else if let id = ids[Win(el: el, pid: pid)], markAt[id] != nil, let now = wins[id]?.frame {
         // the echo of our write, from a window that was late: its mark goes with it
-        markAt[id] = rects[id].map { Manager.close(now, $0) } == true ? nil : now
+        markAt[id] = rects[id]?.near(now, 2) == true ? nil : now
         drawBorders()
       }
     case kAXFocusedWindowChangedNotification:
@@ -492,7 +428,8 @@ final class Manager {
 
   func identify(_ w: Win, _ app: NSRunningApplication) -> Int {
     if let id = ids[w] { return id }
-    let id = (wins.keys.max() ?? 0) + 1
+    lastID += 1
+    let id = lastID
     ids[w] = id
     wins[id] = w
     names[id] = app.localizedName ?? "?"
@@ -526,6 +463,7 @@ final class Manager {
     parked[id] = nil
     wins[id] = nil
     names[id] = nil
+    recent.removeAll { $0 == id }
     userFloat.remove(id)
     userTile.remove(id)
     desktop[id] = nil
@@ -551,12 +489,17 @@ final class Manager {
     if stubborn.contains(id) { return false }
     guard w.resizable else { return false }
     if config.tile.contains(app.bundleIdentifier ?? "") { return true }
-    let name = app.localizedName ?? ""
-    if config.float.contains(where: { name.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }) {
-      return false
-    }
+    if named(app.localizedName ?? "") { return false }
     // dialogs, sheets, panels and popovers stay where their app put them
     return w.standard
+  }
+
+  /// Whether a float rule names this app.
+  private func named(_ app: String) -> Bool {
+    if let known = floats[app] { return known }
+    let matches = config.float.contains { app.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+    floats[app] = matches
+    return matches
   }
 
   /// Displays left entirely alone: the agent screen, and any the config names.
@@ -583,18 +526,15 @@ final class Manager {
     let windows: [Raw] = (list as? [AXUIElement] ?? []).compactMap { el in
       if let patience { AXUIElementSetMessagingTimeout(el, patience) }
       defer { if patience != nil { AXUIElementSetMessagingTimeout(el, 0) } }  // back to the usual for later use
-      let win = Win(el: el, pid: pid)
-      if win.get(kAXMinimizedAttribute) == true { return nil }
-      guard let f = win.frame else {
+      let v = Win(el: el, pid: pid).read(Win.frameNames + [kAXMinimizedAttribute, "AXFullScreen", kAXSubroleAttribute])
+      if v.count == 5, v[2] as? Bool == true { return nil }
+      guard let f = Win.frame(v.prefix(2)) else {
         error = .cannotComplete  // listed its window but not where it is: as good as no answer
         return nil
       }
       var resizable: DarwinBoolean = false
       AXUIElementIsAttributeSettable(el, kAXSizeAttribute as CFString, &resizable)
-      return (
-        el, f, win.get("AXFullScreen") == true, resizable.boolValue,
-        win.get(kAXSubroleAttribute) == kAXStandardWindowSubrole
-      )
+      return (el, f, v[3] as? Bool == true, resizable.boolValue, v[4] as? String == kAXStandardWindowSubrole)
     }
     return (error, windows, Date().timeIntervalSince(asked) * 1000)
   }
@@ -662,15 +602,8 @@ final class Manager {
     appMs = [:]
     seen = [:]
     // a menu-bar-only app is asked only while the window server shows a window of its own: most never have one
-    var windowed: [pid_t: Set<Int>] = [:]
-    for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {
-      guard w[kCGWindowLayer as String] as? Int == 0,
-        let b = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) }),
-        b.width > 100, b.height > 100, let pid = w[kCGWindowOwnerPID as String] as? pid_t,
-        let n = w[kCGWindowNumber as String] as? Int
-      else { continue }
-      windowed[pid, default: []].insert(n)
-    }
+    var windowed: [pid_t: Set<CGWindowID>] = [:]
+    for w in ServerWindow.list(.optionOnScreenOnly) where w.ordinary { windowed[w.pid, default: []].insert(w.number) }
     // a window that closed or opened without the app saying so (a notification lost, or never signed up
     // for) still shows in the window server's list: an app whose windows there changed is asked again
     let changed = Set(windowed.keys).union(onScreen.keys).filter { windowed[$0] != onScreen[$0] }
@@ -715,12 +648,12 @@ final class Manager {
     if !floatOnSight.isEmpty, !opened.isEmpty {
       for (n, id) in windowNumbers() where floatOnSight.removeValue(forKey: Int(n)) != nil { userFloat.insert(id) }
     }
+    let displays = NSScreen.screens.map { (screen: $0, frame: $0.axFrame) }
     for app in apps {
       let pid = app.processIdentifier
       for w in cache[pid] ?? [] {
         let (id, f) = (w.id, w.frame)
-        let centre = CGPoint(x: f.midX, y: f.midY)
-        let on = NSScreen.screens.first { $0.axFrame.contains(centre) }
+        let on = displays.first { $0.frame.contains(f.centre) }?.screen
         if let n = on.flatMap({ spaces.shown[$0] }) { desktop[id] = n }
         if ignored[id] != nil { continue }
         // for focus; not tooltips and the like, nor the Finder's desktop, which covers a display, menu bar and all
@@ -785,21 +718,18 @@ final class Manager {
     stats = (stats.count + 1, ms, max(stats.maxMs, ms))
   }
 
-  /// After a mouse drag: a resized window keeps its new size (its neighbours
-  /// give way), and a window dropped onto another trades places with it.
   /// Not where its tile is, and by our doing: on its way there, or being checked for refusing its size.
   /// A mouse button let go meanwhile, anywhere, is not the user moving this window.
   func inFlight(_ id: Int) -> Bool { wrote[id] != nil || doubted.contains(id) || markAt[id] != nil }
 
+  /// After a mouse drag: a resized window keeps its new size (its neighbours
+  /// give way), and a window dropped onto another trades places with it.
   func adoptManualChanges() {
     if config.drag == "float" {
       // moved or resized by hand: the window is yours now, out of the layout at the frame you gave it
       for (_, tree) in active where tree.enabled {
         for id in tree.windows where !inFlight(id) {
-          guard let was = rects[id], let now = wins[id]?.frame,
-            abs(now.minX - was.minX) > 5 || abs(now.minY - was.minY) > 5 || abs(now.width - was.width) > 5
-              || abs(now.height - was.height) > 5
-          else { continue }
+          guard let was = rects[id], let now = wins[id]?.frame, !now.near(was, 5) else { continue }
           userTile.remove(id)
           userFloat.insert(id)
           tree.remove(id)
@@ -815,8 +745,7 @@ final class Manager {
         if abs(dw) > 5 { tree.resize(id, by: dw, inner: config.gaps.inner, axis: .h) }
         if abs(dh) > 5 { tree.resize(id, by: dh, inner: config.gaps.inner, axis: .v) }
         if abs(dw) > 5 || abs(dh) > 5 { continue }
-        let centre = CGPoint(x: now.midX, y: now.midY)
-        if let other = tree.windows.first(where: { $0 != id && rects[$0]?.contains(centre) == true }) {
+        if let other = tree.windows.first(where: { $0 != id && rects[$0]?.contains(now.centre) == true }) {
           tree.swap(id, other)
           return
         }
@@ -832,14 +761,14 @@ final class Manager {
     wrote = [:]
     if !markAt.isEmpty {  // a late window that never said it arrived
       for id in markAt.keys {
-        if let now = wins[id]?.frame { markAt[id] = rects[id].map { Manager.close(now, $0) } == true ? nil : now }
+        if let now = wins[id]?.frame { markAt[id] = rects[id]?.near(now, 2) == true ? nil : now }
       }
       drawBorders()
     }
     var again = false
     for (id, r) in asked {
       guard let now = wins[id]?.frame else { continue }
-      guard abs(now.width - r.width) > 10 || abs(now.height - r.height) > 10 else {
+      guard !now.sized(r, 10) else {
         doubted.remove(id)
         // the right size in the wrong place: a write the app dropped (busy, or mid-animation). Sent once more
         if abs(now.minX - r.minX) > 10 || abs(now.minY - r.minY) > 10, rects[id] == r, nudged.insert(id).inserted {
@@ -921,24 +850,13 @@ final class Manager {
     // overlaps, a window raised without taking focus) would get the mark painted across it
     var covers: [CGRect] = []
     if lit != nil, let n = focused.flatMap({ numbers[$0] }) {
-      var front: [CGRect] = []
-      for w in CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? [] {
-        if w[kCGWindowNumber as String] as? Int == Int(n) {  // front to back: the rest are behind it
-          covers = front
-          break
-        }
-        if w[kCGWindowLayer as String] as? Int == 0, w[kCGWindowOwnerPID as String] as? pid_t != getpid(),
-          let b = (w[kCGWindowBounds as String] as? NSDictionary).flatMap({ CGRect(dictionaryRepresentation: $0) })
-        {
-          front.append(b)
-        }
+      // front to back: the rest are behind it
+      let list = ServerWindow.list(.optionOnScreenOnly)
+      if let at = list.firstIndex(where: { $0.number == n }) {
+        covers = list[..<at].filter { $0.layer == 0 && $0.pid != getpid() }.map(\.frame)
       }
     }
     borders.update(config.style == "plain" ? [] : marked, config.border, glow: config.style == "shadow", covers: covers)
-  }
-
-  static func close(_ a: CGRect, _ b: CGRect) -> Bool {
-    abs(a.minX - b.minX) <= 2 && abs(a.minY - b.minY) <= 2 && abs(a.width - b.width) <= 2 && abs(a.height - b.height) <= 2
   }
 
   func relayout() {
@@ -967,14 +885,12 @@ final class Manager {
           continue
         }
         // only write when something differs: no write, no echo, no fight
-        if abs(now.minX - r.minX) > 1 || abs(now.minY - r.minY) > 1 || abs(now.width - r.width) > 1
-          || abs(now.height - r.height) > 1
-        {
-          w.setFrame(r)
+        if !now.near(r, 1) {
+          w.setFrame(r, from: now)
           wrote[id] = r
           // marked where it really is, not where it was sent: a window with a smallest size of its own (an
           // App Store page) stops short of its tile, and a slow app gets there a moment after being asked
-          if let got = w.frame, !Manager.close(got, r) { markAt[id] = got }
+          if let got = w.frame, !got.near(r, 2) { markAt[id] = got }
         }
       }
     }
@@ -987,8 +903,7 @@ final class Manager {
 
   /// The workspace the user is in: the focused window's display, else the pointer's.
   func currentTree() -> Tree? {
-    var point = CGPoint(x: NSEvent.mouseLocation.x, y: NSScreen.screens[0].frame.maxY - NSEvent.mouseLocation.y)
-    if let f = focusedID().flatMap({ wins[$0]?.frame }) { point = CGPoint(x: f.midX, y: f.midY) }
+    let point = focusedID().flatMap { wins[$0]?.frame }?.centre ?? NSScreen.pointer
     return (active.first { $0.screen.axFrame.contains(point) } ?? active.first)?.tree
   }
 
@@ -1019,11 +934,12 @@ final class Manager {
     for tree in trees.values where tree.contains(id) { tree.focused = id }
     if id != announced {
       announced = id
+      recent.removeAll { $0 == id }
+      recent.insert(id, at: 0)
       onEvent("focus-changed", describe(id))
     }
     drawBorders()
-    let centre = CGPoint(x: f.midX, y: f.midY)
-    guard let screen = NSScreen.screens.first(where: { $0.axFrame.contains(centre) }), screen != lastScreen else { return }
+    guard let screen = NSScreen.holding(f), screen != lastScreen else { return }
     let first = lastScreen == nil
     lastScreen = screen
     onChange()

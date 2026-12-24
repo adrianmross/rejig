@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     self.refresh()
   }
   private let settings = Settings()
+  private let search = SearchPanel()
   private var signal: DispatchSourceSignal?
   private let server = Server()
   private let report = FileManager.default.homeDirectoryForCurrentUser
@@ -63,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     manager.agentScreen.onProblem = { manager.note($0) }
     manager.agentScreen.onShown = { manager.resolve("agent screen") }
     onboarding.openSettings = { [unowned self] in self.settings.show("Keybindings") }
+    manager.openSearch = { [unowned self] in self.search.show($0) }
     manager.openSettings = { [unowned self] in self.settings.show($0) }
     Tips.start = { [unowned self] tip in
       self.settings.close()
@@ -166,7 +168,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     signal = source
   }
 
-  private func refresh() {
+  /// Draws the menu bar item, if it reads differently. `asking` off keeps what was last heard of the
+  /// focused window: an animation's frames must not each wait on its app.
+  private func refresh(asking: Bool = true) {
     // each display's workspace, left to right, the focused display starred: "3|2*|5"
     let spaces = manager.spaces
     // the agent screen has no monitor to be at: it is not in the readout
@@ -188,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? serviceGlyph : manager.mode
     // the focused display's number is cut out of a filled square while its window is tiled, plain while it floats
     if c.menuBarTiled, !numbers.isEmpty {
-      let to: CGFloat = manager.focusedTiled == true ? 1 : 0
+      let to: CGFloat = asking ? (manager.focusedTiled == true ? 1 : 0) : boxTo
       if to != boxTo {
         boxTo = to
         animateBox()
@@ -228,7 +232,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let eased = 1 - pow(1 - p, 3)
       boxed = from + (boxTo - from) * eased
       if p >= 1 { t.invalidate() }
-      refresh()
+      refresh(asking: false)
     }
   }
 
@@ -309,10 +313,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     let info = Bundle.main.infoDictionary
     add("Rejig – v\(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?"))", nil)
+    let main = manager.config.modes["main"] ?? [:]
     if !AXIsProcessTrusted() || !onboarding.missing.isEmpty { add("Finish Setup…", #selector(setUp)) }
     for problem in manager.problems { add(problem, nil) }
     menu.addItem(.separator())
-    let main = manager.config.modes["main"] ?? [:]
+    add("Search…", #selector(openSearch), key: main.first { $0.value == ["search"] }?.key)
     add(
       "Tile This Workspace", #selector(tiling), on: manager.tilingHere,
       key: main.first { $0.value == ["tiling toggle"] }?.key)
@@ -385,12 +390,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc private func pause() { manager.paused.toggle() }
   @objc private func showAgentScreen() { manager.agentScreen.show() }
   @objc private func releaseHeld() { manager.run("release") }
+  @objc private func openSearch() { manager.run("search") }
   @objc private func openSettings() { settings.show() }
   func tour() { onboarding.show(.hello) }
   func practice() { onboarding.addPractice() }
   @objc private func quit() { NSApp.terminate(nil) }
 
-  /// The newest release's tag, when it is past this build; the page it can be had from.
   // Sparkle looks daily, downloads a newer release, checks its signature against SUPublicEDKey and swaps
   // the app. "updates": false in the config stops the looking; the menu item still works.
   private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
@@ -407,8 +412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 /// The logo's mark for the menu bar: the stem, the arm and the tile under it, at the sizes and gaps
-/// Scripts/icon.swift draws the app icon with. `floating` leaves the under-tile an empty outline:
-/// the menu bar's way of saying the focused window is floating.
+/// Scripts/icon.swift draws the app icon with.
 func logoGlyph(_ size: CGFloat) -> NSImage {
   let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
     // the icon's tile area is 524 by 544 in its canvas; the same figure scaled to fit here

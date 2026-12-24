@@ -1,0 +1,257 @@
+import AppKit
+import SwiftUI
+import TileCore
+
+/// Something the search panel can find: a window to go to, or a command to run.
+struct SearchItem: Identifiable {
+  let id: String
+  let title: String
+  var detail = ""
+  var icon: NSImage?
+  var keys: [String] = []
+  let text: Searchable
+  let act: () -> Void
+
+  init(
+    id: String, title: String, detail: String = "", icon: NSImage? = nil, keys: [String] = [], words: String,
+    act: @escaping () -> Void
+  ) {
+    (self.id, self.title, self.detail, self.icon, self.keys, self.act) = (id, title, detail, icon, keys, act)
+    text = Searchable(words)
+  }
+}
+
+final class SearchModel: ObservableObject {
+  @Published var query = "" { didSet { if query != oldValue { find(keeping: nil) } } }
+  @Published private(set) var found: [SearchItem] = []
+  @Published var selected: String?
+  var windows: [SearchItem] = []
+  var commands: [SearchItem] = []
+
+  /// Works the results out again. `keeping` stays selected if it is still among them.
+  func find(keeping: String?) {
+    let q = FuzzyQuery(query)
+    // with nothing typed, the windows alone: the one before this first, so Return goes back to it
+    found = q.isEmpty ? windows : Array(q.rank(windows + commands) { $0.text }.prefix(60))
+    selected = found.contains { $0.id == keeping } ? keeping : found.first?.id
+  }
+
+  func step(_ by: Int) {
+    guard !found.isEmpty else { return }
+    let i = found.firstIndex { $0.id == selected } ?? 0
+    selected = found[(i + by + found.count) % found.count].id
+  }
+}
+
+/// Type a few letters to go to any window, on any desktop, or to run any command. It takes the
+/// keyboard without coming forward as an app, so a command still acts on the window you were in.
+final class SearchPanel {
+  private final class Panel: NSPanel {
+    override var canBecomeKey: Bool { true }
+  }
+
+  private let model = SearchModel()
+  private var panel: Panel?
+  private var monitor: Any?
+  private var opened = 0  // which showing this is: titles that arrive for an earlier one are dropped
+
+  func show(_ query: String = "") {
+    if panel?.isVisible == true, query.isEmpty { return close() }  // the same key puts it away
+    opened += 1
+    let mine = opened
+    let front = manager.focusedID()
+    let list = ServerWindow.list()
+    model.commands = commands()
+    model.windows = windows(list, titles: [:], front: front)
+    model.query = query
+    model.find(keeping: nil)
+
+    let p = panel ?? make()
+    panel = p
+    if let v = (manager.lastScreen ?? NSScreen.main)?.visibleFrame {
+      p.setFrameOrigin(CGPoint(x: v.midX - p.frame.width / 2, y: v.maxY - v.height * 0.18 - p.frame.height))
+    }
+    p.makeKeyAndOrderFront(nil)
+    if monitor == nil {
+      monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] in self.key($0) ? nil : $0 }
+    }
+    // the titles are for the apps to say, and a slow one must not hold the panel up: filled in as they come
+    let ask = manager.prompt
+    DispatchQueue.global(qos: .userInitiated).async {
+      let titles = Win.details(ask).mapValues(\.title)
+      DispatchQueue.main.async {
+        guard self.opened == mine, self.panel?.isVisible == true else { return }
+        // still on the first row: the first may be another now. Moved off it: that one stays
+        let moved = self.model.selected != self.model.found.first?.id
+        self.model.windows = self.windows(list, titles: titles, front: front)
+        self.model.find(keeping: moved ? self.model.selected : nil)
+      }
+    }
+  }
+
+  func close() {
+    if let monitor { NSEvent.removeMonitor(monitor) }
+    monitor = nil
+    panel?.orderOut(nil)
+  }
+
+  private func choose() {
+    let item = model.found.first { $0.id == model.selected }
+    close()
+    // once the keyboard is back with the window it was taken from
+    if let item { DispatchQueue.main.async(execute: item.act) }
+  }
+
+  /// The keys that are the panel's, not the text field's. True when taken.
+  private func key(_ e: NSEvent) -> Bool {
+    guard let panel, e.window === panel, (panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
+    let control = e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control
+    switch Int(e.keyCode) {
+    case Hotkeys.keys["esc"]: close()
+    case Hotkeys.keys["enter"], 76: choose()  // 76: the keypad's
+    case Hotkeys.keys["down"]: model.step(1)
+    case Hotkeys.keys["up"]: model.step(-1)
+    case Hotkeys.keys["n"] where control: model.step(1)
+    case Hotkeys.keys["p"] where control: model.step(-1)
+    default: return false
+    }
+    return true
+  }
+
+  private func make() -> Panel {
+    let p = Panel(
+      contentRect: CGRect(x: 0, y: 0, width: 620, height: 420), styleMask: [.borderless, .nonactivatingPanel],
+      backing: .buffered, defer: false)
+    p.title = "Search"
+    p.isReleasedWhenClosed = false
+    p.isOpaque = false
+    p.backgroundColor = .clear
+    p.hasShadow = true
+    p.level = .modalPanel
+    p.hidesOnDeactivate = false
+    p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
+    p.contentView = NSHostingView(rootView: SearchView(model: model) { [unowned self] in self.choose() })
+    NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: p, queue: .main) {
+      [unowned self] _ in self.close()
+    }
+    return p
+  }
+
+  // MARK: what there is to find
+
+  /// Every window Rejig knows of, the last used first and the one in front last, then those on
+  /// other desktops it has not met.
+  private func windows(_ list: [ServerWindow], titles: [Int: String], front: Int?) -> [SearchItem] {
+    let there = Set(list.map(\.number))
+    let rank = Dictionary(manager.recent.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+    let known = manager.wins.keys.filter { id in manager.numbers[id].map(there.contains) ?? true }
+      .sorted { a, b in
+        if (a == front) != (b == front) { return b == front }
+        let (x, y) = (rank[a] ?? .max, rank[b] ?? .max)
+        return x != y ? x < y : a < b
+      }
+    func item(_ id: String, _ app: String, _ title: String, _ pid: pid_t, _ n: Int?, _ act: @escaping () -> Void) -> SearchItem {
+      SearchItem(
+        id: id, title: title.isEmpty ? app : title,
+        detail: [title.isEmpty ? "" : app, n.map { "Workspace \($0)" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+        icon: NSRunningApplication(processIdentifier: pid)?.icon, words: "\(app) \(title)", act: act)
+    }
+    return known.compactMap { id in
+      guard let w = manager.wins[id] else { return nil }
+      let number = manager.numbers[id]
+      let n = number.flatMap { manager.spaces.desktop(of: $0) } ?? manager.desktop[id]
+      return item("window \(id)", manager.names[id] ?? "", titles[id] ?? "", w.pid, n) { manager.reveal(id, number: number) }
+    }
+      + manager.unmet(list, besides: Set(manager.numbers.values)).compactMap { w in
+        // not on a desktop: an app's leftovers, kept but never shown
+        guard let n = manager.spaces.desktop(of: w.number), !manager.spaces.shown.values.contains(n) else { return nil }
+        return item("number \(w.number)", w.owner, "", w.pid, n) { manager.reveal(nil, number: w.number) }
+      }
+  }
+
+  private func commands() -> [SearchItem] {
+    let config = manager.config, desktops = manager.spaces.desktops
+    let main = config.commands("main").map { $0[0] }
+    // service mode's do their one thing and leave the mode: from here there is no mode to leave
+    let service = config.commands("service").map { $0[0] }
+    let settings = ["General", "Appearance", "Keybindings", "Apps", "Tips"].map { "settings \($0)" }
+    var met = Set(["search", "mode service", "mode main"])
+    return (main + service + settings).filter { met.insert($0).inserted }.compactMap { command in
+      let words = command.split(separator: " ")
+      if words.count == 2, ["workspace", "move-node-to-workspace"].contains(words[0]), let n = Int(words[1]),
+        desktops > 0, n > desktops
+      { return nil }
+      let name = title([command])
+      let key = config.key("main", [command])
+      return SearchItem(
+        id: command, title: name, detail: words[0] == "snap" ? "Snap" : "", icon: placeIcon([command]), keys: keys(key),
+        // by its plain name or as it is written in the config
+        words: name.lowercased() == command ? name : "\(name) \(command)"
+      ) { manager.run(command) }
+    }
+  }
+}
+
+struct SearchView: View {
+  @ObservedObject var model: SearchModel
+  let choose: () -> Void
+  @FocusState private var typing: Bool
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 10) {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField("Search windows and commands", text: $model.query).textFieldStyle(.plain).focused($typing)
+      }
+      .font(.system(size: 20))
+      .padding(.horizontal, 18)
+      .frame(height: 56)
+      Divider()
+      if model.found.isEmpty {
+        Text(model.query.isEmpty ? "No windows open" : "Nothing matches").foregroundStyle(.secondary)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+      } else {
+        ScrollViewReader { scroll in
+          ScrollView {
+            LazyVStack(spacing: 2) { ForEach(model.found) { row($0) } }.padding(8)
+          }
+          .onChange(of: model.selected) { if let id = $0 { scroll.scrollTo(id) } }
+        }
+      }
+    }
+    .frame(width: 620, height: 420)
+    .background(.regularMaterial)
+    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.12)))
+    .onAppear { typing = true }
+  }
+
+  private func row(_ item: SearchItem) -> some View {
+    let on = item.id == model.selected
+    return HStack(spacing: 10) {
+      Group {
+        if let icon = item.icon {
+          Image(nsImage: icon).resizable().aspectRatio(contentMode: .fit)
+        } else {
+          Image(systemName: "command").foregroundStyle(.secondary)
+        }
+      }
+      .frame(width: 22, height: 22)
+      Text(item.title).lineLimit(1).truncationMode(.middle)
+      Spacer(minLength: 12)
+      Text(item.detail).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary).lineLimit(1).fixedSize()
+      if !item.keys.isEmpty { Text(item.keys.joined()).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary) }
+    }
+    .foregroundStyle(on ? Color.white : .primary)
+    .padding(.horizontal, 10)
+    .frame(height: 36)
+    .background(on ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .contentShape(Rectangle())
+    .onTapGesture {
+      model.selected = item.id
+      choose()
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+  }
+}

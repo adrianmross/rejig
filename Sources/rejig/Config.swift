@@ -41,7 +41,7 @@ struct Config: Decodable {
   var haptics = false
   /// Width kept clear for Stage Manager's strip of recent apps, while Stage Manager is on. 0 keeps none.
   var stageStrip: CGFloat = 0
-  /// Ask GitHub at launch, and daily, whether a newer release exists. Nothing is downloaded or installed.
+  /// Look daily for a newer release and install it when Rejig next quits.
   var updates = true
   /// Glide floating windows to where the snap keys send them, instead of jumping.
   var animate = true
@@ -57,7 +57,7 @@ struct Config: Decodable {
   typealias Modes = [String: [String: [String]]]
 
   /// Colours are "#RRGGBB". A width of 0 turns borders off.
-  struct Border: Decodable {
+  struct Border: Decodable, Equatable {
     var active = "#E1E3E4"
     var inactive = "#494D64"
     var width: CGFloat = 5
@@ -101,6 +101,7 @@ struct Config: Decodable {
       "alt-shift-tab": ["move-workspace-to-monitor --wrap-around next"],
       "alt-shift-semicolon": ["mode service"],
       "alt-ctrl-t": ["tiling toggle"],
+      "ctrl-alt-p": ["search"],
       "\(mod)-leftSquareBracket": ["workspace prev"],
       "\(mod)-rightSquareBracket": ["workspace next"],
       "\(mod)-d": ["split right"],
