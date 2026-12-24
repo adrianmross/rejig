@@ -1083,7 +1083,7 @@ final class Manager {
   func diagnostics() -> String {
     var out = [
       "rejig on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
-      "accessibility granted: \(AXIsProcessTrusted()), paused: \(paused), mode: \(mode), screen locked: \(locked)",
+      "accessibility granted: \(Access.granted)\(Access.partial ? " (chosen apps only)" : ""), paused: \(paused), mode: \(mode), screen locked: \(locked)",
       spaces.describe(),
       "reconciles: \(stats.count), last \(String(format: "%.1f", stats.lastMs)) ms, slowest \(String(format: "%.1f", stats.maxMs)) ms",
       "apps too slow to answer: \(silent.compactMap { NSRunningApplication(processIdentifier: $0)?.localizedName }.sorted())",

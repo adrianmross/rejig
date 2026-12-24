@@ -28,8 +28,9 @@ way Rejig then looks daily for a newer release and installs it.
 The first launch opens a welcome with the setup and a checklist to try the keys
 on your own windows (replay: `rejig welcome`; spare window: `rejig practice`).
 
-1. **Accessibility.** Open Settings from the setup step, drag the icon into the
-   list, switch it on. The only permission needed (Screen Recording only for the
+1. **Permission to move windows.** Click "Grant Access". On macOS 27.3 and later,
+   click +, pick Rejig and choose "Override System Protections"; before that, drag
+   the icon into the list and switch it on. The only permission needed (Screen Recording only for the
    agent screen's live view).
 2. **Desktop shortcuts.** "Turn On" ticks macOS's "Switch to Desktop 1" to "9";
    that is how workspaces are switched. Add desktops in Mission Control for more
