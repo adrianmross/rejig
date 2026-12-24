@@ -86,11 +86,11 @@ def name(t, hold):
     put(music, kick(), t + .55, .55); put(music, bass(hz("A2")/2, 1.0), t + .55, .3)
 # 10 to 21: the keyboard
 for i, c in enumerate("AFDEA"): bar(c, 10 + 2*i, 1, 1)
-bar("E", 20, .8, 1, 1.0)
-# 21: desktops, wider and lighter
-bar("D", 21, .45, .6); bar("E", 23, .45, .6); bar("D", 25, .45, .6, 1.5)
+bar("E", 20, 1, 1, 1.0)
+# 21: desktops, at the same level
+bar("D", 21); bar("E", 23); bar("D", 25, secs=1.5)
 # 26.5: the agent, its four chimes over A, E, E and F
-for i, c in enumerate("AFDAEFD"): bar(c, 26.5 + 2*i, .4 if i == 0 else .85, 1)
+for i, c in enumerate("AFDAEFD"): bar(c, 26.5 + 2*i, 1 if i == 0 else .85, 1)
 chord("E", 40.5, 1.2, .13); put(fx, rise(1.2), 40.93, .11, 0, .2)
 name(41.6, 3.8)
 
