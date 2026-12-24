@@ -38,6 +38,8 @@ it to your Raycast, where it stays.
 
 An entry of kind `notice` is something that needs you, and comes first: a
 terminal waiting for an answer, say. See [What needs you](scripting.md#what-needs-you).
+The first time you go to a Rex session that no window shows, macOS asks once
+whether Rejig may control Rex; say no and Rex just comes forward.
 
 Run the one chosen with `rejig "<command>"`, after your launcher has closed. A
 command acts on the window in use; add `--window-id ID` to name another. Exit

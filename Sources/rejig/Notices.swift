@@ -143,7 +143,7 @@ extension Manager {
     guard let n = number.map({ k in notices.all.first { $0.number == k } }) ?? notices.all.first else {
       return then(number == nil ? "nothing needs you" : "that is over")
     }
-    let window = n.session.flatMap { rexWindow($0, fresh: true) } ?? n.window.flatMap { wins[$0] == nil ? nil : $0 }
+    let window = n.session.flatMap { rexWindow($0, fresh: true) } ?? (n.terminal == nil ? n.window.flatMap { wins[$0] == nil ? nil : $0 } : nil)
     let done = { [unowned self] (why: String?) in
       if why == nil { self.settle { $0.source == n.source } }
       then(why)
@@ -151,13 +151,18 @@ extension Manager {
     // a session has several terminals, in tabs and splits: the one that called
     if let t = n.terminal { Rex.focus(t) }
     if let window { return reveal(window, number: numbers[window], then: done) }
-    // a session no window shows, or one Rejig has not met since it started: as near as can be
-    if n.terminal != nil, let rex = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Rex" }),
-      let front = recent.first(where: { wins[$0]?.pid == rex.processIdentifier })
-    {
-      return reveal(front, number: numbers[front], then: done)
+    guard let t = n.terminal else { return then("no window shows \(n.session ?? n.title)") }
+    if locked { return then("the screen is locked") }
+    guard let rex = NSRunningApplication.runningApplications(withBundleIdentifier: Rex.bundle).first else { return then("Rex is not running") }
+    Rex.show(t.session, in: rex.processIdentifier) { [unowned self] why in
+      guard let why else { return done(nil) }
+      // Rex comes forward as it is, and the notice stays: what it is about has not been seen
+      guard let front = recent.first(where: { wins[$0]?.pid == rex.processIdentifier }) else {
+        rex.activate(options: [])
+        return then(why)
+      }
+      reveal(front, number: numbers[front]) { _ in then(why) }
     }
-    done("no window shows \(n.session ?? n.title)")
   }
 
   /// `notify blocked|done|error|clear [text]`: a script about itself, or about the window it names.
