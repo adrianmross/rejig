@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Local (non-Developer-ID) signing has no Team ID, so the hardened runtime's
+	same-team check rejects even our own frameworks. Local builds opt out. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+	<!-- To ask Rex to show a session: without it the hardened runtime refuses, and macOS never asks. -->
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
+</dict>
+</plist>

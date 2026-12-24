@@ -30,6 +30,8 @@
   <true/>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Rejig asks Rex to show the terminal session that needs you when no window shows it.</string>
   <key>LSUIElement</key>
   <true/>
 </dict>
