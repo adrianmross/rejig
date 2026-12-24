@@ -6,7 +6,7 @@ const code = [
   "    <u>let</u> w = (r.w - gap * (n - 1)) / n", "    <u>return</u> (0..&lt;n).map { i in",
   "      Rect(x: r.x + i * (w + gap),", "           y: r.y, w: w, h: r.h)", "    }", "  }", "}", "",
 ];
-const typed = ["// thirds, for the wide display", "let wide = Layout(gap: 8)", "let rects = wide.tiles(3, in: screen)", "rects.forEach(place)"];
+const typed = ["let wide = Layout(gap: 8)", "wide.tiles(3, in: screen)"];
 const issue = (n, t, k = "") => `<div class="row ${k}"><div class="o"><div class="tick"><svg width="13" height="13" viewBox="0 0 13 13"><path d="M2.5 7l3 3 5-6.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div></div><span>${n}</span>${t}</div>`;
 const inside = {
   ed: bar("Layout.swift") + `<div class="body"><pre>${code.map((l, i) => `<s>${i + 1}</s>${l}`).join("\n")}\n${typed.map((l, i) => `<s>${i + 14}</s><span class="ty ty${i}">${l}</span>`).join("\n")}</pre></div>`,

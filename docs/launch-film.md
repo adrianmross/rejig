@@ -3,7 +3,7 @@
 [Back to the README](../README.md)
 
 
-`reel/launch.hf` is the film: 44 seconds, 1920 x 1080 at 60 fps, a
+`reel/launch.hf` is the film: 46 seconds, 1920 x 1080 at 60 fps, a
 [HyperFrames](https://github.com/heygen-com/hyperframes) page. The screens and
 windows in it are drawn in HTML and follow Rejig's own keys and layouts; it is
 an illustration, not a screen recording. Tiles glide in the film where the app
@@ -15,8 +15,12 @@ npx hyperframes render reel/launch.hf -f 60 -o rejig-launch.mp4
 
 - `film.js`: every scene and its time, on a half-second beat
 - `windows.js`, `film.css`: what is in the windows, and the look
-- `sound.py`: the score and effects, all synthesised, on the same times:
-  `python3 sound.py film.wav && ffmpeg -i film.wav -af volume=-1.5dB -b:a 256k assets/film.m4a`
+- `keys.py`: when each typed key goes down and comes up; writes `typing.js`,
+  which both the picture and the sound follow
+- `sound.py`: the score and effects, synthesised, and the recorded keys, on the
+  same times: `python3 sound.py film.wav && ffmpeg -i film.wav -af volume=-1.5dB -b:a 256k assets/film.m4a`
+- `switches/`: the Cherry MX Brown recordings, one press and one release for each
+  key, from [Mechvibes](https://github.com/hainguyents13/mechvibes) (MIT)
 
 ## Screen recordings
 

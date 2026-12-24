@@ -24,7 +24,7 @@ add(agents, `<div class="desk da"></div>`); add(agents, `<div class="bar"><b>Iss
 init(mine, HOME); init(agents, { x: 1960, y: 176, scale: .672, opacity: 0 });
 init(d1, { x: 0 }); init(d2, { x: 1280 }); init(mc, { opacity: 0 });
 init($("#n1"), { opacity: 1 }); init($("#n2"), { opacity: 0 });
-init($("#lights"), { x: -60, y: 30 }); an($("#lights"), 0, 44, { x: 80, y: -40 }, "none");
+init($("#lights"), { x: -60, y: 30 }); an($("#lights"), 0, 46, { x: 80, y: -40 }, "none");
 
 // ---- the windows, in the screen's points
 const STEM = [10, 38, 525, 752], ARM = [545, 38, 725, 312], DIM = [545, 360, 725, 430];
@@ -59,10 +59,12 @@ const press = (t, keys, until = t + .42) => {
   c.querySelectorAll(".key").forEach((k, i) => { init(k, { y: 0 }); an(k, t - .06, .06, { y: 7 }, "power2.in"); an(k, t + .13, .16, { y: 0 }); });
   presses.push(t);
 };
-const chars = (e, t, secs) => {  // type an element's text out over some seconds
-  const walk = n => [...n.childNodes].forEach(c => { if (c.nodeType === 3) { const f = document.createDocumentFragment(); [...c.data].forEach(x => { const s = document.createElement("span"); s.className = "ch"; s.textContent = x; f.appendChild(s); }); c.replaceWith(f); } else walk(c); });
-  walk(e); const all = e.querySelectorAll(".ch");
-  all.forEach((c, i) => tl.set(c, { opacity: 1 }, t + secs * i / all.length));
+// typed text: each letter appears, with the caret after it, as its key goes down (typing.js)
+const type = (e, { at }, from = 0, until = 99) => {
+  const walk = n => [...n.childNodes].forEach(c => { if (c.nodeType === 3) { const f = document.createDocumentFragment(); [...c.data].forEach(x => { const s = document.createElement("span"); s.className = "ch"; s.innerHTML = "<i></i>"; s.prepend(x); f.appendChild(s); }); c.replaceWith(f); } else walk(c); });
+  walk(e);
+  const all = [...e.querySelectorAll(".ch")];
+  all.forEach((s, i) => { tl.set(s, { opacity: 1 }, at[from + i]); tl.set(s.querySelector("i"), { opacity: 0 }, i < all.length - 1 ? at[from + i + 1] : until); });
 };
 
 // ---- the logo, from and to three windows
@@ -162,42 +164,56 @@ cap(26.75, "Give your agent a screen of its own.", 1);
 const K = .672, L = { x: 60, y: 176, scale: K }, R = { x: 1000, y: 176, scale: K };
 an(mine, 26.75, .7, L, "power3.inOut"); init(agents, { opacity: 1 }); tl.set(agents, { opacity: 1 }, 26.7); gsap.set(agents, { opacity: 0 }); an(agents, 26.85, .7, { x: R.x }, "power3.inOut");
 [["#mine-tag", 60], ["#agents-tag", 1000]].forEach(([s, x]) => { init($(s), { x, y: 116, opacity: 0 }); an($(s), 27.4, .3, { opacity: 1 }, "none"); });
-const cmds = [];
-const cmd = (t, secs, text, out, until) => {
-  const e = add($("#line"), `<div class="cmd"><div class="box"><span class="tx"><b>$</b> ${text}</span>${out ? `<div class="out">${out[1]}</div>` : ""}</div></div>`);
-  init(e, { opacity: 0, y: 16 }); an(e, t - .3, .25, { opacity: 1, y: 0 }); chars(e.querySelector(".tx"), t, secs); an(e, until, .2, { opacity: 0 }, "none");
+const cmd = (t, typed, text, out, until) => {
+  const e = add($("#line"), `<div class="cmd"><div class="box"><span class="tx"><b>$</b> <span class="go">${text}</span></span>${out ? `<div class="out">${out[1]}</div>` : ""}</div></div>`);
+  init(e, { opacity: 0, y: 16 }); an(e, t - .3, .25, { opacity: 1, y: 0 }); type(e.querySelector(".go"), typed, 0, typed.at.at(-1)); an(e, until, .2, { opacity: 0 }, "none");
   if (out) { const o = e.querySelector(".out"); init(o, { opacity: 0 }); an(o, out[0], .1, { opacity: 1 }, "none"); }
-  cmds.push([t, secs]);
 };
-cmd(28, 1.3, "rejig hold --window-id 4127 --agent-screen --by agent", null, 31);
+cmd(27.6, TYPING.hold, "rejig hold --window-id 4127 --agent-screen", null, 32.9);
 // the window goes across; the tiles left behind close up
 const fly = $("#fly"); init(fly, { opacity: 0, scale: K }); const fw = makeWin("is"); fly.appendChild(fw);
 const at = (s, r) => ({ x: s.x / K + r[0], y: s.y / K + r[1], width: r[2], height: r[3] });
 const THERE = [215, 150, 850, 440];
 init(fw, at(L, LEFT)); 
-tl.set(fly, { opacity: 1 }, 29.75); show(is, 29.75, 0); an(fw, 29.75, .5, at(R, THERE), "power3.inOut");
-go(te, 29.9, [545, 38, 725, 530], .4); focus(ed, 29.75);
-cap(31.25, "It works there. You keep your screen,\nyour focus and your keyboard.", 1);
+tl.set(fly, { opacity: 1 }, 31.75); show(is, 31.75, 0); an(fw, 31.75, .5, at(R, THERE), "power3.inOut");
+go(te, 31.9, [545, 38, 725, 530], .4); focus(ed, 31.75);
+cap(33.25, "It works there. You keep your screen,\nyour focus and your keyboard.", 1);
 // both at work: ticks there, typing here
 const hand = $("#hand"); const spot = i => ({ x: R.x + (THERE[0] + 26) * K - 6, y: R.y + (THERE[1] + 34 + 32 + 44 * i + 22) * K - 4 });
-init(hand, { x: 1700, y: 640, opacity: 0 }); an(hand, 30.5, .3, { opacity: 1 }, "none");
-[0, 1, 2, 3].forEach(i => { const t = 31.5 + i; an(hand, t - .55, .5, spot(i), "power2.inOut"); an(hand, t, .07, { scale: .85 }, "none"); an(hand, t + .07, .12, { scale: 1 }, "none"); });
-document.querySelectorAll(".is").forEach(e => [0, 1, 2, 3].forEach(i => { const k = e.querySelectorAll(".tick")[i]; gsap.set(k, { scale: .3 }); tl.to(k, { opacity: 1, scale: 1, duration: .2, ease: "back.out(2)" }, 31.5 + i); }));
-ed.querySelectorAll(".ty").forEach((e, i) => chars(e, 31 + i * .95, .8));
-cap(35, "And script all of it.", 1);
-cmd(35.1, .4, "rejig list-windows", [35.6, `{ "id": 4127, "app": "Issues", "state": <em>"held"</em>, "display": <em>"Rejig Agents"</em> }`], 38.35);
-an(hand, 34.95, .2, { opacity: 0 }, "none");
+init(hand, { x: 1700, y: 640, opacity: 0 }); an(hand, 32.5, .3, { opacity: 1 }, "none");
+[0, 1, 2, 3].forEach(i => { const t = 33.5 + i; an(hand, t - .55, .5, spot(i), "power2.inOut"); an(hand, t, .07, { scale: .85 }, "none"); an(hand, t + .07, .12, { scale: 1 }, "none"); });
+document.querySelectorAll(".is").forEach(e => [0, 1, 2, 3].forEach(i => { const k = e.querySelectorAll(".tick")[i]; gsap.set(k, { scale: .3 }); tl.to(k, { opacity: 1, scale: 1, duration: .2, ease: "back.out(2)" }, 33.5 + i); }));
+type(ed.querySelector(".ty0"), TYPING.code, 0, TYPING.code.at[26]); type(ed.querySelector(".ty1"), TYPING.code, 26);
+// your keyboard, under your screen: a key goes down as its letter appears
+const board = $("#board"), row = (y, x, s) => s.split(" ").map(k => { const [id, w = 1, name] = k.split("|"); const at = x; x += +w; return [id, at, y, +w, name]; });
+const K_ = s => [...s].map(c => "Key" + c + "|1|" + c).join(" ");
+[...row(0, 0, "Backquote|1|` " + [..."1234567890"].map(d => `Digit${d}|1|${d}`).join(" ") + " Minus|1|- Equal|1|= Backspace|2|delete"),
+ ...row(1, 0, "Tab|1.5|tab " + K_("QWERTYUIOP") + " BracketLeft|1|[ BracketRight|1|] Backslash|1.5|\\"),
+ ...row(2, 0, "Caps|1.75|caps " + K_("ASDFGHJKL") + " Semicolon|1|; Quote|1|' Enter|2.25|return"),
+ ...row(3, 0, "ShiftLeft|2.25|shift " + K_("ZXCVBNM") + " Comma|1|, Period|1|. Slash|1|/ ShiftRight|2.75|shift"),
+ ...row(4, 0, "Control|1.25|control Option|1.25|option Command|1.5|command Space|6 Command2|1.5|command Option2|1.25|option Control2|2.25|control")]
+  .forEach(([id, x, y, w, name = ""]) => add(board, `<div class="k" id="k-${id}" style="left:${x * 44}px;top:${y * 30}px;width:${w * 44 - 4}px">${name}<u></u></div>`));
+init(board, { opacity: 0, y: 18 }); an(board, 27.2, .35, { opacity: 1, y: 0 }); an(board, 40.3, .2, { opacity: 0 }, "none");
+Object.values(TYPING).flatMap(t => t.keys).sort((a, b) => a[1] - b[1]).forEach(([id, down, up]) => {
+  const k = $("#k-" + id), lit = k.querySelector("u");
+  tl.set(k, { y: 3 }, down); tl.set(lit, { opacity: 1 }, down);  // down on the frame, up a little softer
+  tl.set(k, { y: 0 }, up); tl.set(lit, { opacity: .45 }, up); tl.set(lit, { opacity: 0 }, up + .034);
+});
+focus(te, 36.8);
+cap(37, "And script all of it.", 1);
+cmd(36.9, TYPING.list, "rejig list-windows", [38.38, `{ "id": 4127, "app": "Issues",\n  "state": <em>"held"</em>, "display": <em>"Rejig Agents"</em> }`], 40.35);
+an(hand, 36.95, .2, { opacity: 0 }, "none");
 
-// ==== 38.5  home again, and the end
-cap(38.45, "");
-an(fw, 38.5, .5, at(L, DIM), "power3.inOut"); an(te, 38.4, .14, { opacity: 0, scale: .94 }, "power2.in"); go(br, 38.55, ARM, .4);
-an(agents, 38.6, .5, { x: 1980 }, "power3.in"); ["#mine-tag", "#agents-tag"].forEach(s => an($(s), 38.4, .2, { opacity: 0 }, "none"));
-tl.set(is, box(DIM), 39); Object.assign(last.get(is), box(DIM)); show(is, 39, 1); tl.set(is, { zIndex: 20 }, 39); tl.set(fly, { opacity: 0 }, 39);
-an(mine, 39, .5, HOME, "power3.inOut");
-gather(39.6);
-an($("#get"), 40.6, .5, { opacity: 1, y: 0 });
+// ==== 40.5  home again, and the end
+cap(40.45, ""); focus(ed, 40.4);
+an(fw, 40.5, .5, at(L, DIM), "power3.inOut"); an(te, 40.4, .14, { opacity: 0, scale: .94 }, "power2.in"); go(br, 40.55, ARM, .4);
+an(agents, 40.6, .5, { x: 1980 }, "power3.in"); ["#mine-tag", "#agents-tag"].forEach(s => an($(s), 40.4, .2, { opacity: 0 }, "none"));
+tl.set(is, box(DIM), 41); Object.assign(last.get(is), box(DIM)); show(is, 41, 1); tl.set(is, { zIndex: 20 }, 41); tl.set(fly, { opacity: 0 }, 41);
+an(mine, 41, .5, HOME, "power3.inOut");
+gather(41.6);
+an($("#get"), 42.6, .5, { opacity: 1, y: 0 });
 
-window.__film = { presses, cmds };
+window.__film = { presses };
 window.__timelines = window.__timelines || {};
 window.__timelines["root"] = tl;
 tl.seek(0);

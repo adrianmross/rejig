@@ -1,11 +1,15 @@
-# The film's score and effects, 44 s at 120 bpm. Needs numpy and scipy; see docs/launch-film.md.
-# Everything is made here, so there is nothing to license. Times match film.js.
+# The film's score and effects, 46 s at 120 bpm. Needs numpy and scipy; see docs/launch-film.md.
+# Music and effects are made here; the keys are recorded Cherry MX Browns (switches/, MIT, from Mechvibes).
+# Times match film.js, and typing comes from typing.js, so every letter on screen has its own key.
+import json
+import subprocess
 import sys
+from pathlib import Path
 import numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 from scipy.io import wavfile
 
-SR, DUR = 48000, 44
+SR, DUR = 48000, 46
 N = SR * DUR
 rng = np.random.default_rng(7)
 music, fx, wet = (np.zeros((N + SR * 4, 2)) for _ in range(3))
@@ -86,29 +90,48 @@ bar("E", 20, .8, 1, 1.0)
 # 21: desktops, wider and lighter
 bar("D", 21, .45, .6); bar("E", 23, .45, .6); bar("D", 25, .45, .6, 1.5)
 # 26.5: the agent
-for i, c in enumerate("FDAEFD"): bar(c, 26.5 + 2*i, .4 if i == 0 else .85, 1)
-chord("E", 38.5, 1.2, .13); put(fx, rise(1.2), 38.93, .11, 0, .2)
-name(39.6, 3.8)
+for i, c in enumerate("FDAEFAD"): bar(c, 26.5 + 2*i, .4 if i == 0 else .85, 1)
+chord("E", 40.5, 1.2, .13); put(fx, rise(1.2), 40.93, .11, 0, .2)
+name(41.6, 3.8)
 
-# the keys, and what they move
-def thock(t, g=.5):
-    put(fx, noise(.05, 1500, 5000, .007), t, g*1.1); put(fx, noise(.09, 160, 700, .02), t + .001, g*1.7)
-    put(fx, noise(.04, 2200, 6000, .006), t + .1, g*.4)
-for t in (4, 10.5, 11.25, 12, 13, 13.5, 15, 17.5, 18.25, 19, 20, 21.75): thock(t)
+# the keys: each one's own recording, the press bottoming out on the frame its letter appears, then its release
+HERE = Path(__file__).parent
+raw = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", str(HERE / "switches/sound.ogg"), "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
+                                   capture_output=True, check=True).stdout, np.float32).astype(float)
+CUT = json.loads((HERE / "switches/config.json").read_text())["definitions"]
+ACROSS = {c: i % 10 for i, c in enumerate("QWERTYUIOPASDFGHJKL;ZXCVBNM,./1234567890")}
+def switch(key, down, up, gain=.5, where=0.0):
+    pitch, loud = rng.uniform(.975, 1.025), gain * 10 ** (rng.normal(0, 1.2) / 20)
+    pan = where + ((ACROSS.get(key[-1], 5) - 4.5) / 4.5 * .22)
+    for (a, b), at, level in zip(CUT[key]["timing"], (down, up), (1, .42)):
+        x = raw[int(a * SR / 1000):int(b * SR / 1000)]
+        x = np.interp(np.arange(0, len(x) - 1, pitch), np.arange(len(x)), x)
+        x *= np.minimum(np.minimum(np.arange(len(x)) / 96, 1), np.arange(len(x))[::-1] / 480).clip(0, 1)
+        hit = int(np.argmax(np.abs(x)))
+        body = np.sqrt((x[max(0, hit - 240):hit + 1200] ** 2).mean())  # even out the takes by loudness, not by peak
+        put(fx, np.tanh(x / body * .16 * level * 1.4) / 1.4, max(0, at - hit / SR), loud, pan, .1)
+COMBOS = [(4, "KeyT"), (10.5, "ArrowRight"), (11.25, "ArrowDown"), (12, "ShiftLeft ArrowUp"), (13, "Equal"), (13.5, "Equal"), (15, "KeyD"),
+          (17.5, "KeyR"), (18.25, "KeyU"), (19, "KeyC"), (20, "KeyF"), (21.75, "Digit2")]
+for t, keys in COMBOS:
+    keys = ([] if t in (13, 13.5, 15) else ["ControlLeft"]) + ([] if t == 21.75 else ["AltLeft"]) + keys.split()
+    for i, k in enumerate(keys): switch(k, t - .034 * (len(keys) - 1 - i), t + .13 + .012 * i, .6 if i == len(keys) - 1 else .28)
+TYPING = json.loads((HERE / "typing.js").read_text().split("=", 1)[1].rstrip(" ;\n"))
+for part in TYPING.values():
+    for k, down, up in part["keys"]: switch(k, down, up, .4 if k in ("Enter", "Space") else .16 if k == "ShiftLeft" else .3, -.25)
 for t in (4, 12, 17.5, 18.25, 19, 20): put(fx, whoosh(.3, 500, 2400), t, .3, 0, .15)
 put(fx, whoosh(.55, 400, 1800), 21.75, .3, .2, .2); put(fx, whoosh(.55, 1800, 500), 23.2, .24); put(fx, whoosh(.55, 500, 2000), 25.7, .26)
 put(fx, pluck(hz("E5"), d=.16), 15.52, .24, .3, .3)
-put(fx, whoosh(.7, 400, 1500), 26.75, .25, .3, .2); put(fx, whoosh(.55, 600, 2800), 29.72, .36, .4, .3)
-for start, secs, n in ((28, 1.3, 26), (35.1, .4, 10)):
-    for i in range(n): put(fx, noise(.03, 1800, 6000, .005), start + secs*i/n + rng.uniform(0, .012), .22*rng.uniform(.7, 1.1), -.1)
-for i in range(38): put(fx, noise(.03, 1500, 4500, .005), 31 + i*.1 + rng.uniform(0, .02), .1, -.6)
-for i, n in enumerate(("A5", "B5", "C#6", "E6")): put(fx, bell(hz(n), 1.2, .25), 31.5 + i, .1, .5, .45)
-put(fx, pluck(hz("C#6"), d=.1), 35.6, .12, 0, .3); put(fx, whoosh(.55, 2400, 500), 38.5, .28, -.2, .2)
+put(fx, whoosh(.7, 400, 1500), 26.75, .25, .3, .2); put(fx, whoosh(.55, 600, 2800), 31.72, .36, .4, .3)
+for i, n in enumerate(("A5", "B5", "C#6", "E6")): put(fx, bell(hz(n), 1.2, .25), 33.5 + i, .1, .5, .45)
+put(fx, pluck(hz("C#6"), d=.1), 38.38, .12, 0, .3); put(fx, whoosh(.55, 2400, 500), 40.5, .28, -.2, .2)
 
 # the music dips a little under each press, so the keys read
 duck = np.ones(len(music))
 for t in (4, 10.5, 11.25, 12, 13, 13.5, 15, 17.5, 18.25, 19, 20, 21.75):
     i = int(t*SR); d = T(.25); duck[i:i + len(d)] = np.minimum(duck[i:i + len(d)], 1 - .35*np.exp(-d/.09))
+for part in TYPING.values():  # and steps back while someone types
+    a, b = part["at"][0], part["at"][-1]; x = np.arange(len(music)) / SR
+    duck *= 1 - .3 * np.clip(np.minimum(x - a + .25, b + .4 - x) / .25, 0, 1)
 t = T(1.8); room = rng.standard_normal((len(t), 2)) * np.exp(-t/.42)[:, None] * np.minimum(t/.012, 1)[:, None]
 room = sosfilt(butter(2, [250, 6500], "bandpass", fs=SR, output="sos"), room, axis=0); room /= np.sqrt((room**2).sum(0))
 mix = music*duck[:, None] + fx + .55*np.stack([fftconvolve(wet[:, c], room[:, c])[:len(wet)] for c in (0, 1)], 1)
