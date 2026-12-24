@@ -8,21 +8,26 @@ import TileCore
 enum Access {
   /// From macOS 27.3 it can be given for chosen apps only, and AXIsProcessTrusted is true of that too. These
   /// ask about every app; looked up by name, since the SDK of an older Xcode has not got them.
-  private static let everyApp: CFDictionary? = {
-    func constant(_ name: String) -> AnyObject? {
+  private static let everyApp: [String: Any] = {
+    func constant(_ name: String) -> String? {
       dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)?  // RTLD_DEFAULT
-        .assumingMemoryBound(to: Unmanaged<AnyObject>.self).pointee.takeUnretainedValue()
+        .assumingMemoryBound(to: Unmanaged<CFString>.self).pointee.takeUnretainedValue() as String?
     }
     guard let target = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
       let all = constant("kAXTrustedCheckTargetAllApplications")
-    else { return nil }
-    return [target: all] as NSDictionary
+    else { return [:] }  // without them the answer is AXIsProcessTrusted's
+    return [target: all]
   }()
 
   /// Whether Rejig may move every app's windows. A window manager with some of them is no use.
-  static var granted: Bool { everyApp.map { AXIsProcessTrustedWithOptions($0) } ?? AXIsProcessTrusted() }
+  static var granted: Bool { AXIsProcessTrustedWithOptions(everyApp as CFDictionary) }
   /// Allowed, but only for some apps.
   static var partial: Bool { !granted && AXIsProcessTrusted() }
+  /// Has macOS ask for it: for every app, or it would have nothing to ask someone who allowed a few.
+  static func request() {
+    let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    _ = AXIsProcessTrustedWithOptions(everyApp.merging([prompt: true]) { $1 } as CFDictionary)
+  }
 
   /// macOS 27.3 and later: added with the + under the list, which no longer takes a dropped icon.
   static let added = ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 3, patchVersion: 0))
@@ -34,7 +39,7 @@ enum Access {
   static var steps: String {
     if !added { return "Grant Access, then switch Rejig on in the list" }
     return partial
-      ? "Rejig is limited to chosen apps. Remove it with −, add it again with +,\nand choose Override System Protections"
+      ? "Rejig is limited to chosen apps. Remove it with −, then\nadd it with + and choose Override System Protections"
       : "Grant Access, click + under the list and pick Rejig,\nthen choose Override System Protections"
   }
 }
@@ -357,8 +362,7 @@ final class Onboarding: ObservableObject {
   /// no dialog at all, so the pane is opened too: either way the user has a switch to flip. A
   /// stale entry from an older signature can't sit "on" without trusting this binary.
   func requestAccessibility() {
-    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    _ = AXIsProcessTrustedWithOptions(opts)
+    Access.request()
     trusted = Access.granted
     if trusted {
       granted()
