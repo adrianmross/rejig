@@ -22,14 +22,19 @@ TOOLS = .build/artifacts/sparkle/Sparkle/bin
 
 .PHONY: app test smoke awkward install uninstall clean icon notarize release
 
+# what App Intents' processor reads afterwards: see Scripts/app-intents.sh
+CONST = -Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file \
+	-Xswiftc -Xfrontend -Xswiftc $(CURDIR)/Scripts/app-intents.json
+
 app:
-	swift build -c release
+	swift build -c release $(CONST)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS
 	cp .build/release/rejig $(APP)/Contents/MacOS/rejig
 	cp Info.plist $(APP)/Contents/Info.plist
 	mkdir -p $(APP)/Contents/Resources
 	cp Resources/AppIcon.icns Resources/Assets.car $(APP)/Contents/Resources/
+	Scripts/app-intents.sh $(APP)
 	mkdir -p $(APP)/Contents/Frameworks
 	cp -R .build/release/Sparkle.framework $(APP)/Contents/Frameworks/
 	install_name_tool -add_rpath @executable_path/../Frameworks $(APP)/Contents/MacOS/rejig

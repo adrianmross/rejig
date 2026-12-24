@@ -69,6 +69,23 @@ final class CommandTests: XCTestCase {
     XCTAssertEqual(m.found.map(\.id), ["Split right"])
   }
 
+  func testALauncherIsToldWhatToRun() {
+    let window = SearchItem(id: "window 3", title: "Notes", words: "", command: "reveal --window-id 42") {}
+    XCTAssertEqual(window.offer?["kind"] as? String, "window")
+    XCTAssertEqual(window.offer?["command"] as? String, "reveal --window-id 42")
+    XCTAssertNil(window.offer?["confirm"])
+    // no number yet: nothing a launcher could open it by
+    XCTAssertNil(item("a").offer)
+    let close = SearchItem(id: "c", title: "Close", isCommand: true, words: "", command: "close-all-windows-but-current") {}
+    XCTAssertEqual(close.offer?["confirm"] as? Bool, true)
+  }
+
+  func testSpotlightIsToldOnlyWhatChanged() {
+    let (add, remove) = Spotlight.change(["a": "1", "b": "1", "c": "1"], ["a": "1", "b": "2", "d": "1"])
+    XCTAssertEqual(add, ["b", "d"])
+    XCTAssertEqual(remove, ["c"])
+  }
+
   func testTheFindersDesktopIsNotAWindowToGoTo() {
     let display = CGRect(x: 0, y: 0, width: 1512, height: 982)
     func seen(_ f: CGRect, fullscreen: Bool = false, standard: Bool = false) -> Manager.Seen { (1, f, fullscreen, true, standard) }

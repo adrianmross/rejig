@@ -52,6 +52,9 @@ struct Config: Decodable {
   var launcher = "cmd-space"
   /// `search` opens Rejig's own panel. Off, it is left to the launcher; with no launcher either, its key is let go.
   var searchPanel = true
+  /// What Spotlight finds of Rejig's: "commands", "windows" (their titles too, which Spotlight then keeps
+  /// in its index on this Mac until they close), or "off".
+  var spotlight = "commands"
   /// Whether `search` has anything to open. Not a launcher on search's own key: that would press itself for ever.
   var searches: Bool {
     guard !searchPanel else { return true }
@@ -163,7 +166,7 @@ struct Config: Decodable {
   init() {}
 
   private enum Key: String, CodingKey { case gaps, float, tile, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
-    case style, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
+    case style, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, presets, drag, animate, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
   init(from decoder: Decoder) throws {
@@ -196,6 +199,7 @@ struct Config: Decodable {
     updates = try c.decodeIfPresent(Bool.self, forKey: .updates) ?? updates
     launcher = try c.decodeIfPresent(String.self, forKey: .launcher) ?? launcher
     searchPanel = try c.decodeIfPresent(Bool.self, forKey: .searchPanel) ?? searchPanel
+    spotlight = try c.decodeIfPresent(String.self, forKey: .spotlight) ?? spotlight
     presets = try c.decodeIfPresent([String: Modes].self, forKey: .presets) ?? presets
     float = try c.decodeIfPresent([String].self, forKey: .float) ?? float
     tile = try c.decodeIfPresent([String].self, forKey: .tile) ?? tile
