@@ -82,6 +82,10 @@ final class Spotlight {
     let files = Spotlight.files(wanted == "windows" ? search.items() : search.commands())
     guard files != there else { return }
     there = files
-    disk.async { Spotlight.write(files, to: Spotlight.folder) }
+    disk.async {
+      Spotlight.write(files, to: Spotlight.folder)
+      // told of it: Spotlight does not look into ~/Library by itself
+      _ = try? Process.run(URL(fileURLWithPath: "/usr/bin/mdimport"), arguments: ["-i", Spotlight.folder.path])
+    }
   }
 }
