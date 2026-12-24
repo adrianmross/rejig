@@ -51,7 +51,7 @@ public struct FuzzyQuery {
       .map(\.item)
   }
 
-  private static let hit = 16, start = 10, run = 12, far = -10_000
+  private static let hit = 16, start = 12, run = 12, far = -10_000
 
   /// The best way to lay `word` over the text, one row per letter: `ends[j]` is the best score with the
   /// letters so far placed and the last of them at `j`.
