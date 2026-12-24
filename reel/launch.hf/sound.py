@@ -70,15 +70,16 @@ for t, n, p in ((0, "A4", 0), (.5, "G#4", -.4), (1, "D5", .4), (1.5, "D#5", -.3)
     put(fx, pluck(hz(n), d=.16), t + .02, .3, p, .3); put(fx, noise(.05, 500, 2500, .014), t + .02, .3, p)
 put(fx, rise(1), 3, .13, 0, .2)
 bar("A", 4)
-put(fx, bell(hz("A5")), 4.3, .1, 0, .5)
-# 6: the name. Each tile of the icon is a note, as in the first film's intro
+# 6: the name, first time: the beat carries straight on under it
+bar("F", 6); bar("E", 8)
+put(fx, whoosh(.7, 400, 2600), 6, .3, 0, .2)
+put(fx, whoosh(.55, 2400, 500), 9.2, .28, 0, .2)
+# and at the end, where each tile of the icon is a note
 def name(t, hold):
     for c, tt, g in (("A", t, .17),): chord(c, tt, hold, g)
     put(fx, whoosh(.7, 400, 2600), t, .3, 0, .2)
     for dt, n, p in ((.52, "A4", -.3), (.6, "C#5", .3), (.68, "E5", .2), (.8, "A5", 0)): put(music, bell(hz(n), 3, .8), t + dt, .17, p, .6)
     put(music, kick(), t + .55, .55); put(music, bass(hz("A2")/2, 1.0), t + .55, .3)
-name(6, 3)
-put(fx, whoosh(.55, 2400, 500), 9.2, .28, 0, .2); put(fx, rise(.7), 9.3, .08)
 # 10 to 21: the keyboard
 for i, c in enumerate("AFDEA"): bar(c, 10 + 2*i, 1, 1)
 bar("E", 20, .8, 1, 1.0)
