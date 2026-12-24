@@ -2,6 +2,22 @@ import ServiceManagement
 import SwiftUI
 import TileCore
 
+/// Tabs that fit the window to the page, as Safari's and Mail's settings do.
+private final class Tabs: NSTabViewController {
+  /// General is short; the rest scroll.
+  static func height(_ tab: String?) -> CGFloat { tab == "General" ? 500 : 600 }
+
+  override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
+    super.tabView(tabView, didSelect: item)
+    guard let w = view.window, w.isVisible else { return }
+    var f = w.frame
+    let more = Tabs.height(item?.label) - w.contentLayoutRect.height
+    f.origin.y -= more  // the top edge stays where it is
+    f.size.height += more
+    w.setFrame(f, display: true, animate: true)
+  }
+}
+
 /// A window over the same config.json: each control writes only the key it
 /// changes and reloads, so the file stays hand-editable.
 final class Settings {
@@ -10,7 +26,7 @@ final class Settings {
   func show(_ tab: String = "General") {
     window?.close()
     // toolbar tabs, the way macOS's own settings windows have them
-    let tabs = NSTabViewController()
+    let tabs = Tabs()
     tabs.tabStyle = .toolbar
     let names = [
       ("General", "gearshape"), ("Appearance", "paintbrush"), ("Keybindings", "keyboard"),
@@ -31,7 +47,7 @@ final class Settings {
     let w = NSWindow(contentViewController: tabs)
     // resizable in height, for the long list of keys; that is also what makes it a window the focus keys reach
     w.styleMask = [.titled, .closable, .resizable]
-    w.setContentSize(NSSize(width: 560, height: 600))
+    w.setContentSize(NSSize(width: 560, height: Tabs.height(names[tabs.selectedTabViewItemIndex].0)))
     w.contentMinSize = NSSize(width: 560, height: 400)
     w.contentMaxSize = NSSize(width: 560, height: 2000)
     w.toolbarStyle = .preference
@@ -117,10 +133,10 @@ private struct SettingsView: View {
 
   @ViewBuilder private var advanced: some View {
     Section("Motion") {
-      Picker("Windows glide", selection: setting("pace", config.pace)) {
-        Text("Quickly").tag("quick")
-        Text("Normally").tag("normal")
-        Text("Slowly").tag("slow")
+      Picker("Glide speed", selection: setting("pace", config.pace)) {
+        Text("Quick").tag("quick")
+        Text("Normal").tag("normal")
+        Text("Slow").tag("slow")
       }
       .disabled(!config.animate)
     }
@@ -135,11 +151,11 @@ private struct SettingsView: View {
       }
     }
     Section("Snapping") {
-      Toggle("Tap the trackpad when a window dragged to an edge will snap", isOn: setting("haptics", config.haptics))
+      Toggle("Trackpad feedback at a screen edge", isOn: setting("haptics", config.haptics))
         .disabled(!config.edgeSnap)
-      Toggle("A snapped window dragged away takes back its size", isOn: setting("restoreOnDrag", config.restoreOnDrag))
-      Toggle("Snapping to a half again goes on to two thirds, then a third", isOn: setting("cycle", config.cycle))
-      Toggle("The pointer goes with a window sent to another display", isOn: setting("cursorFollows", config.cursorFollows))
+      Toggle("Restore a window's size when it is dragged away", isOn: setting("restoreOnDrag", config.restoreOnDrag))
+      Toggle("Repeat a half to go on to two thirds, then a third", isOn: setting("cycle", config.cycle))
+      Toggle("Move the pointer with a window sent to another display", isOn: setting("cursorFollows", config.cursorFollows))
       Stepper(
         config.stageStrip > 0
           ? "Room kept for Stage Manager's strip: \(Int(config.stageStrip))" : "Room kept for Stage Manager's strip: none",
@@ -154,7 +170,7 @@ private struct SettingsView: View {
         }
         Toggle("Icon beside the numbers", isOn: setting("menuBarIcon", config.menuBarIcon))
           .disabled(config.menuBar == "icon")
-        Toggle("Fill behind the focused number while its window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
+        Toggle("Highlight the focused number while its window is tiled", isOn: setting("menuBarTiled", config.menuBarTiled))
           .help("The focused display's number is cut out of a filled square while its window is in the layout, and plain while it floats")
         LabeledContent("Looks like") {
           let numbers = ["all": "3|2*|5", "focused": "2"][config.menuBar] ?? ""
@@ -193,7 +209,7 @@ private struct SettingsView: View {
     }
     Section("Terminals") {
       Toggle(isOn: setting("rex", config.rex)) {
-        Text("Say when a Rex terminal needs you")
+        Text("Show when a Rex terminal needs you")
         let key = config.key("main", ["attend"]).map { " \(glyphs($0)) goes to it." } ?? ""
         Text("One that is blocked, failed or done puts a dot and its workspace in the menu bar.\(key)")
       }
