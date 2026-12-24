@@ -73,7 +73,20 @@ final class SearchPanel {
     if let v = (manager.lastScreen ?? NSScreen.main)?.visibleFrame {
       p.setFrameOrigin(CGPoint(x: v.midX - p.frame.width / 2, y: v.maxY - v.height * 0.18 - p.frame.height))
     }
+    let fresh = !p.isVisible, still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    p.alphaValue = fresh && !still ? 0 : 1
     p.makeKeyAndOrderFront(nil)
+    if fresh, !still {
+      // up into place, as the film's words come: quickly enough not to be waited for
+      let at = p.frame
+      p.setFrame(at.offsetBy(dx: 0, dy: -14), display: true)
+      NSAnimationContext.runAnimationGroup { c in
+        c.duration = 0.18
+        c.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+        p.animator().alphaValue = 1
+        p.animator().setFrame(at, display: true)
+      }
+    }
     if monitor == nil {
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] in self.key($0) ? nil : $0 }
     }
@@ -141,8 +154,8 @@ final class SearchPanel {
 
   // MARK: what there is to find
 
-  /// Every window Rejig knows of, the last used first and the one in front last, then those on
-  /// other desktops it has not met.
+  /// Every window Rejig knows of, the last used first, then those on other desktops it has not met,
+  /// and the one in front last.
   private func windows(_ list: [ServerWindow], titles: [Int: String], front: Int?) -> [SearchItem] {
     let there = Set(list.map(\.number))
     let rank = Dictionary(manager.recent.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
@@ -150,27 +163,30 @@ final class SearchPanel {
     let desktops = Set(manager.cache.values.joined().filter { Manager.isDesktop($0, displays) }.map(\.id))
     let known = manager.wins.keys.filter { id in !desktops.contains(id) && manager.numbers[id].map(there.contains) ?? true }
       .sorted { a, b in
-        if (a == front) != (b == front) { return b == front }
         let (x, y) = (rank[a] ?? .max, rank[b] ?? .max)
         return x != y ? x < y : a < b
       }
+    var last: [SearchItem] = []  // the window you are in: at the very end, after even those not met
     func item(_ id: String, _ app: String, _ title: String, _ pid: pid_t, _ n: Int?, _ act: @escaping () -> Void) -> SearchItem {
       SearchItem(
         id: id, title: title.isEmpty ? app : title,
         detail: [title.isEmpty ? "" : app, n.map { "Workspace \($0)" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
         icon: NSRunningApplication(processIdentifier: pid)?.icon, words: "\(app) \(title)", act: act)
     }
-    return known.compactMap { id in
+    let met = known.compactMap { id -> SearchItem? in
       guard let w = manager.wins[id] else { return nil }
       let number = manager.numbers[id]
       let n = number.flatMap { manager.spaces.desktop(of: $0) } ?? manager.desktop[id]
-      return item("window \(id)", manager.names[id] ?? "", titles[id] ?? "", w.pid, n) { manager.reveal(id, number: number) }
+      let it = item("window \(id)", manager.names[id] ?? "", titles[id] ?? "", w.pid, n) { manager.reveal(id, number: number) }
+      if id == front { last = [it] }
+      return id == front ? nil : it
     }
+    return met
       + manager.unmet(list, besides: Set(manager.numbers.values)).compactMap { w in
         // not on a desktop: an app's leftovers, kept but never shown
         guard let n = manager.spaces.desktop(of: w.number), !manager.spaces.shown.values.contains(n) else { return nil }
         return item("number \(w.number)", w.owner, w.title, w.pid, n) { manager.reveal(nil, number: w.number) }
-      }
+      } + last
   }
 
   private func commands() -> [SearchItem] {
@@ -201,6 +217,8 @@ struct SearchView: View {
   @ObservedObject var model: SearchModel
   let choose: () -> Void
   @FocusState private var typing: Bool
+  @Namespace private var rows
+  @Environment(\.accessibilityReduceMotion) private var still
 
   var body: some View {
     VStack(spacing: 0) {
@@ -208,7 +226,7 @@ struct SearchView: View {
         Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
         TextField("Search windows and commands", text: $model.query).textFieldStyle(.plain).focused($typing)
       }
-      .font(.system(size: 20))
+      .font(.system(size: 21, weight: .medium, design: .rounded))
       .padding(.horizontal, 18)
       .frame(height: 56)
       Divider()
@@ -225,9 +243,13 @@ struct SearchView: View {
       }
     }
     .frame(width: 620, height: 420)
-    .background(.regularMaterial)
-    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.primary.opacity(0.12)))
+    // the welcome's night blue, over a little of what is behind
+    .background(navy.opacity(0.82))
+    .background(.ultraThinMaterial)
+    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.16), lineWidth: 1.5))
+    .environment(\.colorScheme, .dark)
+    .animation(still ? nil : .easeOut(duration: 0.12), value: model.selected)
     .onAppear { typing = true }
   }
 
@@ -242,7 +264,7 @@ struct SearchView: View {
         }
       }
       .frame(width: 22, height: 22)
-      Text(item.title).lineLimit(1).truncationMode(.middle)
+      Text(item.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 12)
       Text(item.detail).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary).lineLimit(1).fixedSize()
       if item.isCommand {  // a column of its own, so what is beside it lines up
@@ -253,7 +275,11 @@ struct SearchView: View {
     .foregroundStyle(on ? Color.white : .primary)
     .padding(.horizontal, 10)
     .frame(height: 36)
-    .background(on ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+    .background {
+      if on {  // one highlight, which slides from row to row
+        RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.accentColor).matchedGeometryEffect(id: "on", in: rows)
+      }
+    }
     .contentShape(Rectangle())
     .onTapGesture {
       model.selected = item.id

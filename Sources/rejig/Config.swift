@@ -43,7 +43,7 @@ struct Config: Decodable {
   var stageStrip: CGFloat = 0
   /// Look daily for a newer release and install it when Rejig next quits.
   var updates = true
-  /// Glide floating windows to where the snap keys send them, instead of jumping.
+  /// Glide windows to their places, tiled and floating, instead of jumping. Off too with macOS's Reduce Motion.
   var animate = true
   /// Tiled windows: "highlight" draws borders, "shadow" a glow round the focused one, "plain" nothing.
   var style = "highlight"
@@ -60,14 +60,18 @@ struct Config: Decodable {
   struct Border: Decodable, Equatable {
     var active = "#E1E3E4"
     var inactive = "#494D64"
+    /// Outline the other tiled windows too, in `inactive`, not only the focused one.
+    var others = false
     var width: CGFloat = 5
 
     init() {}
-    private enum Key: String, CodingKey { case active, inactive, width }
+    private enum Key: String, CodingKey { case active, inactive, others, width }
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: Key.self)
       active = try c.decodeIfPresent(String.self, forKey: .active) ?? active
       inactive = try c.decodeIfPresent(String.self, forKey: .inactive) ?? inactive
+      // a file from before this switch that chose their colour wants them drawn
+      others = try c.decodeIfPresent(Bool.self, forKey: .others) ?? c.contains(.inactive)
       width = try c.decodeIfPresent(CGFloat.self, forKey: .width) ?? width
     }
 

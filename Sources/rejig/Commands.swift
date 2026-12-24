@@ -22,7 +22,13 @@ extension Manager {
     var waiting: [pid_t: [Int: CGRect]] = [:]
     for (id, f) in frames { if let pid = wins[id]?.pid { waiting[pid, default: [:]][id] = f } }
     var out: [CGWindowID: Int] = [:]
-    for w in list where w.layer == 0 {
+    // one on its way is somewhere else by the time it is looked for: known by the number it had
+    for (id, w) in wins where motion.target(w) != nil {
+      guard let n = numbers[id] else { continue }
+      out[n] = id
+      waiting[w.pid]?[id] = nil
+    }
+    for w in list where w.layer == 0 && out[w.number] == nil {
       guard let id = waiting[w.pid]?.first(where: { $0.value.near(w.frame, 2) })?.key else { continue }
       out[w.number] = id
       waiting[w.pid]?[id] = nil
@@ -34,7 +40,7 @@ extension Manager {
   func window(_ number: CGWindowID) -> Int? {
     if let id = numbers.first(where: { $0.value == number })?.key, let w = wins[id], !silent.contains(w.pid),
       let there = ServerWindow.list(.optionIncludingWindow, number).first, there.pid == w.pid,
-      w.frame?.near(there.frame, 2) == true
+      motion.target(w) != nil || w.frame?.near(there.frame, 2) == true
     {
       return id
     }
@@ -100,14 +106,14 @@ extension Manager {
 
   /// Takes window `id` to desktop `n`; `then` hears nil, or why it did not get there.
   func carry(_ id: Int, to n: Int, then: @escaping (String?) -> Void) {
-    guard let w = wins[id], let f = w.frame else { return then("no such window") }
+    guard let w = wins[id], let f = bound(w) else { return then("no such window") }
     let here = NSScreen.holding(f)
     if let here, spaces.shown[here] == n { return then(nil) }  // already there
     if let there = spaces.shown.first(where: { $0.value == n })?.key {
       // showing on another display: no Space has to change, the window is just put there
       let u = usable(there)
       let size = CGSize(width: min(f.width, u.width), height: min(f.height, u.height))
-      w.setFrame(CGRect(x: u.midX - size.width / 2, y: u.midY - size.height / 2, width: size.width, height: size.height))
+      motion.place(w, CGRect(x: u.midX - size.width / 2, y: u.midY - size.height / 2, width: size.width, height: size.height))
       desktop[id] = n
       everything = true
       schedule()
@@ -126,7 +132,7 @@ extension Manager {
       let started = self.spaces.carry(w.frame ?? f, to: n) { moved in
         if moved {
           self.desktop[id] = n
-          w.setFrame(f)  // the carry dragged it a little: back to the frame it had
+          self.motion.place(w, f)  // the carry dragged it a little: back to the frame it had
         }
         then(moved ? nil : "the window did not go to workspace \(n)")
       }
@@ -234,7 +240,7 @@ extension Manager {
         json(
           rects.compactMap { id, r -> [String: Any]? in
             guard let n = fresh[id] ?? numbers[id] else { return nil }
-            let m = markAt[id] ?? r
+            let m = wins[id].flatMap(motion.at) ?? markAt[id] ?? r
             return ["id": Int(n), "x": m.minX, "y": m.minY, "w": m.width, "h": m.height]
           }
             // and what is known of every window, for when the two disagree
@@ -345,6 +351,7 @@ extension Manager {
       {
         break
       }
+      if let w = wins[id] { motion.stop(w) }
       ignored[id] = flags["--by"] ?? flags["--rex-session"].map { "Rex session \($0)" } ?? process
       // the hold ends with whoever asked for it: a process, or a Rex session
       let letGo = { [unowned self] in
@@ -402,7 +409,7 @@ extension Manager {
           let size = CGSize(width: min(f.width, area.width - 80), height: min(f.height, area.height - 80))
           let step = CGFloat(parked.count - 1) * 30
           lastLayout = Date()
-          w.setFrame(CGRect(origin: CGPoint(x: area.minX + 40 + step, y: area.minY + 40 + step), size: size))
+          motion.place(w, CGRect(origin: CGPoint(x: area.minX + 40 + step, y: area.minY + 40 + step), size: size))
           schedule()
           onChange()
           reply(true, "")
@@ -476,7 +483,8 @@ extension Manager {
       spaces.refresh()
       let known = wins.keys.sorted().filter { numbers[$0] != nil || !silent.contains(wins[$0]!.pid) }.map { id -> [String: Any] in
         let w = wins[id]!
-        let f = silent.contains(w.pid) ? cache[w.pid]?.first { $0.id == id }?.frame : details[id]?.frame
+        // where it is bound, if on its way: a script that asks right after a move means that
+        let f = motion.target(w) ?? (silent.contains(w.pid) ? cache[w.pid]?.first { $0.id == id }?.frame : details[id]?.frame)
         return [
           "id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? "",
           "title": details[id]?.title ?? "",
@@ -522,10 +530,9 @@ extension Manager {
       trees.values.forEach { $0.remove(id) }
       // a window still opening, or a display only just connected, can ignore the first write: try a few times
       result = nil
-      glides[w] = nil
       func attempt(_ left: Int) {
         lastLayout = Date()
-        w.setFrame(r)
+        motion.place(w, r)
         guard let got = w.frame, !got.near(r, 2) else {
           schedule()
           return reply(true, "")
@@ -652,8 +659,7 @@ extension Manager {
         r = CGRect(
           x: into.minX + (f.minX - from.minX) * sx, y: into.minY + (f.minY - from.minY) * sy, width: f.width * sx,
           height: f.height * sy)
-        glides[w] = nil
-        w.setFrame(r)
+        motion.place(w, r)
         schedule()
       }
       if config.cursorFollows { CGWarpMouseCursorPosition(r.centre) }
@@ -744,40 +750,18 @@ extension Manager {
     }
   }
 
-  /// Moves a floating window to `to` over a few frames, the way macOS's own tiling does.
+  /// Moves a floating window to `to`, its mark with it, the way tiles go to theirs.
   func glide(_ w: Win, from: CGRect, to: CGRect) {
-    guard config.animate else {
-      w.setFrame(to)
+    guard gliding else {
+      motion.place(w, to)
       return drawBorders()
     }
-    borders.dim()  // the mark waits for the window to arrive rather than chase it
-    // a second key before the first has played out: this takes over from where that one has got to
-    glideTurn += 1
-    let turn = glideTurn, start = Date(), from = glides[w]?.at ?? from
-    glides[w] = (turn, from, to)
-    // by the clock, one frame asked for after the last was taken: a slow app gets fewer, not a late pile of them
-    func step() {
-      guard let now = glides[w], now.turn == turn else { return }
-      lastLayout = Date()  // these are our writes, not the user's
-      let t = CGFloat(min(1, Date().timeIntervalSince(start) / 0.1))
-      guard t < 1 else {
-        glides[w] = nil
-        w.setFrame(to)
-        return DispatchQueue.main.async { self.drawBorders() }  // the mark follows the window
-      }
-      let eased = 1 - pow(1 - t, 3)
-      let r = CGRect(
-        x: from.minX + (to.minX - from.minX) * eased, y: from.minY + (to.minY - from.minY) * eased,
-        width: from.width + (to.width - from.width) * eased, height: from.height + (to.height - from.height) * eased)
-      w.setFrame(r, from: now.at)
-      glides[w]?.at = r
-      DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60, execute: step)
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60, execute: step)
+    motion.go(w, from: from, to: to, length: 0.34) { _ in self.drawBorders() }
+    drawBorders()
   }
 
   /// Where a window is, or is on its way to: the next key counts from there.
-  func bound(_ w: Win) -> CGRect? { glides[w]?.to ?? w.frame }
+  func bound(_ w: Win) -> CGRect? { motion.target(w) ?? w.frame }
 
   /// Below the menu bar and clear of the Dock; and of Stage Manager's strip, when asked and it is showing.
   func workArea(_ screen: NSScreen) -> CGRect {

@@ -353,7 +353,7 @@ final class Onboarding: ObservableObject {
   }
 }
 
-private let navy = Color(red: 0.05, green: 0.06, blue: 0.1)
+let navy = Color(red: 0.05, green: 0.06, blue: 0.1)
 
 private struct WelcomeView: View {
   @ObservedObject var o: Onboarding
