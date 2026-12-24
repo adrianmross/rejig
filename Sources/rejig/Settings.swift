@@ -84,7 +84,7 @@ private struct SettingsView: View {
     Section {
       Toggle(isOn: setting("menuBarShown", config.menuBarShown)) {
         Text("Show Rejig in the menu bar")
-        if !config.menuBarShown { Text("Open Rejig from Spotlight or your launcher to see its menu. The count of what needs you is hidden too.") }
+        if !config.menuBarShown { Text("Open Rejig from Spotlight or your launcher to see its menu. The mark for what needs you is hidden too.") }
       }
       Toggle("Start at login", isOn: $login)
         .onChange(of: login) { on in
