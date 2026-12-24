@@ -522,6 +522,7 @@ extension Manager {
       trees.values.forEach { $0.remove(id) }
       // a window still opening, or a display only just connected, can ignore the first write: try a few times
       result = nil
+      glides[w] = nil
       func attempt(_ left: Int) {
         lastLayout = Date()
         w.setFrame(r)
@@ -630,7 +631,7 @@ extension Manager {
       if r.width >= 200, r.height >= 150 { glide(w, from: f, to: r) }
     case "move-to-display":
       // next or prev, left to right and round again
-      guard let id, let w = wins[id], let f = w.frame else { break }
+      guard let id, let w = wins[id], let f = bound(w) else { break }
       let screens = NSScreen.screens.filter { !unmanaged($0) }.sorted { $0.frame.minX < $1.frame.minX }
       guard screens.count > 1, let i = screens.firstIndex(where: { $0.axFrame.contains(f.centre) })
       else {
@@ -651,6 +652,7 @@ extension Manager {
         r = CGRect(
           x: into.minX + (f.minX - from.minX) * sx, y: into.minY + (f.minY - from.minY) * sy, width: f.width * sx,
           height: f.height * sy)
+        glides[w] = nil
         w.setFrame(r)
         schedule()
       }
