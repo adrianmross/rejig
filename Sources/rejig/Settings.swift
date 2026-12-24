@@ -56,6 +56,7 @@ private struct SettingsView: View {
   @State private var wasPaused = false
   @State private var linked: Bool?  // edge gaps change together; nil until touched: linked when they are equal
   @State private var presetName = ""
+  @State private var query = ""  // narrows the list of shortcuts
   @State private var login = SMAppService.mainApp.status == .enabled
 
   var body: some View {
@@ -71,6 +72,8 @@ private struct SettingsView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .onAppear { config = Config.load().0 }  // another tab may have changed it
     .onDisappear(perform: stop)
+    // closing the window is no disappearance, and would leave a recording on and every key paused
+    .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in stop() }
   }
 
   // MARK: General
@@ -97,10 +100,23 @@ private struct SettingsView: View {
         Text("Floats it where you left it").tag("float")
         Text("Adjusts the layout").tag("adjust")
       }
-      Toggle("Glide floating windows into place", isOn: setting("animate", config.animate))
-      Picker("After a split", selection: setting("launcher", config.launcher)) {
-        Text("Open the launcher (⌘Space)").tag("cmd-space")
-        Text("Wait for a window").tag("none")
+      Toggle("Glide windows into place", isOn: setting("animate", config.animate))
+    }
+    Section("Search") {
+      Toggle(isOn: setting("searchPanel", config.searchPanel)) {
+        Text("Use Rejig's search panel")
+        let key = config.key("main", ["search"]).map { " with \(glyphs($0))" } ?? ""
+        Text("Finds any window or command\(key). Off, that opens your launcher instead.")
+      }
+      Picker(selection: setting("launcher", config.launcher)) {
+        Text("⌘Space").tag("cmd-space")
+        Text("⌥Space").tag("alt-space")
+        // any other keys, from the file
+        if !["cmd-space", "alt-space", "none"].contains(config.launcher) { Text(glyphs(config.launcher)).tag(config.launcher) }
+        Text("None").tag("none")
+      } label: {
+        Text("Launcher")
+        Text("The keys that open Ferrocast, Raycast or Spotlight. Rejig presses them after a split too, to pick the new window.")
       }
     }
     Section("Snapping") {
@@ -189,7 +205,7 @@ private struct SettingsView: View {
             save { $0["style"] = style }
           } label: {
             VStack(spacing: 6) {
-              StyleThumb(style: style, colour: active)
+              StyleThumb(style: style, colour: active, others: config.border.others)
                 .overlay(
                   RoundedRectangle(cornerRadius: 8)
                     .stroke(Color.accentColor, lineWidth: config.style == style ? 2.5 : 0))
@@ -202,7 +218,7 @@ private struct SettingsView: View {
       .frame(maxWidth: .infinity)
     }
     Section("Spacing") {
-      Blueprint(gaps: config.gaps, border: config.border.width, style: config.style, colour: active)
+      Blueprint(gaps: config.gaps, border: config.border.width, others: config.border.others, style: config.style, colour: active)
         .frame(height: 210)
       Stepper(
         "Between windows: \(Int(config.gaps.inner))", value: nested("gaps", ["inner"], config.gaps.inner), in: 0...60)
@@ -223,7 +239,10 @@ private struct SettingsView: View {
           "\(config.style == "shadow" ? "Shadow size" : "Border width"): \(Int(config.border.width))", value: nested("border", ["width"], config.border.width),
           in: 1...12)
         ColorPicker("Focused window", selection: colour("active", config.border.activeColor), supportsOpacity: false)
+        Toggle("Outline other tiled windows too", isOn: nested("border", ["others"], config.border.others))
+          .disabled(config.style != "highlight")
         ColorPicker("Other windows", selection: colour("inactive", config.border.inactiveColor), supportsOpacity: false)
+          .disabled(config.style != "highlight" || !config.border.others)
         Stepper(
           "Accordion peek: \(Int(config.gaps.accordion))", value: nested("gaps", ["accordion"], config.gaps.accordion),
           in: 0...120, step: 5)
@@ -281,12 +300,32 @@ private struct SettingsView: View {
         if saved.contains(config.keys) { Button("Delete") { deletePreset(config.keys) } }
       }
     }
-    let main = commands("main")
+    Section { TextField("Find a shortcut", text: $query, prompt: Text("name or keys")) }
+    let wanted = FuzzyQuery(query)
+    if wanted.isEmpty { everyShortcut } else { shortcuts(wanted) }
+  }
+
+  /// The shortcuts that match, best first, in one list whatever their group or mode.
+  @ViewBuilder private func shortcuts(_ wanted: FuzzyQuery) -> some View {
+    let all = ["main", "service"].flatMap { mode in
+      config.commands(mode).map { (id: "\(mode)/\($0)", mode: mode, cmds: $0) }
+    }
+    let found = wanted.rank(all) { item in
+      let key = config.key(item.mode, item.cmds)
+      return Searchable("\(title(item.cmds)) \(category(item.cmds)) \(key ?? "") \(item.mode == "service" ? "service" : "")")
+    }
+    Section(found.isEmpty ? "Nothing matches" : "Matches") {
+      ForEach(found, id: \.id) { row($0.mode, $0.cmds) }
+    }
+  }
+
+  @ViewBuilder private var everyShortcut: some View {
+    let main = config.commands("main")
     ForEach(["Focus", "Move", "Snap", "Split", "Workspaces", "Layout"], id: \.self) { group in
       Section(group) { ForEach(main.filter { category($0) == group }, id: \.self) { row("main", $0) } }
     }
-    Section("Service mode \(serviceGlyph), after \(glyphs(key("main", ["mode service"])))") {
-      ForEach(commands("service"), id: \.self) { row("service", $0) }
+    Section("Service mode \(serviceGlyph), after \(glyphs(config.key("main", ["mode service"])))") {
+      ForEach(config.commands("service"), id: \.self) { row("service", $0) }
     }
   }
 
@@ -322,7 +361,7 @@ private struct SettingsView: View {
     let id = "\(mode)/\(cmds)"
     let bound = (config.modes[mode] ?? [:]).filter { $0.value == cmds }.keys
     return LabeledContent {
-      Button(recording == id ? "Press keys…  Esc cancels" : glyphs(key(mode, cmds))) { record(id, mode, cmds) }
+      Button(recording == id ? "Press keys…  Esc cancels" : glyphs(config.key(mode, cmds))) { record(id, mode, cmds) }
       Button {
         save { json in
           var modes = json["modes"] as? [String: [String: [String]]] ?? [:]
@@ -342,20 +381,6 @@ private struct SettingsView: View {
         Text(title(cmds))
       }
     }
-  }
-
-  /// Every command any preset or the file binds, including ones left without a key.
-  private func commands(_ mode: String) -> [[String]] {
-    let tables = [Config.defaultModes("macos"), Config.defaultModes(config.keys, config.presets), config.modes]
-    // and the ones no preset gives a key
-    let unbound = ["snap almost-maximize", "snap maximize-height", "stack next", "stack prev", "snap left-half",
-      "snap right-half", "snap top-half", "snap bottom-half"].map { [$0] }
-    let all = tables.flatMap { Array(($0[mode] ?? [:]).values) } + (mode == "main" ? unbound : [])
-    return Set(all.filter { !$0.isEmpty }).sorted { title($0).localizedStandardCompare(title($1)) == .orderedAscending }
-  }
-
-  private func key(_ mode: String, _ cmds: [String]) -> String? {
-    config.modes[mode]?.filter { $0.value == cmds }.keys.min()
   }
 
   private func record(_ id: String, _ mode: String, _ cmds: [String]) {
@@ -428,7 +453,7 @@ private struct SettingsView: View {
     } footer: {
       Text(
         "A floating app stays out of the layout. A tiling app always joins it, even when new windows float. "
-          + "Any single window can be switched with \(glyphs(key("main", ["layout floating tiling"]))).")
+          + "Any single window can be switched with \(glyphs(config.key("main", ["layout floating tiling"]))).")
     }
   }
 
@@ -503,12 +528,13 @@ private struct SettingsView: View {
 private struct StyleThumb: View {
   let style: String
   let colour: Color
+  let others: Bool
 
   var body: some View {
     HStack(spacing: 5) {
       pane.overlay(RoundedRectangle(cornerRadius: 4).stroke(colour, lineWidth: style == "highlight" ? 2 : 0))
         .shadow(color: style == "shadow" ? colour : .clear, radius: 5)
-      pane.overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray, lineWidth: style == "highlight" ? 1 : 0))
+      pane.overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.gray, lineWidth: style == "highlight" && others ? 1 : 0))
     }
     .padding(10)
     .frame(width: 130, height: 78)
@@ -523,6 +549,7 @@ private struct StyleThumb: View {
 private struct Blueprint: View {
   let gaps: Gaps
   let border: CGFloat
+  let others: Bool
   let style: String
   let colour: Color
 
@@ -554,7 +581,7 @@ private struct Blueprint: View {
           }
         }
         ctx.fill(path, with: .color(Color(white: 0.3)))
-        if style == "highlight" {
+        if style == "highlight", focused || others {
           ctx.stroke(path, with: .color(focused ? colour : .gray), lineWidth: max(1.5, border * 0.5))
         }
         for (n, dot) in [Color.red, .yellow, .green].enumerated() {
@@ -589,7 +616,7 @@ private struct Blueprint: View {
 
 private func category(_ cmds: [String]) -> String {
   switch cmds[0].split(separator: " ").first.map(String.init) ?? "" {
-  case "focus", "stack": return "Focus"
+  case "focus", "stack", "search": return "Focus"
   case "move", "move-to-display": return "Move"
   case "snap": return "Snap"
   case "split", "join-with": return "Split"
@@ -599,12 +626,37 @@ private func category(_ cmds: [String]) -> String {
   }
 }
 
+extension Config {
+  /// Commands worth offering that no preset gives a key.
+  static let unbound =
+    [
+      "almost-maximize", "maximize-height", "maximize-width", "reasonable-size", "left-half", "right-half", "top-half",
+      "bottom-half", "first-fourth", "second-fourth", "third-fourth", "last-fourth", "top-left-sixth", "top-center-sixth",
+      "top-right-sixth", "bottom-left-sixth", "bottom-center-sixth", "bottom-right-sixth",
+    ].map { "snap \($0)" } + ["stack next", "stack prev", "minimize"]
+
+  /// Every command any preset or the file binds in a mode, including ones left without a key.
+  func commands(_ mode: String) -> [[String]] {
+    let tables = [Config.defaultModes("macos"), Config.defaultModes(keys, presets), modes]
+    let all = tables.flatMap { Array(($0[mode] ?? [:]).values) } + (mode == "main" ? Config.unbound.map { [$0] } : [])
+    return Set(all.filter { !$0.isEmpty }).map { (cmds: $0, title: title($0)) }
+      .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }.map(\.cmds)
+  }
+
+  func key(_ mode: String, _ cmds: [String]) -> String? {
+    modes[mode]?.filter { $0.value == cmds }.keys.min()
+  }
+}
+
 /// A command in plain words, e.g. "move-node-to-workspace 3" -> "Move window to workspace 3".
 func title(_ cmds: [String]) -> String {
   let a = cmds[0].split(separator: " ").map(String.init)
   let last = a.last ?? ""
   switch a[0] {
   case "focus": return "Focus \(last)"
+  case "search": return "Search windows and commands"
+  case "settings": return "Settings: \(last)"
+  case "minimize": return "Minimize window"
   case "move": return "Move \(last)"
   case "join-with": return "Join with the window \(last)"
   case "stack": return last == "prev" ? "Previous window in the pile" : "Next window in the pile"
@@ -618,6 +670,11 @@ func title(_ cmds: [String]) -> String {
       "center": "Center", "maximize": "Maximize", "restore": "Restore size", "left-half": "Left half",
       "right-half": "Right half", "top-half": "Top half", "bottom-half": "Bottom half",
       "almost-maximize": "Almost maximize", "maximize-height": "Maximize height",
+      "maximize-width": "Maximize width", "reasonable-size": "Reasonable size", "first-fourth": "First fourth",
+      "second-fourth": "Second fourth", "third-fourth": "Third fourth", "last-fourth": "Last fourth",
+      "top-left-sixth": "Top left sixth", "top-center-sixth": "Top center sixth", "top-right-sixth": "Top right sixth",
+      "bottom-left-sixth": "Bottom left sixth", "bottom-center-sixth": "Bottom center sixth",
+      "bottom-right-sixth": "Bottom right sixth",
     ][last] ?? cmds[0]
   case "workspace": return Int(last) != nil ? "Workspace \(last)" : last == "next" ? "Next workspace" : "Previous workspace"
   case "workspace-back-and-forth": return "Last workspace"
@@ -639,10 +696,10 @@ func title(_ cmds: [String]) -> String {
 /// "ctrl-alt-left" -> "⌃⌥←"
 private func glyphs(_ binding: String?) -> String { binding == nil ? "—" : keys(binding).joined() }
 
-/// "ctrl-alt-left" -> ["⌃", "⌥", "←"], one entry per key
 /// Service mode's key, drawn as one symbol wherever a key is pressed after it.
 let serviceGlyph = "✦"
 
+/// "ctrl-alt-left" -> ["⌃", "⌥", "←"], one entry per key
 func keys(_ binding: String?) -> [String] {
   let g = [
     "ctrl": "⌃", "alt": "⌥", "shift": "⇧", "cmd": "⌘", "left": "←", "right": "→", "up": "↑", "down": "↓",
@@ -679,6 +736,8 @@ func placeIcon(_ cmds: [String]) -> NSImage? {
   case "move-to-display":
     return NSImage(systemSymbolName: name == "prev" ? "arrow.left.square" : "arrow.right.square", accessibilityDescription: nil)
   case "snap" where name == "maximize-height": solid = [at("center-third")]
+  case "snap" where name == "maximize-width":
+    solid = [CGRect(x: area.minX, y: area.midY - 2.5, width: area.width, height: 5)]
   case "snap":
     guard TileCore.place(name, in: area, inner: 1.5, size: .zero) != nil else { return nil }
     solid = [at(name)]

@@ -62,9 +62,10 @@ notarize: app
 	cp build/feed/Rejig.zip build/feed/appcast.xml build/
 
 # The version in Info.plist, notarized, as a GitHub release; then the tap's job moves the cask to it.
+# Notes written by hand: make release NOTES=notes.md
 VERSION = $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
 release: notarize
-	gh release create v$(VERSION) build/Rejig.zip build/appcast.xml --target "$$(git rev-parse HEAD)" --generate-notes
+	gh release create v$(VERSION) build/Rejig.zip build/appcast.xml --target "$$(git rev-parse HEAD)" $(if $(NOTES),--notes-file $(NOTES),--generate-notes)
 	gh workflow run bump-formulae.yml -R adrianmross/homebrew-tap
 
 test:

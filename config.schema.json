@@ -68,6 +68,10 @@
           "type": "string",
           "pattern": "^#[0-9A-Fa-f]{6}$"
         },
+        "others": {
+          "type": "boolean",
+          "description": "Outline the other tiled windows too, in the inactive colour."
+        },
         "inactive": {
           "type": "string",
           "pattern": "^#[0-9A-Fa-f]{6}$"
@@ -158,7 +162,11 @@
     },
     "launcher": {
       "type": "string",
-      "description": "Keys pressed after split."
+      "description": "The keys that open your launcher, e.g. alt-space: pressed after split, and for search while searchPanel is off. \"none\" presses nothing."
+    },
+    "searchPanel": {
+      "type": "boolean",
+      "description": "search opens Rejig's own panel. Off, it opens the launcher instead."
     },
     "keys": {
       "type": "string",
