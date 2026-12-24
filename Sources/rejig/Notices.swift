@@ -143,21 +143,28 @@ extension Manager {
     guard let n = number.map({ k in notices.all.first { $0.number == k } }) ?? notices.all.first else {
       return then(number == nil ? "nothing needs you" : "that is over")
     }
-    let window = n.session.flatMap { rexWindow($0, fresh: true) } ?? n.window.flatMap { wins[$0] == nil ? nil : $0 }
     let done = { [unowned self] (why: String?) in
       if why == nil { self.settle { $0.source == n.source } }
       then(why)
     }
-    // a session has several terminals, in tabs and splits: the one that called
-    if let t = n.terminal { Rex.focus(t) }
-    if let window { return reveal(window, number: numbers[window], then: done) }
-    // a session no window shows, or one Rejig has not met since it started: as near as can be
-    if n.terminal != nil, let rex = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == "Rex" }),
-      let front = recent.first(where: { wins[$0]?.pid == rex.processIdentifier })
-    {
-      return reveal(front, number: numbers[front], then: done)
+    let shown = n.session.flatMap { rexWindow($0, fresh: true) }
+    guard let t = n.terminal else {
+      guard let window = shown ?? n.window.flatMap({ wins[$0] == nil ? nil : $0 }) else { return then("no window shows \(n.session ?? n.title)") }
+      return reveal(window, number: numbers[window], then: done)
     }
-    done("no window shows \(n.session ?? n.title)")
+    if locked { return then("the screen is locked") }
+    guard let rex = NSRunningApplication.runningApplications(withBundleIdentifier: "com.superlogical.rex").first else { return then("Rex is not running") }
+    // a session has several terminals, in tabs and splits: Rex shows the one that called in its window used last, so
+    // that is first made the one with the session, or any where none has it
+    let select = { (why: String?) in
+      if let why { return then(why) }
+      Rex.show(t, in: rex.processIdentifier) { done($0 ? nil : "Rex could not show that terminal") }
+    }
+    if let window = shown ?? recent.first(where: { wins[$0]?.pid == rex.processIdentifier }) {
+      return reveal(window, number: numbers[window], then: select)
+    }
+    rex.activate(options: [])
+    select(nil)
   }
 
   /// `notify blocked|done|error|clear [text]`: a script about itself, or about the window it names.

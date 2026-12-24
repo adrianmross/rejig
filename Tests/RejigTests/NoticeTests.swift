@@ -21,6 +21,15 @@ final class NoticeTests: XCTestCase {
       e?.status, Rex.Status(id: "", state: "blocked", kind: "permission", title: "Probe", message: "Allow it?", app: "probe"))
   }
 
+  func testTheAppAndTheTabToShowATerminalIn() {
+    let clients = #"{"clients":[{"client_id":"client:1","principal":{"uid":501}},{"client_id":"client:2","principal":{"pid":7,"uid":501}}]}"#
+    XCTAssertEqual(Rex.client(Data(clients.utf8), of: 7), "client:2")
+    XCTAssertNil(Rex.client(Data(clients.utf8), of: 8))
+    let blocks = #"{"blocks":[{"block_id":"block:1","window_id":"window:1"},{"block_id":"block:2","window_id":"window:2"}]}"#
+    XCTAssertEqual(Rex.tab(Data(blocks.utf8), of: "block:2"), "window:2")
+    XCTAssertNil(Rex.tab(Data(), of: "block:2"))
+  }
+
   func testRexSaysATerminalEnded() {
     XCTAssertEqual(Rex.read(block("child_exited", #"{"exit_code":3,"error":"exit status 3"}"#))?.exit, 3)
     XCTAssertEqual(Rex.read(block("program_status_removed", #"{"ids":["part/one"],"reason":"clear"}"#))?.gone, ["part/one"])
