@@ -86,7 +86,11 @@ final class Rex {
     var rest = Data()
     pipe.fileHandleForReading.readabilityHandler = { from in
       let more = from.availableData
-      if more.isEmpty { return from.readabilityHandler = nil }
+      if more.isEmpty {
+        // it ended: heard here and not from the process, which may say so before its last events are read
+        from.readabilityHandler = nil
+        return DispatchQueue.main.async { self.ended(mine) }
+      }
       rest.append(more)
       var events: [Event] = []
       while let end = rest.firstIndex(of: 10) {
@@ -97,20 +101,29 @@ final class Rex {
         DispatchQueue.main.async { if self.turn == mine { events.forEach(self.hear) } }
       }
     }
-    p.terminationHandler = { _ in
-      DispatchQueue.main.async {
-        guard self.turn == mine else { return }
-        // no server, or it stopped: its terminals are gone with it. Looked for again now and then
-        manager.settle { $0.by == "rex" }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { self.connect(mine) }
-      }
-    }
     guard (try? p.run()) != nil else { return }
     process = p
     DispatchQueue.global(qos: .utility).async {
       let known = Rex.sessions(Data(Rex.output(path, ["--autostart=false", "ls", "--json"]).utf8))
-      DispatchQueue.main.async { self.labels.merge(known) { now, _ in now } }
+      DispatchQueue.main.async {
+        guard self.turn == mine else { return }
+        for (session, label) in known where self.labels[session] == nil { self.name(session, label) }
+      }
     }
+  }
+
+  /// No server, or it stopped: its terminals are gone with it. Looked for again now and then.
+  private func ended(_ mine: Int) {
+    guard turn == mine else { return }
+    leaving = [:]
+    labels = [:]
+    manager.settle { $0.by == "rex" }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 60) { self.connect(mine) }
+  }
+
+  private func name(_ session: String, _ label: String) {
+    labels[session] = label
+    manager.notices.rename(session, label)
   }
 
   static func sessions(_ data: Data) -> [String: String] {
@@ -158,7 +171,7 @@ final class Rex {
   }
 
   private func hear(_ e: Event) {
-    if let label = e.label { labels[e.session] = label }
+    if let label = e.label { name(e.session, label) }
     let session = labels[e.session] ?? ""
     func pass(_ name: String, _ more: [String: Any] = [:]) {
       manager.onEvent(
@@ -172,7 +185,7 @@ final class Rex {
     case "session_destroyed":
       pass("session-closed")
       labels[e.session] = nil
-      manager.settle { $0.source.hasPrefix("rex ") && $0.session == session }
+      manager.settle { $0.terminal?.session == e.session }  // not by name: two may share one
     case "bell": pass("terminal-bell")
     case "block_closed":
       leaving[e.block] = nil
@@ -230,7 +243,7 @@ let zshHook = #"""
   }
   _rejig_began() {
     _rejig_at=$EPOCHSECONDS
-    _rejig_what=${${(z)1}[1]:t}
+    _rejig_what=${${(Az)1}[1]:t}  # A: a list even of one word, or [1] is its first letter
     [[ -n $_rejig_told ]] && _rejig_tell clear
     _rejig_told=
   }

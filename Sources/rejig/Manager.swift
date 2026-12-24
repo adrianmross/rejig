@@ -70,6 +70,7 @@ final class Manager {
   /// The payload is worked out only if someone listens: a title is a round trip to an app.
   var onEvent: (String, @autoclosure () -> [String: Any]) -> Void = { _, _ in }
   var notices = Notices()  // what needs its user
+  var rexTitles: (at: Date, of: [Int: String]) = (.distantPast, [:])  // Rex's windows' titles, as last asked for
   var numbers: [Int: CGWindowID] = [:]  // CGWindowIDs already worked out, for events
   var opened: [Int] = []  // new this reconcile, announced at its end
   var announced: Int?  // the window the last focus-changed event named
@@ -492,9 +493,10 @@ final class Manager {
     motion.stop(w)
     guard let id = ids.removeValue(forKey: w) else { return }
     onEvent("window-closed", ["id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? ""])
-    numbers[id] = nil
-    // a Rex session outlives its window; anything else that wanted someone there is gone
+    // a Rex session outlives its window; anything else that wanted someone there is gone. While its number is
+    // known: telling of it would look for the number again
     settle { $0.window == id && $0.session == nil }
+    numbers[id] = nil
     if ignored.removeValue(forKey: id) != nil { onChange() }
     parked[id] = nil
     wins[id] = nil
