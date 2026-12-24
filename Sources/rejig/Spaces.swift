@@ -26,6 +26,7 @@ final class Spaces {
   private var carried: ((Bool) -> Void)?
   private var moved = false
   private var waits = 0
+  private var carries = 0
 
   init() {
     let saved = savedNumbers()
@@ -261,8 +262,8 @@ final class Spaces {
     guard let s = shortcut(n), release == nil else { return false }
     carried = then
     moved = false
-    waits += 1
-    let mine = waits
+    carries += 1  // counted apart from switches: one starting must not call off letting go of the mouse
+    let mine = carries
     let home = CGEvent(source: nil)?.location ?? .zero
     // along the top edge, the spot nearest the middle that is bare title bar, not a tab, button or field
     let bare = ["AXWindow", "AXToolbar", "AXGroup", "AXStaticText", "AXSplitGroup"]
@@ -284,7 +285,7 @@ final class Spaces {
       after(0.03 * Double(step)) { self.mouse(.leftMouseDragged, CGPoint(x: grab.x, y: grab.y + CGFloat(step) * 10)) }
     }
     after(0.3) { self.press(s, n) }
-    after(1.5) { if self.waits == mine { self.letGo() } }  // the Space never changed (already there): let go anyway
+    after(1.5) { if self.carries == mine { self.letGo() } }  // the Space never changed (already there): let go anyway
     return true
   }
 

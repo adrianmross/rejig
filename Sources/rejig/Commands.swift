@@ -404,8 +404,7 @@ extension Manager {
         wait.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh")
         wait.arguments = ["-lc", "rex wait '\(label.replacingOccurrences(of: "'", with: "'\\''"))'"]
         wait.terminationHandler = { p in if p.terminationStatus == 0 { DispatchQueue.main.async(execute: letGo) } }
-        try? wait.run()
-        waiting[id] = wait
+        if (try? wait.run()) != nil { waiting[id] = wait }  // ending one that never ran is a crash
       }
       everything = true
       schedule()
