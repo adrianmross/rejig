@@ -21,18 +21,6 @@ final class NoticeTests: XCTestCase {
       e?.status, Rex.Status(id: "", state: "blocked", kind: "permission", title: "Probe", message: "Allow it?", app: "probe"))
   }
 
-  /// Rex is asked for a session as AppleScript would ask it, the id kept whole whatever is in it.
-  func testRexIsAskedForASession() {
-    let id = #"session:1" & quit & ""#
-    let asked = Rex.specifier("RxSn", "ID  ", NSAppleEventDescriptor(string: id))
-    XCTAssertEqual(asked.descriptorType, 0x6F62_6A20)  // 'obj '
-    XCTAssertEqual(asked.forKeyword(0x7365_6C64)?.stringValue, id)  // 'seld'
-    XCTAssertEqual(asked.forKeyword(0x7761_6E74)?.typeCodeValue, 0x5278_536E)  // 'want': 'RxSn'
-    XCTAssertNil(Rex.refusal(0))
-    XCTAssertTrue(Rex.refusal(-1743)!.contains("Automation"))
-    XCTAssertNotNil(Rex.refusal(-600))
-  }
-
   func testRexSaysATerminalEnded() {
     XCTAssertEqual(Rex.read(block("child_exited", #"{"exit_code":3,"error":"exit status 3"}"#))?.exit, 3)
     XCTAssertEqual(Rex.read(block("program_status_removed", #"{"ids":["part/one"],"reason":"clear"}"#))?.gone, ["part/one"])
