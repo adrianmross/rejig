@@ -76,7 +76,6 @@ final class Onboarding: ObservableObject {
     changed()
   }
 
-  /// `.hello` plays the whole welcome; `.setup` is only the two rows.
   /// Plays a tip: its steps in the corner, on practice windows of its own.
   func start(_ t: Tip) {
     endPractice()
@@ -84,6 +83,7 @@ final class Onboarding: ObservableObject {
     show(.deep)
   }
 
+  /// `.hello` plays the whole welcome; `.setup` is only the two rows.
   func show(_ at: Step = .setup) {
     if at != .deep { tip = nil }
     touring = at == .hello
@@ -543,7 +543,7 @@ private struct Keys: View {
   /// Every preset, with the two keys that show its shape: focus right, and the first workspace.
   private var list: some View {
     let all = ["macos", "vim", "rex"] + manager.config.presets.keys.sorted()
-    let shown = all.filter { query.isEmpty || name($0).localizedCaseInsensitiveContains(query) }
+    let shown = FuzzyQuery(query).rank(all) { Searchable(name($0)) }
     return VStack(spacing: 14) {
       Text("All presets").font(.system(size: 30, weight: .bold, design: .rounded))
       TextField("Search", text: $query).textFieldStyle(.roundedBorder).frame(width: 440)
@@ -727,7 +727,6 @@ private struct Check: View {
     }
   }
 
-  /// The keys to press: in the main mode, or service mode's key then its own.
   /// The pad: the keys the commands share, once, then a grid of the last key of each,
   /// lit once its command has run.
   private var padView: some View {
@@ -753,6 +752,7 @@ private struct Check: View {
     .padding(.leading, 26)
   }
 
+  /// The keys to press: in the main mode, or service mode's key then its own.
   private func path(_ command: String) -> [String] {
     let modes = manager.config.modes
     let main = modes["main"] ?? [:]
