@@ -13,7 +13,7 @@ places them at once.
 npx hyperframes render reel/launch.hf -f 60 -o rejig-launch.mp4
 ```
 
-- `film.js`: every scene and its time, on a half-second beat
+- `film.js`: every scene and its time, in two-second bars from 4.0
 - `windows.js`, `film.css`: what is in the windows, and the look
 - `keys.py`: when each typed key goes down and comes up; writes `typing.js`,
   which the picture follows, and the sound too for the two commands (the

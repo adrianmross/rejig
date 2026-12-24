@@ -52,62 +52,60 @@ def rise(secs):
     n = int(secs*SR); a = np.linspace(0, 1, n)
     return band(rng.standard_normal(n), 900, 7000) * a**3
 
-CH = {"A": ("A2", ["A3", "C#4", "E4"]), "F": ("F#2", ["F#3", "A3", "C#4"]), "D": ("D2", ["D3", "F#3", "A3"]), "E": ("E2", ["E3", "G#3", "B3"])}
-def chord(c, t, secs, gain=.13): put(music, pad(CH[c][1], secs), t, gain, 0, .35)
-def bar(c, t, drums=1, arp=1, secs=2.0):
+# the score: one unbroken run of two-second bars from 4.0 to 42.0. The chords share notes, so a change is a step and not a jump
+CH = {"A": ("A2", ["A3", "C#4", "E4"]), "F": ("F#2", ["A3", "C#4", "F#4"]), "D": ("D2", ["A3", "D4", "F#4"]), "E": ("E2", ["G#3", "B3", "E4"])}
+BARS = "AFE" "AFDEA" "FDE" "FDE" "AEFDE"  # the name | the keyboard | desktops | the agent's screen | both at work, and home
+WAVE = (0, 2, 1, 2, 0, 2, 1, 3, 0, 2, 1, 2, 3, 2, 1, 2)  # the marimba's line runs over two bars, so it comes round half as often
+# what moves on screen, and the note that moves with it: up for up, higher as a tile grows
+HITS = {4: "A5", 4.25: "C#6", 4.5: "E6", 10.5: "E5", 11.25: "C#5", 12: "F#5", 13: "A5", 13.5: "C#6", 15: "F#5", 15.5: "A5", 17.5: "B5", 18.25: "A5", 19: "E5", 20: "F#5",
+        22: "D5", 24: "E5", 24.25: "G#5", 24.5: "B5", 26: "F#5", 27: "C#6", 31.5: "B5", 32: "E5", 38.5: "D6", 40.5: "E5", 41.25: "G#5"}
+FILLS = (10, 22, 26, 32, 42)  # a scene ends here: the last beat leans into the next
+def chord(c, t, secs, gain=.13): put(music, pad(CH[c][1], secs + .1), max(0, t - .1), gain, 0, .35)
+def bar(k, c, t):
     root, tri = CH[c]
-    chord(c, t, secs)
-    n = int(secs / .25)
-    seq = [tri[0], tri[2], tri[1], tri[2], tri[0], tri[2], tri[1], tri[1]]
-    for i in range(n):
-        at = t + i*.25
-        if arp: put(music, pluck(hz(seq[i % 8])*2), at, .13*arp*(1.15 if i % 4 == 0 else .85), .45 if i % 2 else -.45, .3)
-        if i in (0, 3, 4, 6): put(music, bass(hz(root), .24), at, .26*max(drums, .6))
-        if drums:
-            if i % 2 == 0: put(music, kick(), at, .5*drums)
-            else: put(music, noise(.06, 6000, 13000, .018), at, .16*drums, .2)
-            if i % 8 in (2, 6): put(music, noise(.16, 1200, 5200, .05), at, .2*drums, -.1, .25)
+    drums = 1 if t < 26 else .92
+    chord(c, t, 2)
+    up = {0: 1, 1: 1, 2: 1, 3: 2}  # the fourth note is the lowest one, an octave up
+    for i in range(8):
+        at, n = t + i*.25, WAVE[(k % 2)*8 + i]
+        if at not in HITS: put(music, pluck(hz(tri[n % 3])*2*up[n]), at, .13*(1.15 if i % 4 == 0 else .85), .45 if i % 2 else -.45, .3)
+        if i in (0, 3, 4, 6): put(music, bass(hz(root), .24), at, .26)
+        if i % 2 == 0: put(music, kick(), at, .5*drums)
+        else: put(music, noise(.06, 6000, 13000, .018), at, .16*drums, .2)
+        if i % 8 in (2, 6): put(music, noise(.16, 1200, 5200, .05), at, .2*drums, -.1, .25)
+    if k + 1 < len(BARS): put(music, bass(hz(CH[BARS[k + 1]][0])*(1.5 if BARS[k + 1] == c else 1), .2), t + 1.75, .16)  # the bass is already on its way
+    if t + 2 in FILLS:
+        for i in range(4): put(music, noise(.05, 6000, 13000, .014), t + 1.5 + i*.125, .06 + .03*i, .2 - .1*i)
+        put(music, rise(.75), t + 1.25, .07, 0, .2)
 
-# 0: windows land one on another, a little sour; then one key puts it right
-put(music, pad(["A2", "E3"], 3.6), 0, .1, 0, .4)
+# 0: windows land one on another, a little sour; the beat comes in under them, then one key puts it right
+put(music, pad(["A2", "E3"], 3.9), 0, .1, 0, .4)
 for t, n, p in ((0, "A4", 0), (.5, "G#4", -.4), (1, "D5", .4), (1.5, "D#5", -.3), (2, "G4", .1)):
-    put(fx, pluck(hz(n), d=.16), t + .02, .3, p, .3); put(fx, noise(.05, 500, 2500, .014), t + .02, .3, p)
+    put(fx, pluck(hz(n), d=.16), t, .3, p, .3); put(fx, noise(.05, 500, 2500, .014), t, .3, p)
+for i in range(8): put(music, noise(.06, 6000, 13000, .018), 2 + i*.25, .02 + .014*i, .2)
+for i in range(4): put(music, kick(), 2 + i*.5, .1 + .08*i)
 put(fx, rise(1), 3, .13, 0, .2)
-bar("A", 4)
-# 6: the name, first time: the beat carries straight on under it
-bar("F", 6); bar("E", 8)
-put(fx, whoosh(.7, 400, 2600), 6, .3, 0, .2)
-put(fx, whoosh(.55, 2400, 500), 9.2, .28, 0, .2)
-# and at the end, where each tile of the icon is a note
-def name(t, hold):
-    for c, tt, g in (("A", t, .17),): chord(c, tt, hold, g)
-    put(fx, whoosh(.7, 400, 2600), t, .3, 0, .2)
-    for dt, n, p in ((.52, "A4", -.3), (.6, "C#5", .3), (.68, "E5", .2), (.8, "A5", 0)): put(music, bell(hz(n), 3, .8), t + dt, .17, p, .6)
-    put(music, kick(), t + .55, .55); put(music, bass(hz("A2")/2, 1.0), t + .55, .3)
-# 10 to 21: the keyboard
-for i, c in enumerate("AFDEA"): bar(c, 10 + 2*i, 1, 1)
-bar("E", 20, 1, 1, 1.0)
-# 21: desktops, at the same level
-bar("D", 21); bar("E", 23); bar("D", 25, secs=1.5)
-# 26.5: the agent, its four chimes over A, E, E and F
-for i, c in enumerate("AFDAEFD"): bar(c, 26.5 + 2*i, 1 if i == 0 else .85, 1)
-chord("E", 40.5, 1.2, .13); put(fx, rise(1.2), 40.93, .11, 0, .2)
-name(41.6, 3.8)
+for k, c in enumerate(BARS): bar(k, c, 4 + 2*k)
+for t, n in HITS.items():
+    put(music, pluck(hz(n), d=.26), t, .17, 0, .35); put(music, pluck(hz(n)/2, d=.2), t, .08, 0, .2)
+# 42: the name, where each tile of the icon is a note
+chord("A", 42, 3.4, .17); put(music, kick(), 42, .55); put(music, bass(hz("A2")/2, 1.0), 42, .3)
+for dt, n, p in ((0, "A4", -.3), (.125, "C#5", .3), (.25, "E5", .2), (.5, "A5", 0)): put(music, bell(hz(n), 3, .8), 42 + dt, .17, p, .6)
 
-# a soft, low knock as windows move
+# what moves: a soft, low knock, and air. A move's whoosh is loudest when the move is fastest
 MOVES = (4, 10.5, 11.25, 12, 13, 13.5, 15, 17.5, 18.25, 19, 20, 21.75)
 for t in MOVES: put(fx, noise(.09, 160, 700, .02), t + .001, .85)
-for t in (4, 12, 17.5, 18.25, 19, 20): put(fx, whoosh(.3, 500, 2400), t, .3, 0, .15)
-put(fx, whoosh(.55, 400, 1800), 21.75, .3, .2, .2); put(fx, whoosh(.55, 1800, 500), 23.2, .24); put(fx, whoosh(.55, 500, 2000), 25.7, .26)
-put(fx, pluck(hz("E5"), d=.16), 15.52, .24, .3, .3)
-put(fx, whoosh(.7, 400, 1500), 26.75, .25, .3, .2); put(fx, whoosh(.55, 600, 2800), 31.72, .36, .4, .3)
-for i, n in enumerate(("A5", "B5", "C#6", "E6")): put(fx, bell(hz(n), 1.2, .25), 33.5 + i, .13, .5, .45)
-put(fx, pluck(hz("C#6"), d=.1), 38.38, .12, 0, .3); put(fx, whoosh(.55, 2400, 500), 40.5, .28, -.2, .2)
+for t in (4, 12, 17.5, 18.25, 19, 20): put(fx, whoosh(.3, 500, 2400), t - .08, .3, 0, .15)
+put(fx, whoosh(.7, 400, 2600), 5.55, .3, 0, .2); put(fx, whoosh(.55, 2400, 500), 9.48, .28, 0, .2)
+put(fx, whoosh(.55, 400, 1800), 21.73, .3, .2, .2); put(fx, whoosh(.55, 1800, 500), 23.73, .24); put(fx, whoosh(.55, 500, 2000), 25.73, .26)
+put(fx, whoosh(.7, 400, 1500), 26.65, .25, .3, .2); put(fx, whoosh(.55, 600, 2800), 31.73, .36, .4, .3)
+for i, n in enumerate(("A5", "B5", "C#6", "E6")): put(fx, bell(hz(n), 1.2, .25), 33 + i, .13, .5, .45)
+put(fx, whoosh(.55, 2400, 500), 40.23, .28, -.2, .2); put(fx, whoosh(.7, 400, 2600), 41.55, .3, 0, .2)
 
-# the music dips a little under each move
+# the music dips a touch under each move
 duck = np.ones(len(music))
 for t in MOVES:
-    i = int(t*SR); d = T(.25); duck[i:i + len(d)] = np.minimum(duck[i:i + len(d)], 1 - .35*np.exp(-d/.09))
+    i = int(t*SR); d = T(.25); duck[i:i + len(d)] = np.minimum(duck[i:i + len(d)], 1 - .12*np.exp(-d/.09))
 t = T(1.8); room = rng.standard_normal((len(t), 2)) * np.exp(-t/.42)[:, None] * np.minimum(t/.012, 1)[:, None]
 room = sosfilt(butter(2, [250, 6500], "bandpass", fs=SR, output="sos"), room, axis=0); room /= np.sqrt((room**2).sum(0))
 mix = music*duck[:, None] + fx + .55*np.stack([fftconvolve(wet[:, c], room[:, c])[:len(wet)] for c in (0, 1)], 1)
@@ -146,4 +144,5 @@ for t, keys in SHORTCUTS.items():
     for i, k in enumerate(keys): switch(k, t - .034 * (len(keys) - 1 - i), t + .13 + .012 * i, .24 if i == len(keys) - 1 else .1)
 typed += .9*sosfilt(butter(1, 1500, "highpass", fs=SR, output="sos"), typed, axis=0)
 mix += np.tanh(typed * level) * top
+over = np.abs(mix) > .85; mix[over] = np.sign(mix[over]) * (.85 + .1 * np.tanh((np.abs(mix[over]) - .85) / .1))  # a soft ceiling
 wavfile.write(sys.argv[1], SR, (np.clip(mix, -1, 1) * 32767).astype(np.int16))

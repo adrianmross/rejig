@@ -1,4 +1,4 @@
-// The film: 120 beats a minute, so everything lands on a half second. assets/film.m4a is cut to the same times.
+// The film: 120 beats a minute, in bars of two seconds from 4.0, so the big moments land on a bar. assets/film.m4a is cut to the same times.
 const $ = s => document.querySelector(s);
 const tl = gsap.timeline({ paused: true });
 const add = (p, html) => { const d = document.createElement("div"); d.innerHTML = html; const e = d.firstElementChild; p.appendChild(e); return e; };
@@ -103,12 +103,12 @@ press(4, "ctrl opt T", 5.4);
 focus(mu, 4);
 
 // ==== 6  the name
-cap(6.1, "");
-gather(6);
-an($("#what"), 6.95, .45, { opacity: 1, y: 0 }); an($("#what"), 9.1, .2, { opacity: 0, y: -20 }, "power2.in");
+cap(5.4, "");
+gather(5.45);
+an($("#what"), 6.5, .45, { opacity: 1, y: 0 }); an($("#what"), 9.35, .2, { opacity: 0, y: -20 }, "power2.in");
 show(ca, 7, 0); show(mu, 7, 0);
 focus(ed, 7); tl.set(is, box(DIM), 7); Object.assign(last.get(is), box(DIM));
-scatter(9.2);
+scatter(9.5);
 
 // ==== 10  the keyboard
 cap(10, "Focus, move and resize\nfrom the keyboard.");
@@ -136,13 +136,13 @@ const on2 = Object.entries(two).map(([k, r]) => { const e = win(k, r, d2); init(
 init(on2[1].querySelector(".ring"), { opacity: 1 });
 const slide = (t, to) => { an(d1, t, .5, { x: to === 1 ? 0 : -1280 }, "power3.inOut"); an(d2, t, .5, { x: to === 1 ? 1280 : 0 }, "power3.inOut"); an($("#n1"), t + .2, .1, { opacity: to === 1 ? 1 : 0 }, "none"); an($("#n2"), t + .2, .1, { opacity: to === 2 ? 1 : 0 }, "none"); };
 press(21.75, "ctrl 2"); slide(21.75, 2);
-cap(23.1, "Mission Control still works.\nSystem Integrity Protection stays on.");
+cap(23.6, "Mission Control still works.\nSystem Integrity Protection stays on.");
 const thumb = (i, cls, wins) => { const e = add(mc, `<div class="th" style="left:${310 + i * 230}px"><p>Desktop ${i + 1}</p><div class="cut"><div class="desk ${cls}"></div></div><div class="sel"></div></div>`); wins.forEach(([k, r]) => e.querySelector(".desk").appendChild(makeWin(k, r))); return e; };
 const th = [thumb(0, "d1", [["ed", STEM], ["is", LEFT], ["br", [545, 578, 725, 212]], ["te", SLOT]]), thumb(1, "d2", Object.entries(two)), thumb(2, "d3", [["te", [330, 150, 620, 460]]])];
 th.forEach((e, i) => { init(e, { y: -190 }); init(e.querySelector(".sel"), { opacity: i === 1 ? 1 : 0 }); });
 d2.style.zIndex = 0; mc.style.zIndex = 1;
 const spread = [[130, 240, .69], [470, 240, .69], [470, 577, .69]];
-const t0 = 23.25;
+const t0 = 23.75;
 // the windows of the desktop being shown lie above the veil while it is open
 const stage2 = add(mc, `<div class="desk"></div>`); const lifted = Object.entries(two).map(([k, r]) => { const e = makeWin(k); stage2.appendChild(e); init(e, { ...box(r), scale: 1 }); return e; });
 tl.set(d2.children, { visibility: "hidden" }, t0); an(mc, t0, .01, { opacity: 1 }, "none");
@@ -160,7 +160,7 @@ an(mc, 26.3, .01, { opacity: 0 }, "none");
 // ==== 26.5  a screen for the agent
 cap(26.75, "Give your agent a screen of its own.", 1);
 const K = .672, L = { x: 60, y: 176, scale: K }, R = { x: 1000, y: 176, scale: K };
-an(mine, 26.75, .7, L, "power3.inOut"); init(agents, { opacity: 1 }); tl.set(agents, { opacity: 1 }, 26.7); gsap.set(agents, { opacity: 0 }); an(agents, 26.85, .7, { x: R.x }, "power3.inOut");
+an(mine, 26.65, .7, L, "power3.inOut"); init(agents, { opacity: 1 }); tl.set(agents, { opacity: 1 }, 26.65); gsap.set(agents, { opacity: 0 }); an(agents, 26.7, .7, { x: R.x }, "power3.inOut");
 [["#mine-tag", 60], ["#agents-tag", 1000]].forEach(([s, x]) => { init($(s), { x, y: 116, opacity: 0 }); an($(s), 27.4, .3, { opacity: 1 }, "none"); });
 const cmd = (t, typed, text, out, until) => {
   const e = add($("#line"), `<div class="cmd"><div class="box"><span class="tx"><b>$</b> <span class="go">${text}</span></span>${out ? `<div class="out">${out[1]}</div>` : ""}</div></div>`);
@@ -178,22 +178,22 @@ go(te, 31.9, [545, 38, 725, 530], .4); focus(ed, 31.75);
 cap(33.25, "It works there. You keep your screen,\nyour focus and your keyboard.", 1);
 // both at work: ticks there, typing here
 const hand = $("#hand"); const spot = i => ({ x: R.x + (THERE[0] + 26) * K - 6, y: R.y + (THERE[1] + 34 + 32 + 44 * i + 22) * K - 4 });
-init(hand, { x: 1700, y: 640, opacity: 0 }); an(hand, 32.5, .3, { opacity: 1 }, "none");
-[0, 1, 2, 3].forEach(i => { const t = 33.5 + i; an(hand, t - .55, .5, spot(i), "power2.inOut"); an(hand, t, .07, { scale: .85 }, "none"); an(hand, t + .07, .12, { scale: 1 }, "none"); });
-document.querySelectorAll(".is").forEach(e => [0, 1, 2, 3].forEach(i => { const k = e.querySelectorAll(".tick")[i]; gsap.set(k, { scale: .3 }); tl.to(k, { opacity: 1, scale: 1, duration: .2, ease: "back.out(2)" }, 33.5 + i); }));
+init(hand, { x: 1700, y: 640, opacity: 0 }); an(hand, 32.2, .3, { opacity: 1 }, "none");
+[0, 1, 2, 3].forEach(i => { const t = 33 + i; an(hand, t - .55, .5, spot(i), "power2.inOut"); an(hand, t, .07, { scale: .85 }, "none"); an(hand, t + .07, .12, { scale: 1 }, "none"); });
+document.querySelectorAll(".is").forEach(e => [0, 1, 2, 3].forEach(i => { const k = e.querySelectorAll(".tick")[i]; gsap.set(k, { scale: .3 }); tl.to(k, { opacity: 1, scale: 1, duration: .2, ease: "back.out(2)" }, 33 + i); }));
 type(ed.querySelector(".ty0"), TYPING.code, 0, TYPING.code.at[26]); type(ed.querySelector(".ty1"), TYPING.code, 26);
 focus(te, 36.8);
 cap(37, "And script all of it.", 1);
-cmd(36.9, TYPING.list, "rejig list-windows", [38.38, `{ "id": 4127, "app": "Issues", "state": <em>"held"</em>, "display": <em>"Rejig Agents"</em> }`], 40.35);
+cmd(36.9, TYPING.list, "rejig list-windows", [38.5, `{ "id": 4127, "app": "Issues", "state": <em>"held"</em>, "display": <em>"Rejig Agents"</em> }`], 40.1);
 an(hand, 36.95, .2, { opacity: 0 }, "none");
 
 // ==== 40.5  home again, and the end
-cap(40.45, ""); focus(ed, 40.4);
-an(fw, 40.5, .5, at(L, DIM), "power3.inOut"); an(te, 40.4, .14, { opacity: 0, scale: .94 }, "power2.in"); go(br, 40.55, ARM, .4);
-an(agents, 40.6, .5, { x: 1980 }, "power3.in"); ["#mine-tag", "#agents-tag"].forEach(s => an($(s), 40.4, .2, { opacity: 0 }, "none"));
-tl.set(is, box(DIM), 41); Object.assign(last.get(is), box(DIM)); show(is, 41, 1); tl.set(is, { zIndex: 20 }, 41); tl.set(fly, { opacity: 0 }, 41);
-an(mine, 41, .5, HOME, "power3.inOut");
-gather(41.6);
+cap(40.2, ""); focus(ed, 40.15);
+an(fw, 40.25, .5, at(L, DIM), "power3.inOut"); an(te, 40.15, .14, { opacity: 0, scale: .94 }, "power2.in"); go(br, 40.3, ARM, .4);
+an(agents, 40.35, .5, { x: 1980 }, "power3.in"); ["#mine-tag", "#agents-tag"].forEach(s => an($(s), 40.15, .2, { opacity: 0 }, "none"));
+tl.set(is, box(DIM), 40.75); Object.assign(last.get(is), box(DIM)); show(is, 40.75, 1); tl.set(is, { zIndex: 20 }, 40.75); tl.set(fly, { opacity: 0 }, 40.75);
+an(mine, 40.75, .5, HOME, "power3.inOut");
+gather(41.45);
 an($("#get"), 42.6, .5, { opacity: 1, y: 0 });
 
 window.__timelines = window.__timelines || {};
