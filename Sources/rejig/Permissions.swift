@@ -90,6 +90,7 @@ final class Onboarding: ObservableObject {
     keys = manager.config.keys
     allPresets = false
     nudging = false
+    let arranged = window != nil && step != at  // by the change of step itself
     step = at
     if window == nil {
       let host = NSHostingController(rootView: WelcomeView(o: self))
@@ -115,7 +116,7 @@ final class Onboarding: ObservableObject {
     }
     NSApp.activate(ignoringOtherApps: true)
     window?.makeKeyAndOrderFront(nil)
-    arrange()
+    if !arranged { arrange() }
   }
 
   func next() {
@@ -168,9 +169,10 @@ final class Onboarding: ObservableObject {
 
   /// A spare window to try things on: it floats over the layout until asked into it.
   @discardableResult func addPractice(on screen: NSScreen? = nil) -> NSWindow? {
-    practice.removeAll { !$0.isVisible }
+    practice.removeAll { !$0.isVisible && !$0.isMiniaturized }
     guard practice.count < 6, let v = (screen ?? window?.screen ?? NSScreen.main)?.visibleFrame else { return nil }
-    let n = practice.count
+    // the first number going spare: two alike would open on the same spot and not be told apart
+    let n = (0..<6).first { i in !practice.contains { $0.title == "Practice \(i + 1)" } } ?? 0
     let guide = step == .deep && window != nil && n == 0 && tip == nil  // the longer practice's first one says what to try on it
     let w = NSWindow(
       // left of the welcome while it is full size, so the two don't cover each other
@@ -203,10 +205,9 @@ final class Onboarding: ObservableObject {
   /// In place of the launcher: the new half goes to a practice window, picked from
   /// the spare ones by number, or to a new one. Escape gives the half back.
   private func fillSplit() {
-    practice.removeAll { !$0.isVisible }
     guard let s = manager.armed else { return }
     let tiled = Set(s.tree.windows.compactMap { manager.numbers[$0].map { Int($0) } })
-    let spare = practice.filter { !tiled.contains($0.windowNumber) }
+    let spare = practice.filter { $0.isVisible && !tiled.contains($0.windowNumber) }
     manager.picking = true  // coming forward for the menu gives one of ours the focus: not the pick
     resume = { manager.armed = (s.beside, s.tree, s.axis, Date()) }
     let menu = NSMenu()

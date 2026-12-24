@@ -27,7 +27,9 @@ if CommandLine.arguments.count > 1 {
     print(skill)
   default:
     // a command is words with spaces between: one inside an argument ("--by 'my agent'") goes as a no-break space
-    Socket.call(words.map { $0.replacingOccurrences(of: " ", with: "\u{A0}") }.joined(separator: " "))
+    // but not in the first, which may be a whole command in quotes
+    let rest = words.dropFirst().map { $0.replacingOccurrences(of: " ", with: "\u{A0}") }
+    Socket.call(([words[0]] + rest).joined(separator: " "))
   }
   exit(0)
 }

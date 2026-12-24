@@ -962,7 +962,9 @@ final class Manager {
       }
     }
     let still = tiles.filter { motion.at($0.w) == nil }
-    let frames = Win.frames(Dictionary(uniqueKeysWithValues: still.map { ($0.id, $0.w) }))
+    let frames = Win.frames(
+      // a window can be in two layouts for a moment: one that was off while it changed display, and just came back
+      Dictionary(still.map { ($0.id, $0.w) }, uniquingKeysWith: { a, _ in a }))
     var going: [(id: Int, w: Win, from: CGRect, to: CGRect)] = []
     for (id, w, r) in tiles {
       guard let now = motion.at(w) ?? frames[id] else {
@@ -991,7 +993,11 @@ final class Manager {
         motion.go(g.w, from: g.from, to: g.to, length: length, delay: many ? Double(min(i, 8)) * 0.02 : 0) {
           self.landed(g.id, g.to, $0)
           // worked out afresh once, with the last to land: until then the marks only follow
-          if !self.motion.moving || self.markAt[g.id] != nil { self.drawBorders() }
+          if !self.motion.moving || self.markAt[g.id] != nil {
+            self.drawBorders()
+          } else if let i = self.marked.marks.firstIndex(where: { $0.id == g.id }) {
+            self.marked.marks[i].rect = g.to
+          }
         }
       } else {
         motion.place(g.w, g.to, from: g.from)
