@@ -494,6 +494,12 @@ final class Manager {
     return w.standard
   }
 
+  /// The Finder's desktop, which it lists as a window: it covers a display, menu bar and all, without
+  /// being a window someone opened or one made full screen.
+  static func isDesktop(_ w: Seen, _ displays: [CGRect]) -> Bool {
+    !w.standard && !w.fullscreen && displays.contains { w.frame.near($0, 2) }
+  }
+
   /// Whether a float rule names this app.
   private func named(_ app: String) -> Bool {
     if let known = floats[app] { return known }
