@@ -58,6 +58,11 @@ struct Notices {
     return out
   }
 
+  /// A Rex session has another name now, or its first.
+  mutating func rename(_ session: String, _ label: String) {
+    for i in list.indices where list[i].terminal?.session == session { list[i].session = label }
+  }
+
   mutating func place(_ find: (Notice) -> Int?) {
     for i in list.indices { list[i].window = find(list[i]) }
   }
@@ -66,19 +71,26 @@ struct Notices {
 extension Manager {
   /// The macOS window showing a Rex session: Rex titles its windows "<tab> - <session label>".
   // ponytail: by title, so only windows Rejig has watched; ask Rex for the window if it ever exposes one
-  func rexWindow(_ label: String) -> Int? {
-    wins.first { id, w in
-      names[id] == "Rex" && !silent.contains(w.pid) && (w.get(kAXTitleAttribute) as String?)?.hasSuffix(" - \(label)") == true
-    }?.key
+  /// The titles are asked for once a second at most, an agent telling of its progress far oftener, unless `fresh`.
+  func rexWindow(_ label: String, fresh: Bool = false) -> Int? {
+    guard !label.isEmpty else { return nil }
+    if fresh || Date().timeIntervalSince(rexTitles.at) > 1 {
+      let rex = wins.filter { id, w in names[id] == "Rex" && !silent.contains(w.pid) }
+      rexTitles = (Date(), rex.compactMapValues { $0.get(kAXTitleAttribute) as String? })
+    }
+    return rexTitles.of.first { wins[$0.key] != nil && $0.value.hasSuffix(" - \(label)") }?.key
   }
 
   func raise(_ notice: Notice) {
     var new = notice
-    if new.window == nil { new.window = new.session.flatMap(rexWindow) }
+    if new.window == nil { new.window = new.session.flatMap { rexWindow($0) } }
     // already being looked at: nothing to call anyone to
     if !locked, let w = new.window, w == focusedID() { return settle { $0.source == new.source } }
+    let old = notices.all.first { $0.source == new.source }
     guard let new = notices.put(new) else { return }
     onChange()
+    // whoever keeps a list by number is told that the one replaced is over
+    if let old { onEvent("needs-you-over", describe(old)) }
     onEvent("needs-you", describe(new))
   }
 
@@ -95,7 +107,8 @@ extension Manager {
   func seen(_ id: Int) {
     guard !notices.isEmpty, !locked else { return }
     // a session may have moved to another window since, or got its first
-    notices.place { n in n.session.map(rexWindow) ?? n.window }
+    rexTitles.at = .distantPast
+    notices.place { n in n.session.map { rexWindow($0) } ?? n.window }
     settle { $0.window == id }
   }
 
@@ -112,7 +125,7 @@ extension Manager {
 
   /// Where a window is, as events say it.
   func place(_ id: Int?) -> [String: Any] {
-    if let id { learnNumber(id) }
+    if let id, !locked { learnNumber(id) }  // locked, no window says where it is: asking them all is for nothing
     return [
       "id": id.flatMap { numbers[$0] }.map { Int($0) as Any } ?? NSNull(), "app": id.flatMap { names[$0] } ?? "",
       "workspace": workspace(id).map { $0 as Any } ?? NSNull(),
@@ -130,7 +143,7 @@ extension Manager {
     guard let n = number.map({ k in notices.all.first { $0.number == k } }) ?? notices.all.first else {
       return then(number == nil ? "nothing needs you" : "that is over")
     }
-    let window = n.session.flatMap(rexWindow) ?? n.window.flatMap { wins[$0] == nil ? nil : $0 }
+    let window = n.session.flatMap { rexWindow($0, fresh: true) } ?? n.window.flatMap { wins[$0] == nil ? nil : $0 }
     let done = { [unowned self] (why: String?) in
       if why == nil { self.settle { $0.source == n.source } }
       then(why)
