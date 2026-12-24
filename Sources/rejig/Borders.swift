@@ -63,7 +63,11 @@ final class Borders {
           continue
         }
         // on the move, one window for the whole way: only the ring in it moves, so the two can't come apart
-        if let sweep { box = sweep.insetBy(dx: -margin, dy: -margin).intersection(area.insetBy(dx: 5, dy: 5)) }
+        if let sweep {
+          let way = sweep.insetBy(dx: -margin, dy: -margin).intersection(area.insetBy(dx: 1, dy: 1))
+          let whole = way.width >= area.width - 8 && way.height >= area.height - 8
+          box = whole ? way.intersection(area.insetBy(dx: 5, dy: 5)) : way
+        }
         let to = screen.flipped(box!)
         if o.window.frame != to { o.window.setFrame(to, display: false) }
         if !o.window.isVisible { o.window.orderFrontRegardless() }
@@ -136,13 +140,15 @@ private final class BorderView: NSView {
     super.init(frame: .zero)
     // a layer of our own, set before `wantsLayer`, is ours to fill
     let root = CALayer()
-    root.isGeometryFlipped = true  // top-left origin, like Accessibility frames
     root.addSublayer(stage)
     layer = root
     wantsLayer = true
   }
 
   required init?(coder _: NSCoder) { nil }
+
+  // top-left origin, like Accessibility frames. AppKit sets the root layer's own flag from this, over any we give it
+  override var isFlipped: Bool { true }
 
   func show(_ new: Drawing?) {
     guard new != drawing else { return }

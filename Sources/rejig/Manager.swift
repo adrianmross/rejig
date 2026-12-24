@@ -239,6 +239,14 @@ final class Manager {
     // and already on the way down, so the mark is gone before the window starts to move
     NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [unowned self] _ in
       let at = NSScreen.pointer
+      // taken hold of on its way: there at once, or it would pull against the hand
+      if self.motion.moving,
+        let n = ServerWindow.list(.optionOnScreenOnly).first(where: { $0.layer == 0 && $0.pid != getpid() && $0.frame.contains(at) })?.number,
+        let w = self.numbers.first(where: { $0.value == n }).flatMap({ self.wins[$0.key] }), let to = self.motion.target(w)
+      {
+        self.motion.place(w, to)
+        self.schedule()
+      }
       // the same for its edges, where a resize starts
       guard let lit = self.lit, lit.insetBy(dx: -8, dy: -8).contains(at),
         CGRect(x: lit.minX, y: lit.minY, width: 64, height: 34).contains(at) || !lit.insetBy(dx: 8, dy: 8).contains(at)
@@ -371,11 +379,11 @@ final class Manager {
         CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(o), .defaultMode)
       }
       silent.remove(pid)
-      motion.forget(pid)
       cache[pid] = nil
       launched.remove(pid)
       born = born.filter { $0.pid != pid }
       ids.keys.filter { $0.pid == pid }.forEach(forget)
+      motion.forget(pid)
       // an app that quit with windows in the layout (to update itself, say) gets as many back in when it returns
       let tiled = closedTiled.removeValue(forKey: pid)?.filter { Date().timeIntervalSince($0) < 5 }.count ?? 0
       if let bundle = app?.bundleIdentifier { retile[bundle] = tiled > 0 ? tiled : nil }
@@ -891,7 +899,7 @@ final class Manager {
   /// Windows have moved a step: their marks go with them, with nothing asked of any app.
   private func stepped() {
     lastLayout = Date()  // what we hear of it is the echo of our own writes, not the user's hand
-    guard !marked.marks.isEmpty else { return }
+    guard !marked.marks.isEmpty, !dragged else { return }  // mid-drag the mark is off, and stays off
     for i in marked.marks.indices {
       if let r = wins[marked.marks[i].id].flatMap(motion.at) { marked.marks[i].rect = r }
     }
@@ -903,7 +911,7 @@ final class Manager {
   var gliding: Bool { config.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
   /// A tile has been given its frame, and took `got` (nil: it did not say).
-  private func landed(_ id: Int, _ r: CGRect, _ got: CGRect?) {
+  func landed(_ id: Int, _ r: CGRect, _ got: CGRect?) {
     guard rects[id] == r else { return }  // the layout has changed since
     // marked where it really is, not where it was sent: a window with a smallest size of its own (an
     // App Store page) stops short of its tile, and a slow app gets there a moment after being asked

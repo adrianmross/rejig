@@ -127,6 +127,7 @@ extension Manager {
       shortcutMissing(n)
       return then("the Switch to Desktop \(n) shortcut is off")
     }
+    motion.place(w, f)  // still, or the title bar has moved on by the time it is reached for
     activate(id)  // its title bar has to be on top to be held
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
       let started = self.spaces.carry(w.frame ?? f, to: n) { moved in
@@ -756,7 +757,10 @@ extension Manager {
       motion.place(w, to)
       return drawBorders()
     }
-    motion.go(w, from: from, to: to, length: 0.34) { _ in self.drawBorders() }
+    motion.go(w, from: from, to: to, length: 0.34) { got in
+      if let id = self.ids[w] { self.landed(id, to, got) }  // it may have been tiled meanwhile, at the very same frame
+      self.drawBorders()
+    }
     drawBorders()
   }
 
