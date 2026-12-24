@@ -247,7 +247,7 @@ final class Manager {
         let w = self.numbers.first(where: { $0.value == n }).flatMap({ self.wins[$0.key] }), let to = self.motion.target(w)
       {
         self.motion.place(w, to)
-        self.caught = (w, to)
+        self.caught = (w, w.frame ?? to)  // where it stopped, which a smallest size can keep short
         // not held against an older tile, which would read as a size refused; the look round below checks this one
         if let id = self.ids[w] { self.wrote[id] = nil }
         self.schedule()
