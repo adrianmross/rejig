@@ -32,6 +32,8 @@ final class ConfigTests: XCTestCase {
     XCTAssertTrue(try config(#"{"searchPanel": false, "launcher": "alt-space"}"#).searches)
     XCTAssertFalse(try config(#"{"searchPanel": false, "launcher": "none"}"#).searches)
     XCTAssertTrue(try config(#"{"launcher": "none"}"#).searches)
+    // search's own key, however it is written
+    XCTAssertFalse(try config(#"{"searchPanel": false, "launcher": "alt-ctrl-p"}"#).searches)
   }
 
   func testOneGapLeavesTheOthers() throws {

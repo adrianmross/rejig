@@ -248,7 +248,7 @@ extension Manager {
       openSettings(a.count > 1 ? a[1] : "General")
     case "search" where !config.searchPanel:
       // left to the launcher, which finds windows and runs our commands itself
-      if config.searches { Hotkeys.press(config.launcher) } else { result = (false, "the search panel is off, and no launcher is set") }
+      if config.searches { Hotkeys.press(config.launcher) } else { result = (false, "the search panel is off, and there is no launcher to open: \(config.launcher)") }
     case "search":
       openSearch(a.dropFirst().joined(separator: " ").replacingOccurrences(of: "\u{A0}", with: " "))
     case "marks":
