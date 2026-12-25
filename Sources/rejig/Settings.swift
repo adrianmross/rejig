@@ -160,9 +160,13 @@ private struct SettingsView: View {
         Text("Slow").tag("slow")
       }
       .disabled(!config.animate)
-      Toggle(isOn: setting("instant", config.instant)) {
-        Text("Go to another workspace without the slide")
-        Text("For Rejig's own keys, on the display the pointer is on. macOS has no official way to do this, so an update may bring the slide back.")
+      Picker(selection: setting("switching", config.switching)) {
+        Text("macOS slide").tag("slide")
+        Text("Short slide").tag("short")
+        Text("Instant").tag("instant")
+      } label: {
+        Text("Switching workspaces")
+        Text("For Rejig's own keys, on the display the pointer is on. macOS has no official way to shorten its slide, so an update may bring it back.")
       }
     }
     Section("Tiling") {
