@@ -55,10 +55,10 @@ extension Manager {
 
   /// When the frontmost thing is a panel Rejig doesn't track (a launcher, a HUD), commands
   /// should hit the window under it: the first known window in front-to-back order.
-  func frontmostKnown() -> Int? {
+  func frontmostKnown(besides pid: pid_t? = nil) -> Int? {
     let list = ServerWindow.list()
     let known = windowNumbers(list, Win.details(prompt).compactMapValues(\.frame))
-    return list.lazy.filter { $0.layer == 0 && $0.onScreen }.compactMap { known[$0.number] }.first
+    return list.lazy.filter { $0.layer == 0 && $0.onScreen && $0.pid != pid }.compactMap { known[$0.number] }.first
   }
 
   /// Works out a window's number, if it has none yet.
@@ -912,7 +912,8 @@ extension Manager {
     DispatchQueue.main.async {
       // another of ours is still open, or someone has gone elsewhere already
       guard NSApp.isActive, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
-      if let id = self.frontmostKnown(), self.wins[id]?.pid != getpid() { self.activate(id) } else { NSApp.hide(nil) }
+      // the one that closed is still listed in front for a moment
+      if let id = self.frontmostKnown(besides: getpid()) { self.activate(id) } else { NSApp.hide(nil) }
     }
   }
 
