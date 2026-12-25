@@ -5,6 +5,8 @@ desktops, Mission Control and Cmd-Tab keep working as macOS intends. Tiles and
 accordions, focus and move keys, snap places, fuzzy search for any window or command, borders, workspaces by number, and
 a CLI with JSON for scripts and agents. No scripting addition, SIP stays on.
 
+![Four windows tiled on one desktop: an editor on the left, a terminal with the focus border top right, an issue list and a music player under it](docs/images/rejig-tiles.webp)
+
 ## Install
 
 ```sh
@@ -29,7 +31,7 @@ The first launch opens a welcome with the setup and a checklist to try the keys
 on your own windows (replay: `rejig welcome`; spare window: `rejig practice`).
 
 1. **Permission to move windows.** Click "Grant Access". On macOS 27.3 and later,
-   click +, pick Rejig and choose "Override System Protections"; before that, drag
+   click +, pick Rejig, choose "Override System Protections" and confirm; before that, drag
    the icon into the list and switch it on. The only permission needed (Screen Recording only for the
    agent screen's live view).
 2. **Desktop shortcuts.** "Turn On" ticks macOS's "Switch to Desktop 1" to "9";
@@ -55,7 +57,12 @@ Details and recommended System Settings: [docs/setup.md](docs/setup.md).
 | Control-Option-P | search windows and commands |
 | Option-Shift-; | service mode (Esc leaves) |
 
-`"keys": "vim"` uses Option-h/j/k/l. Any command also runs from a terminal:
+Search finds any window, on any desktop, and any command:
+
+![The search panel](docs/images/rejig-search.webp)
+
+`"keys": "vim"` uses Option-h/j/k/l. On a keyboard that types brackets or braces with
+Option, as a German one does, the keys in the way get Control as well. Any command also runs from a terminal:
 `rejig focus left`. Everything else: [docs/controls.md](docs/controls.md).
 
 ## Configuration
@@ -67,7 +74,7 @@ defaults. Full reference and key presets: [docs/configuration.md](docs/configura
 ## Scripting and agents
 
 `rejig <command>` talks to the running app over a Unix socket and prints output
-or the reason on stderr (exit 1). `rejig --help` lists commands, `rejig api`
+or the reason on stderr (exit 1). `rejig --help` lists commands, `rejig snap --help` explains one, `rejig api`
 gives them as JSON, `list-windows` and `list-workspaces` print JSON, `rejig
 events` streams events, `rejig hold` hands a window to an agent, and the agent
 screen is a monitor-less display where windows can work without moving anyone's
@@ -77,7 +84,7 @@ desktop. `rejig skill show` prints a guide for agents. See
 ## Public API
 
 Rejig uses public APIs (Accessibility, Carbon hotkeys, `NSWorkspace`), SIP stays
-on, and there is one read-only private call for desktop numbers with a public
+on, and there are three read-only private calls, for desktop numbers and window numbers, each with a
 fallback. The agent screen uses a private API (`CGVirtualDisplay`), only when
 asked for. The complete table is in [docs/public-api.md](docs/public-api.md).
 

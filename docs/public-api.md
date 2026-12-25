@@ -13,6 +13,7 @@
 | Move a window to Space N | holds the title bar with a synthetic mouse press, then posts the shortcut | UI automation |
 | Desktop numbers | `CGSCopyManagedDisplaySpaces`, marked `HACK` in `Spaces.swift`; read-only, found by name at run time. Without it: learned when switching by number, and read from the `com.apple.spaces` preferences at launch | **private API**, with a public fallback |
 | Which desktop a window is on, when it is not showing | `CGSCopySpacesForWindows`, marked `HACK` in `Spaces.swift`; read-only, found by name at run time. Without it: only for windows Rejig has watched | **private API**, with a public fallback |
+| A window's number, which `--window-id` takes | `_AXUIElementGetWindow`, marked `HACK` in `Win.swift`; read-only, found by name at run time. Without it: matched by app and frame, which can't tell two windows in the same place apart | **private API**, with a public fallback |
 | The agent screen | `CGVirtualDisplay`, declared in `Sources/CVirtualDisplay`; only when an agent asks for it | **private API** |
 | Viewing the agent screen | ScreenCaptureKit, in a Rejig window | documented public API; needs Screen Recording permission |
 | Turning on the desktop shortcuts | writes `com.apple.symbolichotkeys`, then runs macOS's `activateSettings -u` so it applies without logging out | public call, undocumented keys and tool |
