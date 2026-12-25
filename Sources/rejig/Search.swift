@@ -77,8 +77,25 @@ final class SearchPanel {
   private var monitor: Any?
   private var opened = 0  // which showing this is: titles that arrive for an earlier one are dropped
 
+  /// Makes the panel and has it drawn once, unseen, ahead of its first opening.
+  func warm() {
+    guard panel == nil else { return }
+    let p = make()
+    panel = p
+    model.commands = commands()
+    p.alphaValue = 0
+    p.ignoresMouseEvents = true
+    p.orderFrontRegardless()
+    p.contentView?.layoutSubtreeIfNeeded()
+    p.displayIfNeeded()
+    DispatchQueue.main.async { [unowned self] in
+      p.ignoresMouseEvents = false
+      if opened == 0 { p.orderOut(nil) }  // unless it was asked for meanwhile
+    }
+  }
+
   func show(_ query: String = "") {
-    if panel?.isVisible == true, query.isEmpty { return close() }  // the same key puts it away
+    if panel?.isVisible == true, panel?.alphaValue != 0, query.isEmpty { return close() }  // the same key puts it away
     opened += 1
     let mine = opened
     let front = manager.focusedID()
@@ -93,7 +110,7 @@ final class SearchPanel {
     if let v = (manager.lastScreen ?? NSScreen.main)?.visibleFrame {
       p.setFrameOrigin(CGPoint(x: v.midX - p.frame.width / 2, y: v.maxY - v.height * 0.18 - p.frame.height))
     }
-    let fresh = !p.isVisible, still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    let fresh = !p.isVisible || p.alphaValue == 0, still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     p.alphaValue = fresh && !still ? 0 : 1
     p.makeKeyAndOrderFront(nil)
     if fresh, !still {
@@ -104,11 +121,15 @@ final class SearchPanel {
       p.contentView?.layoutSubtreeIfNeeded()
       p.displayIfNeeded()
       CATransaction.flush()
-      NSAnimationContext.runAnimationGroup { c in
-        c.duration = 0.18
-        c.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
-        p.animator().alphaValue = 1
-        p.animator().setFrame(at, display: true)
+      // on the next turn: begun in this one, the clock runs while the rest of the opening is still being done
+      DispatchQueue.main.async {
+        guard p.isVisible else { return }
+        NSAnimationContext.runAnimationGroup { c in
+          c.duration = 0.18
+          c.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 1, 0.3, 1)
+          p.animator().alphaValue = 1
+          p.animator().setFrame(at, display: true)
+        }
       }
     }
     if monitor == nil {
@@ -192,7 +213,7 @@ final class SearchPanel {
       var it = SearchItem(
         id: "notice \(n.number)", title: n.title, detail: n.detail, icon: placeIcon(["attend"]),
         words: "\(n.title) \(n.detail) needs you", command: "attend \(n.number)", app: n.window.flatMap { manager.wins[$0]?.pid }
-      ) { manager.run("attend \(n.number)") }
+      ) { manager.run("attend \(n.number)", reply: manager.tell) }
       it.isNotice = true
       return it
     }
@@ -258,7 +279,7 @@ final class SearchPanel {
         isCommand: true,
         // by its plain name or as it is written in the config
         words: name.lowercased() == command ? name : "\(name) \(command)", command: command
-      ) { manager.run(command) }
+      ) { manager.run(command, reply: manager.tell) }
     }
   }
 }

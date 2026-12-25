@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import TileCore
 
 let manager = Manager()
@@ -48,7 +49,7 @@ final class Manager {
   var names: [Int: String] = [:]
   private var lastID = 0
   var recent: [Int] = []  // windows by when they last had focus, latest first
-  var floats: [String: Bool] = [:]  // app name -> whether a float rule names it: the rules are regexes, slow to ask
+  var floats: [String: Bool] = [:]  // app names -> whether a float rule names it: the rules are regexes, slow to ask
   let motion = Motion()
   private var swept: CGRect?  // the ground the focused window covers on its way
   private var marked: (marks: [Borders.Mark], covers: [CGRect]) = ([], [])  // as last worked out, to move along with the windows
@@ -90,6 +91,11 @@ final class Manager {
     return out
   }()
   var savedFloating: [String: Int] = [:]
+  lazy var remembered = Memory.load()  // from before this launch: what has not been handed back yet
+  var returning: [(tree: Tree, shape: Shape, windows: [Int], met: Int, until: Date)] = []  // Spaces getting their layout back
+  var written = Memory()
+  var remembering = false
+  var recording = false  // Settings is waiting for a new key
   var markAt: [Int: CGRect] = [:]  // where a window really is while that is not its tile: late, or as small as it goes
   var numberTries = 0
   let began = Date()
@@ -182,6 +188,13 @@ final class Manager {
         self.schedule()
         self.onEvent(state ? "screen-locked" : "screen-unlocked", [:])
       }
+    }
+    // another keyboard types other things with Option: the default keys keep clear of those
+    DistributedNotificationCenter.default().addObserver(
+      forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String), object: nil, queue: .main
+    ) { [unowned self] _ in
+      Hotkeys.forgetKeyboard()
+      if !self.recording { self.reload(changedOnly: true) }
     }
     // a window dragged to a screen edge or corner: show where it would land
     NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDragged) { [unowned self] _ in
@@ -295,7 +308,9 @@ final class Manager {
     let (loaded, error) = Config.load()
     config = loaded
     floats = [:]
-    problems = error.map { [$0] } ?? []
+    problems = error
+    // said once, where it was asked for: Settings shows its own, and with no menu bar item nobody sees the menu's
+    if !changedOnly, let first = error.first { Toast.show(error.count > 1 ? "\(first) (and \(error.count - 1) more, in the menu)" : first) }
     // what the layout depends on, as text: a few of these types have no == of their own
     func layout(_ c: Config) -> String {
       "\(c.gaps) \(c.float) \(c.tile) \(c.fixedSize) \(c.newWindows) \(c.drag) \(c.unmanagedDisplays) \(c.stageStrip)"
@@ -467,6 +482,7 @@ final class Manager {
     ids[w] = id
     wins[id] = w
     names[id] = app.localizedName ?? "?"
+    numbers[id] = w.number
     opened.append(id)
     // new if its app started after we did, whichever of the window and the launch notice reaches us first
     let young = app.launchDate.map { $0 > began } ?? false
@@ -530,7 +546,7 @@ final class Manager {
     if stubborn.contains(id) { return false }
     guard w.resizable else { return false }
     if config.tile.contains(app.bundleIdentifier ?? "") { return true }
-    if named(app.localizedName ?? "") { return false }
+    if named(app) { return false }
     // dialogs, sheets, panels and popovers stay where their app put them
     return w.standard
   }
@@ -541,11 +557,15 @@ final class Manager {
     !w.standard && !w.fullscreen && displays.contains { w.frame.near($0, 2) }
   }
 
-  /// Whether a float rule names this app.
-  private func named(_ app: String) -> Bool {
-    if let known = floats[app] { return known }
-    let matches = config.float.contains { app.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
-    floats[app] = matches
+  /// Whether a float rule names this app: as it is called here, or as its file is, which is the same in every
+  /// language ("Nachrichten" is Messages.app).
+  private func named(_ app: NSRunningApplication) -> Bool {
+    let name = app.localizedName ?? "", file = app.bundleURL?.deletingPathExtension().lastPathComponent ?? ""
+    if let known = floats["\(name)/\(file)"] { return known }
+    let matches = config.float.contains { rule in
+      [name, file].contains { $0.range(of: rule, options: [.regularExpression, .caseInsensitive]) != nil }
+    }
+    floats["\(name)/\(file)"] = matches
     return matches
   }
 
@@ -639,9 +659,10 @@ final class Manager {
     dirty = []
     active = spaces.active().filter { !unmanaged($0.0) }.map { screen, key in
       let orientation: Orientation = screen.frame.width >= screen.frame.height ? .h : .v
-      let tree = trees[key] ?? Tree(orientation: orientation)
+      let known = trees[key], tree = known ?? Tree(orientation: orientation)
       tree.defaultOrientation = orientation
       trees[key] = tree
+      if known == nil { recall(tree, key) }
       return (screen, tree)
     }
 
@@ -695,6 +716,11 @@ final class Manager {
     if !floatOnSight.isEmpty, !opened.isEmpty {
       for (n, id) in windowNumbers() where floatOnSight.removeValue(forKey: Int(n)) != nil { userFloat.insert(id) }
     }
+    if !remembered.forced.isEmpty, !opened.isEmpty {
+      for (n, id) in windowNumbers() where remembered.forced.remove(Int(n)) != nil {
+        if remembered.owners[Int(n)] == wins[id]?.pid, !userFloat.contains(id) { userTile.insert(id) }
+      }
+    }
     let displays = NSScreen.screens.map { (screen: $0, frame: $0.axFrame) }
     for app in apps {
       let pid = app.processIdentifier
@@ -718,6 +744,7 @@ final class Manager {
     // a window the user just dropped on another display (in Mission Control, say) takes the focus with it
     let dropped = followDrop ? home.first { id, to in trees.values.contains { $0 !== to && $0.contains(id) } }?.key : nil
     followDrop = false
+    restore(home)
     // a workspace with tiling off keeps its tree as it was, for when tiling comes back
     for tree in trees.values where tree.enabled {
       let showing = active.contains { $0.tree === tree }
@@ -951,6 +978,7 @@ final class Manager {
   }
 
   func relayout() {
+    remember()
     // a window tiled or floated changes the layout: the menu bar's mark follows it, not only focus
     defer { if config.menuBarTiled { onChange() } }
     rects = [:]
@@ -1088,7 +1116,7 @@ final class Manager {
 
   func diagnostics() -> String {
     var out = [
-      "rejig on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
+      "rejig \(version) on macOS \(ProcessInfo.processInfo.operatingSystemVersionString)",
       "accessibility granted: \(Access.granted)\(Access.partial ? " (chosen apps only)" : ""), paused: \(paused), mode: \(mode), screen locked: \(locked)",
       spaces.describe(),
       "reconciles: \(stats.count), last \(String(format: "%.1f", stats.lastMs)) ms, slowest \(String(format: "%.1f", stats.maxMs)) ms",

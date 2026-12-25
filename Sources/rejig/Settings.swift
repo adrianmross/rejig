@@ -54,6 +54,7 @@ final class Settings {
     w.isReleasedWhenClosed = false
     w.center()
     window = w
+    NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in manager.giveBack() }
     NSApp.activate(ignoringOtherApps: true)
     w.makeKeyAndOrderFront(nil)
     manager.look()
@@ -69,6 +70,15 @@ private struct SettingsView: View {
   @State private var config = Config.load().0
   @State private var recording: String?  // the row waiting for a key press
   @State private var monitor: Any?
+  @State private var clash: Clash?  // the keys just pressed already do something else
+
+  /// A new shortcut waiting for a yes.
+  private struct Clash {
+    let keys: String
+    let mode: String
+    let cmds: [String]
+    let taken: [String]  // the commands that would lose it
+  }
   @State private var wasPaused = false
   @State private var linked: Bool?  // edge gaps change together; nil until touched: linked when they are equal
   @State private var presetName = ""
@@ -89,6 +99,14 @@ private struct SettingsView: View {
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .onAppear { config = Config.load().0 }  // another tab may have changed it
     .onDisappear(perform: stop)
+    .alert(
+      "\(glyphs(clash?.keys)) is already used", isPresented: Binding(get: { clash != nil }, set: { if !$0 { clash = nil } }), presenting: clash
+    ) { c in
+      Button("Use It Here") { bind(c.keys, c.mode, c.cmds) }
+      Button("Cancel", role: .cancel) {}
+    } message: { c in
+      Text("It does “\(title(c.taken))”. Use it for “\(title(c.cmds))” instead, and that is left without a shortcut.")
+    }
     // closing the window is no disappearance, and would leave a recording on and every key paused
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in stop() }
   }
@@ -426,6 +444,7 @@ private struct SettingsView: View {
       }
       .buttonStyle(.plain)
       .help("Remove this shortcut")
+      .accessibilityLabel("Remove the shortcut for \(title(cmds))")
       .opacity(bound.isEmpty ? 0 : 0.6)
       .disabled(bound.isEmpty)
     } label: {
@@ -441,6 +460,7 @@ private struct SettingsView: View {
     recording = id
     // paused, so a combination that is already a hotkey reaches this window
     wasPaused = manager.paused
+    manager.recording = true
     manager.paused = true
     monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
       defer { stop() }
@@ -455,13 +475,22 @@ private struct SettingsView: View {
         return nil
       }
       let new = (mods + [name]).joined(separator: "-")
-      save { json in
-        var modes = json["modes"] as? [String: [String: [String]]] ?? [:]
-        for old in (config.modes[mode] ?? [:]).filter({ $0.value == cmds }).keys { modes[mode, default: [:]][old] = [] }
-        modes[mode, default: [:]][new] = cmds
-        json["modes"] = modes
+      if let taken = (config.modes[mode] ?? [:]).first(where: { Hotkeys.same($0.key, new) && !$0.value.isEmpty && $0.value != cmds })?.value {
+        clash = Clash(keys: new, mode: mode, cmds: cmds, taken: taken)
+      } else {
+        bind(new, mode, cmds)
       }
       return nil
+    }
+  }
+
+  /// Gives a command its keys, and takes them from whatever had them, however they were written.
+  private func bind(_ new: String, _ mode: String, _ cmds: [String]) {
+    save { json in
+      var modes = json["modes"] as? [String: [String: [String]]] ?? [:]
+      for old in (config.modes[mode] ?? [:]).filter({ $0.value == cmds || Hotkeys.same($0.key, new) }).keys { modes[mode, default: [:]][old] = [] }
+      modes[mode, default: [:]][new] = cmds
+      json["modes"] = modes
     }
   }
 
@@ -470,6 +499,7 @@ private struct SettingsView: View {
     NSEvent.removeMonitor(m)
     monitor = nil
     recording = nil
+    manager.recording = false
     manager.paused = wasPaused
   }
 
@@ -529,7 +559,7 @@ private struct SettingsView: View {
       Text(name.capitalized)
       Spacer()
       Text(does).foregroundStyle(.secondary)
-      Button(action: remove) { Image(systemName: "minus.circle") }.buttonStyle(.plain)
+      Button(action: remove) { Image(systemName: "minus.circle") }.buttonStyle(.plain).accessibilityLabel("Remove the rule for \(name)")
     }
   }
 
@@ -686,7 +716,7 @@ extension Config {
       "almost-maximize", "maximize-height", "maximize-width", "reasonable-size", "left-half", "right-half", "top-half",
       "bottom-half", "first-fourth", "second-fourth", "third-fourth", "last-fourth", "top-left-sixth", "top-center-sixth",
       "top-right-sixth", "bottom-left-sixth", "bottom-center-sixth", "bottom-right-sixth",
-    ].map { "snap \($0)" } + ["stack next", "stack prev", "minimize"]
+    ].map { "snap \($0)" } + ["stack next", "stack prev", "minimize", "pause"]
 
   /// Every command any preset or the file binds in a mode, including ones left without a key.
   func commands(_ mode: String) -> [[String]] {
@@ -739,6 +769,7 @@ func title(_ cmds: [String]) -> String {
   case "resize": return last.hasPrefix("-") ? "Shrink" : "Grow"
   case "fullscreen": return "Fill"
   case "mode": return "Service mode"
+  case "pause": return "Pause Rejig, or start it again"
   case "tiling": return "Tiling on or off here"
   case "reload-config": return "Reload configuration"
   case "flatten-workspace-tree": return "Reset layout"
@@ -765,7 +796,10 @@ func keys(_ binding: String?) -> [String] {
   // modifiers in the order macOS writes them
   let parts = binding.split(separator: "-").map(String.init)
   let mods = ["ctrl", "alt", "shift", "cmd"].filter(parts.dropLast().contains)
-  return (mods + [parts.last ?? ""]).map { g[$0] ?? $0.uppercased() }
+  return (mods + [parts.last ?? ""]).map { p in
+    // letters and signs as the keyboard in use has them: Y and Z trade places on a German one
+    mods.contains(p) ? g[p]! : Hotkeys.mark(p) ?? g[p] ?? p.uppercased()
+  }
 }
 
 /// A little display showing what a command does to the window: where a snap puts it, which side a

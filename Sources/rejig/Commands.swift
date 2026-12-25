@@ -4,9 +4,8 @@ import TileCore
 /// What Rejig can be told to do: the hotkeys, the menu and the control socket all end in `run`.
 extension Manager {
   /// Our windows by CGWindowID, the number `--window-id` and screen capture use.
-  // ponytail: matched by owning app and frame, because the one direct link
-  // (_AXUIElementGetWindow) is private; two windows of one app at exactly the
-  // same frame can't be told apart.
+  /// Each window is asked its number; should macOS stop telling, they are matched by owning app and
+  /// frame, and then two windows of one app at exactly the same frame can't be told apart.
   func windowNumbers() -> [CGWindowID: Int] {
     windowNumbers(ServerWindow.list(), Win.details(prompt).compactMapValues(\.frame))
   }
@@ -16,14 +15,19 @@ extension Manager {
 
   /// The same from a list already in hand, and the frames the windows gave just now.
   func windowNumbers(_ list: [ServerWindow], _ asked: [Int: CGRect]) -> [CGWindowID: Int] {
+    var out: [CGWindowID: Int] = [:]
+    let there = Set(list.map(\.number))
+    // most say their number outright; the rest are found by where they are
+    for (id, w) in wins { if let n = w.number, there.contains(n) { out[n] = id } }
+    let told = Set(out.values)
     // slow apps' windows count at the frame last heard
     var frames = asked
     for w in cache.values.joined() where frames[w.id] == nil { frames[w.id] = w.frame }
+    for id in told { frames[id] = nil }
     var waiting: [pid_t: [Int: CGRect]] = [:]
     for (id, f) in frames { if let pid = wins[id]?.pid { waiting[pid, default: [:]][id] = f } }
-    var out: [CGWindowID: Int] = [:]
     // one on its way is somewhere else by the time it is looked for: known by the number it had
-    for (id, w) in wins where motion.target(w) != nil {
+    for (id, w) in wins where motion.target(w) != nil && !told.contains(id) {
       guard let n = numbers[id] else { continue }
       out[n] = id
       waiting[w.pid]?[id] = nil
@@ -39,6 +43,7 @@ extension Manager {
 
   /// The window with this number. One met before is only checked, not looked for among all of them.
   func window(_ number: CGWindowID) -> Int? {
+    if let id = wins.first(where: { $0.value.number == number })?.key, let w = wins[id], !silent.contains(w.pid) { return id }
     if let id = numbers.first(where: { $0.value == number })?.key, let w = wins[id], !silent.contains(w.pid),
       let there = ServerWindow.list(.optionIncludingWindow, number).first, there.pid == w.pid,
       motion.target(w) != nil || w.frame?.near(there.frame, 2) == true
@@ -58,6 +63,7 @@ extension Manager {
 
   /// Works out a window's number, if it has none yet.
   func learnNumber(_ id: Int) {
+    if numbers[id] == nil { numbers[id] = wins[id]?.number }
     if numbers[id] == nil { for (n, id) in windowNumbers() { numbers[id] = n } }
   }
 
@@ -111,7 +117,7 @@ extension Manager {
     }
     if !went {
       shortcutMissing(n)
-      then("the Switch to Desktop \(n) shortcut is off")
+      then("the Switch to Desktop \(n) shortcut is off: it is in System Settings, Keyboard Shortcuts, Mission Control")
     }
   }
 
@@ -136,7 +142,7 @@ extension Manager {
     }
     guard spaces.shortcut(n) != nil else {
       shortcutMissing(n)
-      return then("the Switch to Desktop \(n) shortcut is off")
+      return then("the Switch to Desktop \(n) shortcut is off: it is in System Settings, Keyboard Shortcuts, Mission Control")
     }
     motion.place(w, f)  // still, or the title bar has moved on by the time it is reached for
     activate(id)  // its title bar has to be on top to be held
@@ -180,24 +186,33 @@ extension Manager {
 
   /// Commands about no window in particular, or that find their own.
   static let windowless: Set = [
-    "mode", "settings", "search", "marks", "press", "enable-desktop-shortcuts", "reload-config", "tiling", "workspace",
+    "mode", "settings", "search", "marks", "enable-desktop-shortcuts", "reload-config", "tiling", "workspace",
     "workspace-back-and-forth", "fetch", "release", "unignore", "agent-screen", "style", "list-windows", "list-workspaces",
-    "move-workspace-to-monitor", "reveal", "attend",
+    "move-workspace-to-monitor", "reveal", "attend", "pause", "status", "diagnostics",
   ]
 
   /// Commands with nothing to do without a window; those not here say so in words of their own.
   static let needsWindow: Set = ["split", "minimize", "resize", "move", "move-to-display", "stack", "snap", "fullscreen"]
 
-  /// A command's words, and its flags with what follows them.
-  static func parse(_ command: String) -> (words: [String], flags: [String: String]) {
-    var a = command.split(separator: " ").map(String.init)
-    var flags: [String: String] = [:]
-    while let i = a.firstIndex(where: { $0.hasPrefix("--") && $0 != "--wrap-around" }) {
-      let name = a.remove(at: i)
-      flags[name] = ["--window-id", "--frame", "--workspace", "--by", "--owner-pid", "--rex-session"].contains(name) && i < a.count
-        ? a.remove(at: i).replacingOccurrences(of: "\u{A0}", with: " ") : ""
-    }
-    return (a, flags)
+  /// Nothing lies further that way, or there is nothing to undo: plain to see, so a key says nothing of it.
+  static let nothingThere = "nothing that way"
+  /// A command for tiles, on a window that is not one.
+  static let floats = "this window is not in the layout"
+  static let mute = "the window's app is not answering"
+
+  /// What a key, a menu or the search panel ran, and did not do, said on screen: nobody reads their answer.
+  func tell(_ ok: Bool, _ why: String) {
+    // a desktop key pressed before the last had arrived is not a failure to speak of
+    guard !ok, !why.isEmpty, why != Manager.nothingThere, !why.hasSuffix("did not appear") else { return }
+    let key = config.key("main", ["layout floating tiling"]).map { keys($0).joined() }
+    Toast.show(why == Manager.floats ? "This window is floating." + (key.map { " \($0) puts it in the layout." } ?? "") : why)
+  }
+
+  func status() -> [String: Any] {
+    [
+      "version": version, "accessibility": Access.granted, "paused": paused, "locked": locked, "mode": mode, "tiling": tilingHere,
+      "workspace": lastScreen.flatMap { spaces.shown[$0] }.map { $0 as Any } ?? NSNull(), "problems": problems,
+    ]
   }
 
   /// Runs one command, e.g. "focus left" or "resize smart -50".
@@ -205,13 +220,14 @@ extension Manager {
   /// true with any output. Flags: `--window-id <CGWindowID>` acts on that window
   /// instead of the focused one.
   func run(_ command: String, caller: pid_t = 0, reply: @escaping (Bool, String) -> Void = { _, _ in }) {
-    let (a, flags) = Manager.parse(command)
+    let a: [String], flags: [String: String]
+    do { (a, flags) = try Grammar.read(command) } catch { return reply(false, (error as? Grammar.Refusal)?.why ?? "\(error)") }
     // before the lock is looked at: something finishing while you are away is the point of it
     if a.first == "notify" {
       let (ok, out) = notify(a, flags, caller: caller)
       return reply(ok, out)
     }
-    if locked, !["list-workspaces", "reload-config", "mode", "agent-screen"].contains(command.split(separator: " ").first.map(String.init)) {
+    if locked, !["list-workspaces", "reload-config", "mode", "agent-screen", "pause", "status", "diagnostics"].contains(a.first) {
       return reply(false, "the screen is locked: windows can't be found or moved until it is unlocked")
     }
     if intercept(command) { return reply(true, "") }
@@ -284,8 +300,12 @@ extension Manager {
               ]
             })
       )
-    case "press":
-      Hotkeys.press(a.last ?? "")  // for testing: a key combination typed by the app itself
+    case "pause":
+      paused = a.last == "on" || a.last != "off" && !paused
+    case "status":
+      result = (true, json(status()))
+    case "diagnostics":
+      result = (true, diagnostics())
     case "enable-desktop-shortcuts":
       spaces.enableShortcuts()
       onChange()
@@ -293,7 +313,11 @@ extension Manager {
       reload()
     case "tiling":
       // off: this workspace is plain macOS until toggled back; windows stay where they are
-      currentTree()?.enabled.toggle()
+      guard let here = currentTree() else {
+        result = (false, "no workspace to tile here")
+        break
+      }
+      here.enabled = a.last == "on" || a.last != "off" && !here.enabled
       schedule()
       onChange()
     case "workspace", "workspace-back-and-forth":
@@ -319,13 +343,13 @@ extension Manager {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.schedule() }  // back, if nothing changed after all
       } else {
         shortcutMissing(to)
-        result = (false, "the Switch to Desktop \(to) shortcut is off")
+        result = (false, "the Switch to Desktop \(to) shortcut is off: it is in System Settings, Keyboard Shortcuts, Mission Control")
       }
       onChange()
     case "split":
       // the focused window gives up half its tile to whatever is opened or picked next
       guard let id, let tree else {
-        result = (false, "only a tiled window can be split")
+        result = (false, Manager.floats)
         break
       }
       cancelSplit()
@@ -601,11 +625,15 @@ extension Manager {
       // macOS has no public way to move a Space between displays, and Mission Control
       // lifts a desktop for a synthetic drag but won't take the drop on another
       // display (tried on 27.2): the tiled windows go instead
-      guard let here = currentTree(), let i = active.firstIndex(where: { $0.tree === here }), active.count > 1
-      else { break }
+      let row = active.sorted { $0.screen.frame.minX < $1.screen.frame.minX }
+      guard let here = currentTree(), let i = row.firstIndex(where: { $0.tree === here }), row.count > 1 else {
+        result = (false, "no other display")
+        break
+      }
+      let to = row[(i + (a.last == "prev" ? row.count - 1 : 1)) % row.count].tree
       for w in here.windows {
         here.remove(w)
-        active[(i + 1) % active.count].tree.insert(w)
+        to.insert(w)
       }
       relayout()
     case "focus":
@@ -629,21 +657,25 @@ extension Manager {
         } else {
           // nothing that way. A window lying over or under this one has no direction to it: step through those
           let over = seen.filter { $0.key != id && $0.value.intersects(from) }.keys.sorted()
-          if let to = over.first(where: { $0 > id }) ?? over.first { activate(to) }
+          if let to = over.first(where: { $0 > id }) ?? over.first { activate(to) } else { result = (false, Manager.nothingThere) }
         }
       } else if dir == nil, named, let id {
         activate(id)  // a window named on purpose, and no direction: that window
       } else if let to = currentTree()?.focused ?? seen.keys.min() {
         // nothing focused here (the front app's windows are on another desktop): take any window
         activate(to)
+      } else {
+        result = (false, "no window to focus")
       }
     case "snap":
       // The named places. A tiled window leaves the layout to take one.
-      guard let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f)
-      else { break }
+      guard let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f) else {
+        result = (false, Manager.mute)
+        break
+      }
       if a.last == "restore" {
         snappedTo[id] = nil
-        if let was = before.removeValue(forKey: id) { glide(w, from: f, to: was) }
+        if let was = before.removeValue(forKey: id) { glide(w, from: f, to: was) } else { result = (false, "this window has no earlier size to go back to") }
         break
       }
       let area = usable(screen)
@@ -684,16 +716,27 @@ extension Manager {
     case "minimize":
       // Command-M by way of the CLI; the window comes back from the Dock as usual
       guard let id, let w = wins[id] else { break }
-      AXUIElementSetAttributeValue(w.el, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+      if AXUIElementSetAttributeValue(w.el, kAXMinimizedAttribute as CFString, kCFBooleanTrue) != .success {
+        result = (false, "this window can't be minimized")
+      }
     case "resize" where tree == nil:
       // a floating window grows or shrinks about its centre, within its display
-      guard let id, let w = wins[id], let f = bound(w), let n, let screen = NSScreen.holding(f)
-      else { break }
+      guard let id, let w = wins[id], let f = bound(w), let n, let screen = NSScreen.holding(f) else {
+        result = (false, Manager.mute)
+        break
+      }
       let r = f.insetBy(dx: -CGFloat(n) / 2, dy: -CGFloat(n) / 2).intersection(usable(screen))
-      if r.width >= 200, r.height >= 150 { glide(w, from: f, to: r) }
+      guard r.width >= 200, r.height >= 150 else {
+        result = (false, "this window is as small as it goes")
+        break
+      }
+      glide(w, from: f, to: r)
     case "move-to-display":
       // next or prev, left to right and round again
-      guard let id, let w = wins[id], let f = bound(w) else { break }
+      guard let id, let w = wins[id], let f = bound(w) else {
+        result = (false, Manager.mute)
+        break
+      }
       let screens = NSScreen.screens.filter { !unmanaged($0) }.sorted { $0.frame.minX < $1.frame.minX }
       guard screens.count > 1, let i = screens.firstIndex(where: { $0.axFrame.contains(f.centre) })
       else {
@@ -724,11 +767,15 @@ extension Manager {
       let pile = pile(id)
       if pile.count > 1, let i = pile.firstIndex(of: id) {
         activate(pile[(i + (a.last == "prev" ? pile.count - 1 : 1)) % pile.count])
+      } else {
+        result = (false, "no other window on this spot")
       }
     case "move" where tree == nil:
       // a floating window steps through halves and quarters, then on to the next display
-      guard let dir, let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f)
-      else { break }
+      guard let dir, let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f) else {
+        result = (false, Manager.mute)
+        break
+      }
       let others = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
       let next = nearest(from: screen.axFrame, dir, in: others).map { usable(NSScreen.screens[$0]) }
       if before[id] == nil { before[id] = f }
@@ -741,11 +788,18 @@ extension Manager {
         glide(w, from: f, to: t.mover)
         break
       }
-      glide(w, from: f, to: snap(f, in: usable(screen), dir, inner: config.gaps.inner, next: next))
+      let to = snap(f, in: usable(screen), dir, inner: config.gaps.inner, next: next)
+      guard !to.near(f, 1) else {
+        result = (false, Manager.nothingThere)
+        break
+      }
+      glide(w, from: f, to: to)
     case "fullscreen" where tree == nil:
       // a floating window fills its display; again puts it back
-      guard let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f)
-      else { break }
+      guard let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f) else {
+        result = (false, Manager.mute)
+        break
+      }
       let full = usable(screen)
       if f.sized(full, 20), let was = before[id] {
         glide(w, from: f, to: was)
@@ -753,12 +807,14 @@ extension Manager {
         before[id] = f
         glide(w, from: f, to: full)
       }
-    case "layout" where a.contains("floating"):
+    case "layout" where a.contains("floating") || a.contains("tiling"):
+      // one of the two sets it; both, and it is whichever it was not
       guard let id else {
         result = (false, "no window")
         break
       }
-      if tree != nil {
+      let float = a.contains("tiling") ? a.contains("floating") && tree != nil : true
+      if float {
         userTile.remove(id)
         userFloat.insert(id)
       } else {
@@ -770,7 +826,7 @@ extension Manager {
     default:
       let tiled = ["move", "join-with", "resize", "layout", "fullscreen", "flatten-workspace-tree", "close-all-windows-but-current"]
       guard let id, let tree else {
-        result = (false, tiled.contains(a.first ?? "") ? "no tiled window to act on" : "unknown command: \(command)")
+        result = (false, tiled.contains(a.first ?? "") ? Manager.floats : "\(a.first ?? "") can't be run from here")
         break
       }
       roomy = [:]  // the layout is being changed by hand: a window that won't fit is given room afresh
@@ -779,9 +835,9 @@ extension Manager {
         guard let dir else { break }
         // at the edge of the workspace it stays: another display is a key of its own (move-to-display),
         // not what the same key does once a tile runs out of room
-        _ = tree.move(id, dir)
+        if !tree.move(id, dir) { result = (false, Manager.nothingThere) }
       case "join-with":
-        if let dir { _ = tree.join(id, dir) }
+        if let dir, !tree.join(id, dir) { result = (false, Manager.nothingThere) }
       case "resize":
         tree.resize(id, by: CGFloat(n ?? 0), inner: config.gaps.inner)
       case "layout":
@@ -845,13 +901,27 @@ extension Manager {
     return seen.filter { $0.value.near(f, 20) }.keys.sorted()
   }
 
-  func shortcutMissing(_: Int) {
+  func shortcutMissing(_ n: Int) {
     NSSound.beep()
-    onShortcutMissing()
+    // the setup turns on the first nine; the others are System Settings' own to switch on
+    if n <= 9 { onShortcutMissing() }
+  }
+
+  /// The keyboard goes back to the window it was taken from, once one of ours that took it has closed.
+  func giveBack() {
+    DispatchQueue.main.async {
+      // another of ours is still open, or someone has gone elsewhere already
+      guard NSApp.isActive, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
+      if let id = self.frontmostKnown(), self.wins[id]?.pid != getpid() { self.activate(id) } else { NSApp.hide(nil) }
+    }
   }
 
   func bind() {
-    var table = paused ? [:] : config.modes[mode] ?? [:]
+    var table = config.modes[mode] ?? [:]
+    if paused {
+      // the key that pauses also ends it; but not while Settings listens for a new key, which may be that one
+      table = recording ? [:] : (config.modes["main"] ?? [:]).filter { $0.value.first?.hasPrefix("pause") == true }
+    }
     if !paused, mode != "main" {
       // the key that opened this mode closes it again, and Cmd-Comma opens its keys in Settings
       for (key, commands) in config.modes["main"] ?? [:] where commands == ["mode \(mode)"] && table[key] == nil {
@@ -863,7 +933,7 @@ extension Manager {
     let refused = hotkeys.set(
       table.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { key, commands in
         // hop off the Carbon callback first: a "mode" command re-registers every hotkey
-        (key, { DispatchQueue.main.async { commands.forEach { self.run($0) } } })
+        (key, { DispatchQueue.main.async { commands.forEach { self.run($0, reply: self.tell) } } })
       },
       // growing and shrinking go on for as long as the keys are held
       held: Set(table.filter { !$0.value.isEmpty && $0.value.allSatisfy { $0.hasPrefix("resize") } }.keys))

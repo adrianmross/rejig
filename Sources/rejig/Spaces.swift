@@ -84,6 +84,9 @@ final class Spaces {
     return desktops == 0 || (1...desktops).contains(n)
   }
 
+  /// Whether this Space, by the window server's id, still exists; taken to when it won't say.
+  func has(_ space: Int) -> Bool { !exact || numberOf[space] != nil }
+
   /// The desktop a window is on, showing or not; nil for one on a full-screen Space, or when unknown.
   /// As desktops stood at the last `refresh`.
   func desktop(of window: CGWindowID) -> Int? {
