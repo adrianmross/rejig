@@ -21,9 +21,9 @@ enum Swipe {
   static func go(_ steps: Int, over length: Double) -> Bool {
     rest?()  // two swipes at once would be read as one
     let right = steps > 0
-    let events = [began, changed, ended].compactMap { events($0, right, least) }
-    guard steps != 0, events.count == 3 else { return false }
-    for _ in 0..<(abs(steps) - (length > 0 ? 1 : 0)) { events.joined().forEach { $0.post(tap: .cgSessionEventTap) } }
+    let one = [began, changed, ended].compactMap { events($0, right, least) }
+    guard steps != 0, one.count == 3 else { return false }
+    for _ in 0..<(abs(steps) - (length > 0 ? 1 : 0)) { one.joined().forEach { $0.post(tap: .cgSessionEventTap) } }
     if length > 0 { slide(right, length) }
     return true
   }
