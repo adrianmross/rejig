@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let menu = NSMenu()
     menu.delegate = self
     item.menu = menu
+    NSApp.mainMenu = standardKeys()
     manager.onChange = { [unowned self] in
       self.refresh()
       if self.updater.updater.automaticallyChecksForUpdates != manager.config.updates {
@@ -219,6 +220,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       // no room for it, or macOS keeps it out: never leave someone with no way in
       if !opened { settings.show() }
     }
+  }
+
+  /// A menu nobody sees: what gives Settings Command-W, and its fields copy and paste.
+  private func standardKeys() -> NSMenu {
+    let keys = NSMenu(), main = NSMenu(), holder = NSMenuItem()
+    keys.addItem(withTitle: "Close", action: #selector(NSWindow.performClose), keyEquivalent: "w")
+    keys.addItem(withTitle: "Cut", action: #selector(NSText.cut), keyEquivalent: "x")
+    keys.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    keys.addItem(withTitle: "Paste", action: #selector(NSText.paste), keyEquivalent: "v")
+    keys.addItem(withTitle: "Select All", action: #selector(NSText.selectAll), keyEquivalent: "a")
+    holder.submenu = keys
+    main.addItem(holder)
+    return main
   }
 
   func applicationWillTerminate(_: Notification) {

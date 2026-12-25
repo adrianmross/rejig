@@ -20,14 +20,14 @@ s=json.load(sys.stdin); print(s['new'], int(s['x']), int(s['y']))")"
 rejig agent-screen tile
 id=$(rejig practice --agent-screen) || exit 1
 sleep 1
-check() { # check <what it should change: frame|state|none> <command...>
-  local want=$1; shift
+check() { # check <what it should change: frame|state> <command...>
+  shift  # the word is for whoever reads this: either way, something must have changed
   local before after
   before=$(frame "$id")
   if ! out=$(rejig "$@" --window-id "$id" 2>&1); then echo "FAIL  $*: $out"; fail=1; return; fi
   sleep 0.6
   after=$(frame "$id")
-  if [ "$want" != none ] && [ "$before" = "$after" ]; then echo "FAIL  $*: nothing changed ($after)"; fail=1; else echo "ok    $*"; fi
+  if [ "$before" = "$after" ]; then echo "FAIL  $*: nothing changed ($after)"; fail=1; else echo "ok    $*"; fi
 }
 check frame move left
 check frame move right
@@ -47,7 +47,9 @@ check state layout floating tiling
 check state layout floating tiling
 check state hold --by smoke
 check state release
-check none focus down
+# alone on its display: refused, with the reason
+out=$(rejig focus down --window-id "$id" 2>&1)
+case "$?:$out" in 0:*|"1:nothing that way") echo "ok    focus down" ;; *) echo "FAIL  focus down: $out"; fail=1 ;; esac
 for q in list-windows list-workspaces api; do rejig $q >/dev/null 2>&1 && echo "ok    $q" || { echo "FAIL  $q"; fail=1; }; done
 rejig bogus >/dev/null 2>&1 && { echo "FAIL  an unknown command was accepted"; fail=1; } || echo "ok    unknown command refused"
 rejig practice close

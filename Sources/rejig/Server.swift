@@ -185,7 +185,7 @@ let commands: [(usage: String, does: String)] = [
   ("list-workspaces", "JSON: number, display, visible, focused"),
   ("events", "events as JSON lines until interrupted: window-opened, window-closed, focus-changed, workspace-changed, held-changed, screen-locked, screen-unlocked, needs-you, needs-you-over; and from Rex: terminal-status, terminal-exited, terminal-bell, session-opened, session-closed"),
   ("tiling on|off|toggle", "tiling for this workspace"),
-  ("pause [on|off|toggle]", "stop every key and leave every window alone, or start again"),
+  ("pause [on|off|toggle]", "stop every key and all tiling, or start again; commands still work"),
   ("status", "JSON: version, accessibility, paused, locked, mode, tiling, workspace, and problems, such as a mistake in the config"),
   ("diagnostics", "a report for troubleshooting, as Copy Diagnostics in the menu gives"),
   ("mode <name>", "listen for the keys of another mode, such as service; main goes back"),
