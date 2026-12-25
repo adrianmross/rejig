@@ -110,6 +110,11 @@ def sound(what, *ns):
         f = look(n)
         if f and f[0] == "tiled":
             m = mark(n)
+            for _ in range(6):  # still gliding: told where it is bound, marked where it has got to
+                if near(m, f[1:]):
+                    break
+                time.sleep(0.4)
+                f, m = look(n) or f, mark(n)
             check("%s: the mark is on window %d" % (what, n), near(m, f[1:]), "mark %s, window %s, all marks %s" % (m, f[1:], rejig("marks")[1].replace("\n", "")))
     check("%s: rejig still answers" % what, rejig("list-workspaces", timeout=2)[0])
 
@@ -156,6 +161,7 @@ try:
     sound("late", a, b)
     before = look(a)
     rejig("move", "right", "--window-id", a)
+    time.sleep(0.45)  # the glide is over and the window, sent back by its app, has yet to follow
     during, marked = look(a), mark(a)
     check("late: the window really is late", bool(before and during) and during[1:] == before[1:], "%s then %s" % (before, during))
     check("late: mid-move the mark is where the window is", near(marked, during and during[1:]), "mark %s, window %s" % (marked, during))

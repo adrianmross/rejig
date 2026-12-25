@@ -28,6 +28,15 @@ the workspace you are in: its windows stay where they are and macOS handles them
 as usual until you turn it back on, when the previous layout returns. Other
 workspaces are unaffected.
 
+A restart, or an update, leaves layouts as they were on every desktop, and tiling off where it was off.
+
+`pause` stops every key and all tiling until it is run again; a command you type in a terminal still
+moves its window. It has no key until you give it one in Settings › Keybindings; that key keeps working while Rejig is
+paused.
+
+When a key can't do what it says, a line at the bottom of the screen gives the reason: splitting a floating window,
+for one.
+
 The menu bar shows the workspace on each display, left to right, with a star on
 the display that has keyboard focus: `3|2*|5`. A `?` appears only if the private call for desktop numbers stops working
 and a desktop's number hasn't been learned yet.

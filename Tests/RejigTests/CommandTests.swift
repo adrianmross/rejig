@@ -110,6 +110,10 @@ final class CommandTests: XCTestCase {
     XCTAssertFalse(Manager.isDesktop(seen(CGRect(x: 0, y: 38, width: 1512, height: 944)), [display]))
   }
 
+  func testWindowsAreListedFrontToBack() {
+    XCTAssertEqual(ServerWindow.list().filter(\.onScreen).map(\.number), ServerWindow.list(.optionOnScreenOnly).map(\.number))
+  }
+
   func testAWindowIsTheOneShowingAtItsFrame() {
     let m = Manager(), frame = CGRect(x: 5, y: 40, width: 1502, height: 937)
     m.wins[1] = Win(el: AXUIElementCreateApplication(99_999_999), pid: 99_999_999)

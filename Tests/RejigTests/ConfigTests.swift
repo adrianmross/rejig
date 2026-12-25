@@ -90,4 +90,53 @@ final class ConfigTests: XCTestCase {
     XCTAssertNil(Hotkeys.parse("alt-nonsense"))
     XCTAssertNil(Hotkeys.parse("hyper-h"))
   }
+
+  func testAMistakeCostsOnlyItsOwnSetting() throws {
+    let c = try config(#"{"pace": "whatever", "animate": "yes", "gaps": {"inner": 12, "outer": 3}, "stile": "plain", "edgeSnap": true}"#)
+    XCTAssertEqual(c.pace, "normal")
+    XCTAssertTrue(c.animate)
+    XCTAssertEqual(c.gaps.inner, 12)
+    XCTAssertTrue(c.edgeSnap)
+    for name in ["pace", "animate", "outer", "stile"] { XCTAssertTrue(c.complaints.contains { $0.contains(name) }, name) }
+    XCTAssertEqual(c.complaints.count, 4)
+  }
+
+  func testABindingThatRunsNothingIsComplainedOf() throws {
+    let c = try config(#"{"modes": {"main": {"alt-x": ["snap lfet-half"], "alt-y": ["mode nowhere"], "alt-z": ["focus left"]}}}"#)
+    XCTAssertEqual(c.complaints.count, 2)
+    XCTAssertTrue(c.complaints[0].contains("lfet-half"))
+  }
+
+  func testAGoodFileHasNoComplaints() throws {
+    XCTAssertEqual(try config("{}").complaints, [])
+    XCTAssertEqual(try config(#"{"highlight": false, "keys": "mine", "presets": {"mine": {"main": {}}}, "modes": {"main": {"alt-tab": []}}}"#).complaints, [])
+  }
+
+  func testAFileThatCantBeReadSaysWhere() {
+    XCTAssertThrowsError(try config(#"{"pace": "#)) { XCTAssertFalse(Config.reason($0).isEmpty) }
+  }
+
+  /// On a German keyboard these are how brackets, braces and the bar are typed.
+  func testKeysThatTypeCodeAreLeftToTheKeyboard() {
+    let german: Set = ["alt-5", "alt-6", "alt-7", "alt-8", "alt-9", "alt-l", "alt-shift-7"]
+    for preset in ["macos", "vim"] {
+      let main = Config.defaultModes(preset, types: german.contains)["main"]!
+      for key in german { XCTAssertNil(main[key], "\(preset) \(key)") }
+      // all nine together, not five here and four there
+      for n in 1...9 {
+        XCTAssertEqual(main["ctrl-alt-\(n)"], ["workspace \(n)"], preset)
+        XCTAssertEqual(main["ctrl-alt-shift-\(n)"], ["move-node-to-workspace \(n)"], preset)
+      }
+      XCTAssertEqual(main["alt-d"], ["split right"])
+      // nothing lost on the way
+      let before = Config.defaultModes(preset, types: { _ in false })["main"]!
+      XCTAssertEqual(Set(main.values), Set(before.values))
+    }
+  }
+
+  func testTheSameKeysInAnotherOrder() {
+    XCTAssertTrue(Hotkeys.same("ctrl-alt-p", "alt-ctrl-p"))
+    XCTAssertFalse(Hotkeys.same("ctrl-alt-p", "ctrl-alt-shift-p"))
+    XCTAssertFalse(Hotkeys.same("nonsense", "nonsense"))
+  }
 }

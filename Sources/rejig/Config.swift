@@ -107,13 +107,37 @@ struct Config: Decodable {
         alpha: 1)
     }
   }
+  /// What in the file could not be used, each left at its default: for the menu to say.
+  var complaints: [String] = []
   /// key -> commands, per mode. An empty command list unbinds a default key.
   var modes = Config.defaultModes("macos")
 
   static let url = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent(".config/rejig/config.json")
 
-  static func defaultModes(_ keys: String, _ saved: [String: Modes] = [:]) -> Modes {
+  /// Keys that type something a program or a shell needs, on the keyboard in use, are left to it: on a German one
+  /// Option-5 to Option-9 are [ ] | { }. Their commands go to the same key with Control as well, all nine
+  /// workspaces together, or stay put where that is taken.
+  static func clear(_ table: [String: [String]], _ types: (String) -> Bool) -> [String: [String]] {
+    var out = table
+    let digits = (1...9).map(String.init)
+    for (mods, to) in [("alt", "ctrl-alt"), ("alt-shift", "ctrl-alt-shift")] {
+      let mine = table.keys.filter { $0.hasPrefix("\(mods)-") && !$0.dropFirst(mods.count + 1).contains("-") }
+      let wanted = mine.filter(types)
+      let row = wanted.contains { digits.contains(String($0.dropFirst(mods.count + 1))) }
+      for key in mine.sorted() {
+        let last = String(key.dropFirst(mods.count + 1)), new = "\(to)-\(last)"
+        guard wanted.contains(key) || row && digits.contains(last), let command = out[key] else { continue }
+        // the same keys may be written with the modifiers in another order
+        guard !table.keys.contains(where: { Hotkeys.same($0, new) }) else { continue }
+        out[key] = nil
+        out[new] = command
+      }
+    }
+    return out
+  }
+
+  static func defaultModes(_ keys: String, _ saved: [String: Modes] = [:], types: (String) -> Bool = Hotkeys.types) -> Modes {
     if let preset = saved[keys] { return preset }
     // Rex's shape (numbers, [ ], D) on Control-Command: bare Command would take those keys from every app
     let mod = keys == "rex" ? "cmd-ctrl" : "alt"
@@ -170,61 +194,106 @@ struct Config: Decodable {
       main["\(mod)-\(n)"] = ["workspace \(n)"]
       main["\(mod)-shift-\(n)"] = ["move-node-to-workspace \(n)"]
     }
-    return ["main": main, "service": service]
+    return ["main": Config.clear(main, types), "service": service]
   }
 
   init() {}
 
-  private enum Key: String, CodingKey { case gaps, float, tile, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
+  private enum Key: String, CodingKey, CaseIterable { case gaps, float, tile, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
     case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
+  /// Any name at all, to see which the file has.
+  private struct Name: CodingKey {
+    let stringValue: String
+    var intValue: Int? { nil }
+    init(stringValue: String) { self.stringValue = stringValue }
+    init?(intValue _: Int) { nil }
+  }
+
+  /// One mistake costs one setting: whatever can't be read keeps its default and is complained of.
   init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: Key.self)
-    border = try c.decodeIfPresent(Border.self, forKey: .border) ?? border
-    if let g = try c.decodeIfPresent([String: CGFloat].self, forKey: .gaps) {
-      gaps.inner = g["inner"] ?? gaps.inner
-      gaps.top = g["top"] ?? gaps.top
-      gaps.left = g["left"] ?? gaps.left
-      gaps.bottom = g["bottom"] ?? gaps.bottom
-      gaps.right = g["right"] ?? gaps.right
-      gaps.accordion = g["accordion"] ?? gaps.accordion
+    var wrong: [String] = []
+    func take<T: Decodable>(_ key: Key, _ into: inout T) {
+      do { if let v = try c.decodeIfPresent(T.self, forKey: key) { into = v } } catch { wrong.append("\(key.stringValue) is not written as it should be") }
     }
-    fixedSize = try c.decodeIfPresent(String.self, forKey: .fixedSize) ?? fixedSize
+    func take(_ key: Key, _ into: inout String, oneOf all: [String]) {
+      var v = into
+      take(key, &v)
+      if all.contains(v) { into = v } else { wrong.append("\(key.stringValue) is \"\(v)\", which is none of \(all.joined(separator: ", "))") }
+    }
+    let known = Set(Key.allCases.map(\.stringValue) + ["$schema"])
+    for name in try decoder.container(keyedBy: Name.self).allKeys.map(\.stringValue).sorted() where !known.contains(name) {
+      wrong.append("there is no setting called \(name)")
+    }
+    take(.border, &border)
+    for (name, colour) in [("active", border.active), ("inactive", border.inactive)]
+    where colour.range(of: "^#[0-9A-Fa-f]{6}$", options: .regularExpression) == nil {
+      wrong.append("border.\(name) is \"\(colour)\", which is not a colour like #E1E3E4")
+    }
+    var g: [String: CGFloat] = [:]
+    take(.gaps, &g)
+    let sides: [(String, WritableKeyPath<Gaps, CGFloat>)] = [
+      ("inner", \.inner), ("top", \.top), ("left", \.left), ("bottom", \.bottom), ("right", \.right), ("accordion", \.accordion),
+    ]
+    for (name, side) in sides { if let v = g.removeValue(forKey: name) { gaps[keyPath: side] = v } }
+    for name in g.keys.sorted() { wrong.append("there is no gap called \(name)") }
     // older files: showWorkspaces and highlight were switches
-    if try c.decodeIfPresent(Bool.self, forKey: .showWorkspaces) == false { menuBar = "icon" }
-    if try c.decodeIfPresent(Bool.self, forKey: .highlight) == false { style = "plain" }
-    menuBarShown = try c.decodeIfPresent(Bool.self, forKey: .menuBarShown) ?? menuBarShown
-    menuBar = try c.decodeIfPresent(String.self, forKey: .menuBar) ?? menuBar
-    menuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .menuBarIcon) ?? menuBarIcon
-    menuBarTiled = try c.decodeIfPresent(Bool.self, forKey: .menuBarTiled) ?? menuBarTiled
-    style = try c.decodeIfPresent(String.self, forKey: .style) ?? style
-    drag = try c.decodeIfPresent(String.self, forKey: .drag) ?? drag
-    animate = try c.decodeIfPresent(Bool.self, forKey: .animate) ?? animate
-    pace = try c.decodeIfPresent(String.self, forKey: .pace) ?? pace
-    edgeSnap = try c.decodeIfPresent(Bool.self, forKey: .edgeSnap) ?? edgeSnap
-    cycle = try c.decodeIfPresent(Bool.self, forKey: .cycle) ?? cycle
-    restoreOnDrag = try c.decodeIfPresent(Bool.self, forKey: .restoreOnDrag) ?? restoreOnDrag
-    cursorFollows = try c.decodeIfPresent(Bool.self, forKey: .cursorFollows) ?? cursorFollows
-    haptics = try c.decodeIfPresent(Bool.self, forKey: .haptics) ?? haptics
-    stageStrip = try c.decodeIfPresent(CGFloat.self, forKey: .stageStrip) ?? stageStrip
-    updates = try c.decodeIfPresent(Bool.self, forKey: .updates) ?? updates
-    launcher = try c.decodeIfPresent(String.self, forKey: .launcher) ?? launcher
-    searchPanel = try c.decodeIfPresent(Bool.self, forKey: .searchPanel) ?? searchPanel
-    spotlight = try c.decodeIfPresent(String.self, forKey: .spotlight) ?? spotlight
-    rex = try c.decodeIfPresent(Bool.self, forKey: .rex) ?? rex
-    presets = try c.decodeIfPresent([String: Modes].self, forKey: .presets) ?? presets
-    float = try c.decodeIfPresent([String].self, forKey: .float) ?? float
-    tile = try c.decodeIfPresent([String].self, forKey: .tile) ?? tile
-    startup = try c.decodeIfPresent([String].self, forKey: .startup) ?? startup
-    unmanagedDisplays = try c.decodeIfPresent([String].self, forKey: .unmanagedDisplays) ?? unmanagedDisplays
-    keys = try c.decodeIfPresent(String.self, forKey: .keys) ?? keys
-    newWindows = try c.decodeIfPresent(String.self, forKey: .newWindows) ?? newWindows
+    var (numbers, highlight) = (true, true)
+    take(.showWorkspaces, &numbers)
+    take(.highlight, &highlight)
+    if !numbers { menuBar = "icon" }
+    if !highlight { style = "plain" }
+    take(.fixedSize, &fixedSize, oneOf: ["float", "tile"])
+    take(.menuBar, &menuBar, oneOf: ["all", "focused", "icon"])
+    take(.style, &style, oneOf: ["highlight", "shadow", "plain"])
+    take(.drag, &drag, oneOf: ["float", "adjust"])
+    take(.pace, &pace, oneOf: ["quick", "normal", "slow"])
+    take(.spotlight, &spotlight, oneOf: ["commands", "windows", "off"])
+    take(.newWindows, &newWindows, oneOf: ["float", "tile"])
+    take(.menuBarShown, &menuBarShown)
+    take(.menuBarIcon, &menuBarIcon)
+    take(.menuBarTiled, &menuBarTiled)
+    take(.animate, &animate)
+    take(.edgeSnap, &edgeSnap)
+    take(.cycle, &cycle)
+    take(.restoreOnDrag, &restoreOnDrag)
+    take(.cursorFollows, &cursorFollows)
+    take(.haptics, &haptics)
+    take(.stageStrip, &stageStrip)
+    take(.updates, &updates)
+    take(.launcher, &launcher)
+    take(.searchPanel, &searchPanel)
+    take(.rex, &rex)
+    take(.presets, &presets)
+    take(.float, &float)
+    take(.tile, &tile)
+    take(.startup, &startup)
+    take(.unmanagedDisplays, &unmanagedDisplays)
+    for rule in float where (try? NSRegularExpression(pattern: rule)) == nil { wrong.append("float has \"\(rule)\", which is not a pattern") }
+    take(.keys, &keys)
+    if !["macos", "vim", "rex"].contains(keys), presets[keys] == nil {
+      wrong.append("keys is \"\(keys)\", which is no preset")
+      keys = "macos"
+    }
     modes = Config.defaultModes(keys, presets)
     // per-mode merge: a file that rebinds one key keeps the rest
-    for (mode, keys) in try c.decodeIfPresent([String: [String: [String]]].self, forKey: .modes) ?? [:] {
-      modes[mode, default: [:]].merge(keys) { $1 }
+    var own: Modes = [:]
+    take(.modes, &own)
+    for (mode, keys) in own { modes[mode, default: [:]].merge(keys) { $1 } }
+    for (_, keys) in own.sorted(by: { $0.key < $1.key }) {
+      for (key, commands) in keys.sorted(by: { $0.key < $1.key }) {
+        for command in commands {
+          if let why = Grammar.fault(command) {
+            wrong.append("\(key) runs \"\(command)\": \(why)")
+          } else if command.hasPrefix("mode "), let to = command.split(separator: " ").last.map(String.init), to != "main", modes[to] == nil {
+            wrong.append("\(key) runs \"\(command)\", but there is no such mode")
+          }
+        }
+      }
     }
+    complaints = wrong
   }
 
   /// Changes the file's JSON in place, keeping whatever else is in it. False, and
@@ -253,11 +322,26 @@ struct Config: Decodable {
     return try decoder.decode(Config.self, from: data)
   }
 
-  /// A missing file means defaults. A broken file also means defaults, plus the error to show.
-  static func load() -> (Config, String?) {
-    guard let data = try? Data(contentsOf: url) else { return (Config(), nil) }
-    do { return (try decode(data), nil) } catch {
-      return (Config(), "\(url.path): \(error)")
+  private static let good = "lastGoodConfig"
+
+  /// A missing file means defaults. One that can't be read at all, a comma or a bracket short, leaves things as they
+  /// were when it last could be. The second part is what to tell the user.
+  static func load() -> (Config, [String]) {
+    guard let data = try? Data(contentsOf: url) else { return (Config(), []) }
+    let kept = UserDefaults.standard.data(forKey: good)
+    do {
+      let c = try decode(data)
+      if data != kept { UserDefaults.standard.set(data, forKey: good) }
+      return (c, c.complaints.map { "config.json: \($0)" })
+    } catch {
+      let last = kept.flatMap { try? decode($0) }
+      return (last ?? Config(), ["config.json can't be read, so \(last == nil ? "the defaults" : "your last good settings") are in use. \(reason(error))"])
     }
+  }
+
+  /// Where the reader gave up, in its words: "Unexpected character '}' around line 4, column 3."
+  static func reason(_ error: Error) -> String {
+    guard case DecodingError.dataCorrupted(let at) = error else { return "It should be one object, in braces." }
+    return (at.underlyingError as NSError?)?.userInfo[NSDebugDescriptionErrorKey] as? String ?? at.debugDescription
   }
 }
