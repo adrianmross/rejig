@@ -27,8 +27,8 @@ final class Spaces {
   private var moved = false
   private var waits = 0
   private var carries = 0
-  /// Go without the slide, by `Swipe`, where that can be done.
-  var quick = false { didSet { if quick != oldValue { balked = false } } }
+  /// "short" and "instant" go by `Swipe`, where that can be done; "slide" by the shortcuts.
+  var switching = "slide" { didSet { if switching != oldValue { balked = false } } }
   private var balked = false  // macOS did not take a swipe: the shortcuts are used until Rejig, or the switch, starts again
   private var swiped: (display: String, to: Int, n: Int, at: Date)?  // the last, which macOS may still be acting on
   private var swiping: Bool { swiped.map { Date().timeIntervalSince($0.at) < 0.5 } ?? false }
@@ -259,13 +259,13 @@ final class Spaces {
     return true
   }
 
-  /// Goes to desktop `n` with no slide. False where that can't be done: a swipe is for the display the pointer is on.
+  /// Goes to desktop `n` by a swipe of ours. False where that can't be done: a swipe is for the display the pointer is on.
   private func swipe(to n: Int) -> Bool {
-    guard quick, !balked, NSEvent.pressedMouseButtons == 0, let w = way(to: n), w.screen.frame.contains(NSEvent.mouseLocation)
+    guard switching != "slide", !balked, NSEvent.pressedMouseButtons == 0, let w = way(to: n), w.screen.frame.contains(NSEvent.mouseLocation)
     else { return false }
     let from = swiped.flatMap { swiping && $0.display == w.display ? $0.to : nil } ?? w.now
     guard from != w.to else { return swiping }  // on its way there already
-    guard Swipe.go(w.to - from) else { return false }
+    guard Swipe.go(w.to - from, over: switching == "short" ? 0.08 : 0) else { return false }
     let at = Date()
     swiped = (w.display, w.to, n, at)
     expect(n)
@@ -371,7 +371,7 @@ final class Spaces {
     return """
       separate Spaces per display: \(NSScreen.screensHaveSeparateSpaces)
       "Switch to Desktop N" shortcuts: \(shortcuts)
-      without the slide: \(!quick ? "off" : balked ? "macOS did not take it, so the shortcuts are used" : "on")
+      switching: \(switching)\(balked ? ", but macOS did not take it, so the shortcuts are used" : "")
       workspace: \(current.map(String.init) ?? "unknown"), previous: \(previous.map(String.init) ?? "unknown")
       desktop numbers from: \(exact ? "window server (private, read-only)" : "preferences and learning")
       Spaces seen: \(max(markers.count, learned.count)), desktops: \(desktops), showing: \(shown.map { "\($0.key.localizedName)=\($0.value)" }.sorted())

@@ -15,6 +15,7 @@ final class SwipeTests: XCTestCase {
     XCTAssertEqual(last[39], 4)  // the phase, in the top byte
     XCTAssertEqual(Array(first.suffix(4)), [0xFF, 0xFF, 0xFF, 0xFF])  // the least there is, to the left
     XCTAssertEqual(last[68], 28)
+    XCTAssertEqual(Array(Swipe.payload(phase: 2, sign: 1, far: 0.5, at: 5).suffix(4)), [0, 0x80, 0, 0])
   }
 
   func testAnEventWrittenAnotherWayIsLeftAlone() {

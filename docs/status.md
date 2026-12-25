@@ -45,7 +45,7 @@ logic, but not yet exercised live.
 | Search panel for windows and commands | built | 2026-12-24: matching is unit-tested |
 | One tile for a window with tabs | built | 2026-12-25: which window is the next tab is unit-tested |
 | App keys, apps of a workspace, gaps per display, floating by title, `balance`, `focus recent` | built | 2026-12-25: the config and layout parts are unit-tested |
-| Workspaces without the slide (`instant`) | built | 2026-12-25: off by default; not tried on macOS 27.3 |
+| Workspaces with a short slide or none (`switching`) | built | 2026-12-25: not the default; not tried on macOS 27.3 |
 | Layouts kept across a restart or an update | built | 2026-12-25: the layout is unit-tested |
 | Default keys clear of brackets on other keyboards | built | 2026-12-25: unit-tested; not tried on such a keyboard |
 | Haptics on a snap place | built | not felt |

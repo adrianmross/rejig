@@ -93,8 +93,9 @@ itself put it on one desktop, or show it on all of them, use Options › Assign 
 `floatTitles` floats windows by title, as `float` does by app: `["picture in picture"]`. A window goes by
 the first title it has.
 
-`instant` (default off) goes to another workspace without macOS's slide, from Rejig's own keys and commands, on the
-display the pointer is on. It works as a very fast trackpad swipe, which macOS has no official way to make. If
+`switching` is how another workspace comes: `"slide"` (default) is macOS's own, `"short"` a much quicker one and
+`"instant"` none at all. The last two are for Rejig's own keys and commands, on the display the pointer is on. They
+work as a very fast trackpad swipe, which macOS has no official way to make. If
 macOS does not take it, Rejig goes back to the desktop shortcuts, slide and all, and `rejig diagnostics` says so.
 
 `launcher` is the keys that open your launcher: `"cmd-space"` for Spotlight,

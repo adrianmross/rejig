@@ -61,9 +61,13 @@
       },
       "description": "Workspace number to the apps it is for, by bundle ID or name: going there opens those not running."
     },
-    "instant": {
-      "type": "boolean",
-      "description": "Go to another workspace without macOS's slide."
+    "switching": {
+      "enum": [
+        "slide",
+        "short",
+        "instant"
+      ],
+      "description": "How another workspace comes: macOS's own slide, a short one, or none."
     },
     "float": {
       "type": "array",

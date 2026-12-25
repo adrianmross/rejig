@@ -14,8 +14,8 @@ struct Config: Decodable {
   var floatTitles: [String] = []
   /// The apps a workspace is for, by bundle ID or name: going there opens those not running, and `open` opens them there.
   var workspaces: [String: [String]] = [:]
-  /// Go to another workspace without macOS's slide.
-  var instant = false
+  /// How another workspace comes: macOS's own "slide", a "short" one, or "instant", with none.
+  var switching = "slide"
   /// Bundle IDs that always tile, even when their windows don't look standard.
   var tile = ["com.mitchellh.ghostty"]
   /// Displays, by name, left entirely alone: no tiling, no borders (a capture tool's virtual display).
@@ -228,7 +228,7 @@ struct Config: Decodable {
 
   init() {}
 
-  private enum Key: String, CodingKey, CaseIterable { case gaps, displayGaps, float, floatTitles, tile, workspaces, instant, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
+  private enum Key: String, CodingKey, CaseIterable { case gaps, displayGaps, float, floatTitles, tile, workspaces, switching, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
     case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
@@ -273,7 +273,7 @@ struct Config: Decodable {
     }
     take(.workspaces, &workspaces)
     for n in workspaces.keys.sorted() where Int(n).map({ $0 > 0 }) != true { wrong.append("workspaces has \"\(n)\", which is not a workspace's number") }
-    take(.instant, &instant)
+    take(.switching, &switching, oneOf: ["slide", "short", "instant"])
     // older files: showWorkspaces and highlight were switches
     var (numbers, highlight) = (true, true)
     take(.showWorkspaces, &numbers)

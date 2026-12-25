@@ -57,6 +57,12 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(c.complaints.count, 1)
   }
 
+  func testWorkspacesSlideUnlessToldOtherwise() throws {
+    XCTAssertEqual(try config("{}").switching, "slide")
+    XCTAssertEqual(try config(#"{"switching": "short"}"#).switching, "short")
+    XCTAssertEqual(try config(#"{"switching": "none"}"#).switching, "slide")
+  }
+
   func testAnAppHasAWorkspace() throws {
     let c = try config(#"{"workspaces": {"5": ["Mail"], "3": ["com.tinyspeck.slackmacgap", "mail"], "x": []}}"#)
     XCTAssertEqual(c.home(of: ["com.apple.mail", "Mail"]), 3)

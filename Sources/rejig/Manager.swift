@@ -314,7 +314,7 @@ final class Manager {
     let old = config
     let (loaded, error) = Config.load()
     config = loaded
-    spaces.quick = config.instant
+    spaces.switching = config.switching
     floats = [:]
     if old.floatTitles != config.floatTitles { titled = [:] }
     problems = error
