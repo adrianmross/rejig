@@ -93,8 +93,8 @@ final class NoticeTests: XCTestCase {
     XCTAssertEqual(said.split(separator: "\n").filter { !$0.hasPrefix("clear") }, ["done ls finished", "done make finished"])
   }
 
-  func testFlagsAreToldFromWords() {
-    let (words, flags) = Manager.parse("notify done Build\u{A0}finished --by my\u{A0}agent")
+  func testFlagsAreToldFromWords() throws {
+    let (words, flags) = try Grammar.read("notify done Build\u{A0}finished --by my\u{A0}agent")
     XCTAssertEqual(words, ["notify", "done", "Build\u{A0}finished"])
     XCTAssertEqual(flags, ["--by": "my agent"])
   }

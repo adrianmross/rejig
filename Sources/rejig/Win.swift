@@ -29,6 +29,20 @@ struct Win: Hashable {
     }
   }
 
+  // HACK: private API, read-only. _AXUIElementGetWindow is the one direct link from an Accessibility window to the
+  // window server's number for it. Looked up by name at run time; without it windows are matched by their frames.
+  private static let numberOf: ((AXUIElement) -> CGWindowID?)? = {
+    typealias Get = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+    guard let get = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else { return nil }  // RTLD_DEFAULT
+    return { el in
+      var n: CGWindowID = 0
+      return unsafeBitCast(get, to: Get.self)(el, &n) == .success && n != 0 ? n : nil
+    }
+  }()
+
+  /// The window server's number for it, if macOS will say. Asks nothing of the app.
+  var number: CGWindowID? { Win.numberOf?(el) }
+
   static let frameNames = [kAXPositionAttribute, kAXSizeAttribute]
 
   /// A frame from the two values `frameNames` asks for.
@@ -138,7 +152,11 @@ struct ServerWindow {
 
   /// Front to back.
   static func list(_ options: CGWindowListOption = .optionAll, _ window: CGWindowID = kCGNullWindowID) -> [ServerWindow] {
-    (CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []).compactMap(ServerWindow.init)
+    let found = (CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []).compactMap(ServerWindow.init)
+    guard options == .optionAll else { return found }
+    // macOS puts only those on screen in order; in a list of them all they come in any
+    let showing = list(.optionOnScreenOnly), there = Set(showing.map(\.number))
+    return showing + found.filter { !there.contains($0.number) }
   }
 
   /// Big enough to be a window someone works in, on the layer those are on.

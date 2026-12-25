@@ -72,9 +72,56 @@ final class Hotkeys {
     return (UInt32(key), UInt32(mods))
   }
 
-  /// Presses a combination as if typed, e.g. the launcher's.
+  /// Whether two are the same keys, in whatever order the modifiers are written.
+  static func same(_ a: String, _ b: String) -> Bool {
+    guard let a = parse(a), let b = parse(b) else { return false }
+    return a == b
+  }
+
+  /// What a key types on the keyboard in use, with these Carbon modifiers held. Remembered, as it is asked of
+  /// every key; forgotten when the keyboard changes.
+  private static var typed: [UInt64: String] = [:]
+  static func forgetKeyboard() { typed = [:] }
+
+  static func character(_ code: UInt32, _ mods: UInt32 = 0) -> String {
+    let which = UInt64(mods) << 32 | UInt64(code)
+    if let known = typed[which] { return known }
+    guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+      let raw = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+    else { return "" }
+    let data = Unmanaged<CFData>.fromOpaque(raw).takeUnretainedValue() as Data
+    var dead: UInt32 = 0, count = 0, chars = [UniChar](repeating: 0, count: 4)
+    let ok = data.withUnsafeBytes { bytes in
+      UCKeyTranslate(
+        bytes.bindMemory(to: UCKeyboardLayout.self).baseAddress!, UInt16(code), UInt16(kUCKeyActionDown), mods >> 8 & 0xFF,
+        UInt32(LMGetKbdType()), OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, chars.count, &count, &chars)
+    }
+    let out = ok == noErr ? String(utf16CodeUnits: chars, count: count) : ""
+    typed[which] = out
+    return out
+  }
+
+  /// Whether a combination types a plain character, the kind code is made of: only Option and Shift type at all.
+  static func types(_ binding: String) -> Bool {
+    guard let (key, mods) = parse(binding), mods & UInt32(optionKey) != 0, mods & UInt32(cmdKey | controlKey) == 0,
+      let c = character(key, mods).unicodeScalars.first
+    else { return false }
+    return (0x21...0x7E).contains(c.value) && !named.contains(key)
+  }
+  /// Tab, Return and the like type nothing to be missed.
+  private static let named: Set<UInt32> = [36, 48, 49, 51, 53, 123, 124, 125, 126]
+
+  /// How a key is marked on the keyboard in use; nil for one with a name of its own, and for a digit, which on a
+  /// French one takes Shift.
+  static func mark(_ name: String) -> String? {
+    guard let code = keys[name], !named.contains(UInt32(code)), Int(name) == nil else { return nil }
+    let c = character(UInt32(code)).trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
+    return c.isEmpty ? nil : c.uppercased()
+  }
+
+  /// Presses a combination as if typed: the launcher's. Never a bare key, which would be typing.
   static func press(_ binding: String) {
-    guard let (key, mods) = parse(binding) else { return }
+    guard let (key, mods) = parse(binding), mods & UInt32(cmdKey | optionKey | controlKey) != 0 else { return }
     var flags = CGEventFlags()
     for (bit, flag) in [
       (cmdKey, CGEventFlags.maskCommand), (optionKey, .maskAlternate), (controlKey, .maskControl),
