@@ -147,7 +147,8 @@ final class Manager {
   var lastLayout = Date.distantPast
   private var front: Win??  // the focused window, once asked for; forgotten when the event is dealt with
   var lastScreen: NSScreen?  // the display with keyboard focus
-  var lastApp: pid_t?  // the app last in front, ours aside
+  // the app last in front, ours and others that live in the menu bar aside
+  var lastApp = NSWorkspace.shared.frontmostApplication.flatMap { $0.activationPolicy == .regular ? $0.processIdentifier : nil }
   var stats = (count: 0, lastMs: 0.0, maxMs: 0.0)
   var appMs: [String: Double] = [:]  // time spent asking each app, last reconcile
   // too slow to answer on the main thread: asked in the background instead, and not laid out meanwhile
@@ -406,7 +407,7 @@ final class Manager {
     // switching apps changes no windows; everything else here can
     if note.name == NSWorkspace.didActivateApplicationNotification, let pid = app?.processIdentifier {
       dirty.insert(pid)
-      if pid != getpid() { lastApp = pid }
+      if app?.activationPolicy == .regular { lastApp = pid }
     } else {
       everything = true
     }

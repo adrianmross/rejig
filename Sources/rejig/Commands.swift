@@ -910,13 +910,14 @@ extension Manager {
   /// The keyboard goes back to the window it was taken from, once one of ours that took it has closed.
   func giveBack() {
     guard NSApp.isActive else { return }  // someone has gone elsewhere already
-    // looked at now: as the window closes macOS brings an app forward itself, and not always the one it was taken from
+    // looked at now: as the window closes macOS may bring an app forward itself
     let behind = frontmostKnown(besides: getpid()), before = lastApp
+    let windowless = before.map { pid in !windowNumbers().values.contains { wins[$0]?.pid == pid } } == true
     DispatchQueue.main.async {
       // another of ours is still open
       guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
-      if let before, NSRunningApplication(processIdentifier: before)?.isTerminated == false, !self.wins.values.contains(where: { $0.pid == before }) {
-        // an app with no window open, as the Finder often is
+      if windowless, let before, NSRunningApplication(processIdentifier: before)?.isTerminated == false {
+        // an app with no window open, as the Finder often is: its desktop has no number, being no window to go to
         AXUIElementSetAttributeValue(AXUIElementCreateApplication(before), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
       } else if let behind {
         self.activate(behind)
