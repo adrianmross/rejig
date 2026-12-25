@@ -30,8 +30,9 @@ workspaces are unaffected.
 
 A restart, or an update, leaves layouts as they were on every desktop, and tiling off where it was off.
 
-`pause` stops every key and leaves all windows alone until it is run again. It has no key until you give it one in
-Settings › Keybindings; that key keeps working while Rejig is paused.
+`pause` stops every key and all tiling until it is run again; a command you type in a terminal still
+moves its window. It has no key until you give it one in Settings › Keybindings; that key keeps working while Rejig is
+paused.
 
 When a key can't do what it says, a line at the bottom of the screen gives the reason: splitting a floating window,
 for one.
