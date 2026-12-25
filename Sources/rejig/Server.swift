@@ -156,8 +156,12 @@ let commands: [(usage: String, does: String)] = [
   ("snap <place>|restore", "left-half, right-half, top-half, bottom-half, top-left, top-right, bottom-left, bottom-right, left-third, center-third, right-third, left-two-thirds, right-two-thirds, first-fourth, second-fourth, third-fourth, last-fourth, top-left-sixth (and top-center, top-right, bottom-left, bottom-center, bottom-right), center, reasonable-size, maximize, almost-maximize, maximize-height, maximize-width"),
   ("move-to-display next|prev", "send the window to the next display, left to right"),
   ("stack next|prev", "focus the next window piled on the same spot as this one"),
-  ("layout floating tiling", "float the window, or put it in the layout"),
+  ("layout floating|tiling|floating tiling", "float the window, put it in the layout, or whichever of the two it is not"),
   ("layout tiles|accordion horizontal vertical", "change the layout the window is in"),
+  ("join-with left|down|up|right", "put the window and the one on that side in a tile of their own"),
+  ("flatten-workspace-tree", "lay this workspace's tiles out afresh, side by side and all of a size"),
+  ("close-all-windows-but-current", "close every other tiled window on this workspace; apps still ask about unsaved work"),
+  ("move-workspace-to-monitor [next|prev]", "send this workspace's tiles to the next display"),
   ("minimize", "send the window to the Dock"),
   ("fullscreen", "fill the workspace, or go back"),
   ("split right|down", "the next window opened or picked takes half of this one's tile"),
@@ -180,10 +184,16 @@ let commands: [(usage: String, does: String)] = [
   ("list-windows", "JSON: id, pid, app, title, workspace, display, frame, state, heldBy, visible, focused"),
   ("list-workspaces", "JSON: number, display, visible, focused"),
   ("events", "events as JSON lines until interrupted: window-opened, window-closed, focus-changed, workspace-changed, held-changed, screen-locked, screen-unlocked, needs-you, needs-you-over; and from Rex: terminal-status, terminal-exited, terminal-bell, session-opened, session-closed"),
-  ("tiling toggle", "tiling on or off for this workspace"),
+  ("tiling on|off|toggle", "tiling for this workspace"),
+  ("pause [on|off|toggle]", "stop every key and all tiling, or start again; commands still work"),
+  ("status", "JSON: version, accessibility, paused, locked, mode, tiling, workspace, and problems, such as a mistake in the config"),
+  ("diagnostics", "a report for troubleshooting, as Copy Diagnostics in the menu gives"),
+  ("mode <name>", "listen for the keys of another mode, such as service; main goes back"),
+  ("enable-desktop-shortcuts", "turn on macOS's Switch to Desktop 1 to 9, which workspaces need"),
   ("menu", "open the menu bar menu, as choosing Rejig in a launcher does"),
   ("reload-config", "read the config file again"),
   ("settings [tab] | welcome [step] | onboarding", "open Settings, the tutorial, or the setup step"),
+  ("version", "Rejig's version"),
   ("api", "this list as JSON"),
   ("skill show|install", "the guide for agents, or put it where Claude Code finds it"),
 ]
@@ -195,6 +205,19 @@ let usage =
 
 
   """ + commands.map { "  \($0.usage)\n      \($0.does)" }.joined(separator: "\n")
+
+/// How one command is used; the whole list for one that isn't there.
+func help(_ command: String) -> String {
+  let found = commands.filter { c in c.usage.components(separatedBy: " | ").contains { $0.split(separator: " ").first.map(String.init) == command } }
+  return found.isEmpty ? usage : found.map { "rejig \($0.usage)\n    \($0.does)" }.joined(separator: "\n")
+}
+
+/// From the bundle the command was run from, which may be by way of a link in ~/.local/bin.
+let version: String = {
+  let app = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
+  let info = NSDictionary(contentsOf: app.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Info.plist"))
+  return info?["CFBundleShortVersionString"] as? String ?? "development build"
+}()
 
 /// What an agent needs to know to use Rejig, as `rex skill show` is for Rex.
 let skill = """
@@ -227,6 +250,8 @@ let skill = """
   - Changing desktop is visible: the screen slides. `move-node-to-workspace N
     --stay` and `fetch` each slide twice and hold the title bar for half a
     second. Batch such work and ask before a long run of it.
+  - A flag or word Rejig doesn't know stops the command, with exit status 1.
+    `rejig <command> --help` explains one command and runs nothing.
   - Read state, don't assume it: `rejig list-windows` and `rejig
     list-workspaces` print JSON. A window on a hidden desktop that Rejig has
     never watched has state `unseen` and no title.
