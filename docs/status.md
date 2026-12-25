@@ -43,6 +43,9 @@ logic, but not yet exercised live.
 | Hold a resize key to repeat | built | needs a real keyboard: a typed-by-software key reads as let go at once |
 | Drag to a screen edge to snap, restore on drag-away | working | tried with a synthetic drag (a test command, since removed) on the agent screen with a TextEdit window: right and left halves, top-left quarter, top edge to maximise, and the earlier size back on drag-away, three times running. Needs macOS's own edge tiling off |
 | Search panel for windows and commands | built | 2026-12-24: matching is unit-tested |
+| One tile for a window with tabs | built | 2026-12-25: which window is the next tab is unit-tested |
+| App keys, apps of a workspace, gaps per display, floating by title, `balance`, `focus recent` | built | 2026-12-25: the config and layout parts are unit-tested |
+| Workspaces without the slide (`instant`) | built | 2026-12-25: off by default; not tried on macOS 27.3 |
 | Layouts kept across a restart or an update | built | 2026-12-25: the layout is unit-tested |
 | Default keys clear of brackets on other keyboards | built | 2026-12-25: unit-tested; not tried on such a keyboard |
 | Haptics on a snap place | built | not felt |

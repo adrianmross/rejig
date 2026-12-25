@@ -29,8 +29,41 @@
         },
         "accordion": {
           "type": "number"
+        },
+        "solo": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The widest a tile gets with the workspace to itself, centred. 0 for the whole width."
         }
       }
+    },
+    "displayGaps": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/properties/gaps"
+      },
+      "description": "Gaps of a display's own, by part of its name. What an entry doesn't say is as in gaps."
+    },
+    "floatTitles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Case-insensitive regex substrings of window titles that float, whatever the app."
+    },
+    "workspaces": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "Workspace number to the apps it is for, by bundle ID or name: going there opens those not running."
+    },
+    "instant": {
+      "type": "boolean",
+      "description": "Go to another workspace without macOS's slide."
     },
     "float": {
       "type": "array",

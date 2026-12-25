@@ -85,8 +85,8 @@ desktop. `rejig skill show` prints a guide for agents. See
 
 Rejig uses public APIs (Accessibility, Carbon hotkeys, `NSWorkspace`), SIP stays
 on, and there are three read-only private calls, for desktop numbers and window numbers, each with a
-fallback. The agent screen uses a private API (`CGVirtualDisplay`), only when
-asked for. The complete table is in [docs/public-api.md](docs/public-api.md).
+fallback. The agent screen uses a private API (`CGVirtualDisplay`), and switching workspaces
+without the slide an undocumented event, each only when asked for. The complete table is in [docs/public-api.md](docs/public-api.md).
 
 ## More
 
@@ -104,5 +104,8 @@ running. The named snap places, their Control-Option keys, the menu pictures,
 size cycling and edge snapping follow [Rectangle](https://github.com/rxhanson/Rectangle).
 The Rex key preset, and zoom as one key that fills the screen and goes back, come
 from Rex, the terminal by Superlogical.
+
+Switching workspaces without the slide is the method of
+[InstantSpaceSwitcher](https://github.com/jurplel/InstantSpaceSwitcher), see [THIRD-PARTY.md](THIRD-PARTY.md).
 
 MIT licence, see [LICENSE](LICENSE).
