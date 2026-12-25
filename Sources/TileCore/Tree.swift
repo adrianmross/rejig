@@ -185,22 +185,25 @@ public final class Tree {
 
   /// "resize smart": along the parent's orientation, taking from the siblings.
   /// With an `axis`, along that axis instead, at the nearest container that splits that way.
-  public func resize(_ id: Int, by delta: CGFloat, inner: CGFloat, axis: Orientation? = nil) {
-    guard var n = leaf(id) else { return }
+  /// False when there is nothing to take or give.
+  @discardableResult
+  public func resize(_ id: Int, by delta: CGFloat, inner: CGFloat, axis: Orientation? = nil) -> Bool {
+    guard var n = leaf(id) else { return false }
     while let p = n.parent,
       p.children.count < 2 || p.layout == .accordion || (axis != nil && p.orientation != axis)
     { n = p }
-    guard let p = n.parent else { return }
+    guard let p = n.parent else { return false }
     let count = CGFloat(p.children.count)
     let total = (p.orientation == .h ? p.rect.width : p.rect.height) - inner * (count - 1)
     let sum = p.children.map(\.weight).reduce(0, +)
-    guard total > 0 else { return }
+    guard total > 0 else { return false }
     let cur = total * n.weight / sum
     let new = min(max(cur + delta, 50), total - 50 * (count - 1))
-    guard new > 0, total > cur else { return }
+    guard new > 0, total > cur, abs(new - cur) > 0.5 else { return false }
     for c in p.children {
       c.weight = c === n ? new : total * c.weight / sum * (total - new) / (total - cur)
     }
+    return true
   }
 
   /// The windows of the accordion `id` is in, front to back as laid out; empty when it is in none.

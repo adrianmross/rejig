@@ -211,7 +211,7 @@ extension Manager {
   func status() -> [String: Any] {
     [
       "version": version, "accessibility": Access.granted, "paused": paused, "locked": locked, "mode": mode, "tiling": tilingHere,
-      "workspace": lastScreen.flatMap { spaces.shown[$0] }.map { $0 as Any } ?? NSNull(), "problems": problems,
+      "workspace": (lastScreen ?? NSScreen.screens.first).flatMap { spaces.shown[$0] }.map { $0 as Any } ?? NSNull(), "problems": problems,
     ]
   }
 
@@ -839,7 +839,7 @@ extension Manager {
       case "join-with":
         if let dir, !tree.join(id, dir) { result = (false, Manager.nothingThere) }
       case "resize":
-        tree.resize(id, by: CGFloat(n ?? 0), inner: config.gaps.inner)
+        if !tree.resize(id, by: CGFloat(n ?? 0), inner: config.gaps.inner) { result = (false, "no room to take or give here") }
       case "layout":
         tree.cycle(id, a.contains("accordion") ? .accordion : .tiles)
       case "fullscreen":

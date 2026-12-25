@@ -70,6 +70,16 @@ final class TreeTests: XCTestCase {
     XCTAssertEqual(r[2]!.width, 442.5, accuracy: 0.01)
   }
 
+  func testResizeSaysWhenThereIsNothingToTake() {
+    let alone = tree(1)
+    _ = alone.layout(in: area, gaps: Gaps())
+    XCTAssertFalse(alone.resize(1, by: 50, inner: 5))
+    let two = tree(1, 2)
+    _ = two.layout(in: area, gaps: Gaps())
+    XCTAssertTrue(two.resize(1, by: 5000, inner: 5))
+    XCTAssertFalse(two.resize(1, by: 50, inner: 5))  // the other is as small as it goes
+  }
+
   func testAxisResizeFindsTheRightContainerAndSwapKeepsSlots() {
     let t = tree(1, 2, 3)
     XCTAssertTrue(t.join(3, .left))  // [1 | (2 over 3)]
