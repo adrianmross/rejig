@@ -20,11 +20,13 @@ public struct Gaps {
   public var bottom: CGFloat = 5
   public var right: CGFloat = 5
   public var accordion: CGFloat = 30
+  /// The widest a tile gets with the workspace to itself, centred; 0 for as wide as there is.
+  public var solo: CGFloat = 0
   public init() {}
 }
 
 public final class Node {
-  public let window: Int?  // set on leaves, nil on containers
+  public internal(set) var window: Int?  // set on leaves, nil on containers
   public var layout = Layout.tiles
   public var orientation: Orientation
   public var children: [Node] = []
@@ -122,7 +124,8 @@ public final class Tree {
       x: area.minX + gaps.left, y: area.minY + gaps.top,
       width: area.width - gaps.left - gaps.right, height: area.height - gaps.top - gaps.bottom)
     var out: [Int: CGRect] = [:]
-    place(root, inner, gaps, &out)
+    let lone = gaps.solo > 0 && inner.width > gaps.solo && windows.count == 1
+    place(root, lone ? inner.insetBy(dx: (inner.width - gaps.solo) / 2, dy: 0) : inner, gaps, &out)
     if let z = zoomed, out[z] != nil { out[z] = inner }
     return out
   }
@@ -222,6 +225,24 @@ public final class Tree {
       p.orientation = .h
     }
     normalize()
+  }
+
+  /// Every tile the same share of its container, the containers left as they are.
+  public func balance() {
+    func even(_ n: Node) {
+      n.weight = 1
+      n.children.forEach(even)
+    }
+    even(root)
+  }
+
+  /// `id` takes the place of `old`, which leaves: the same tile, focus and zoom with it.
+  public func replace(_ old: Int, with id: Int) {
+    guard let n = leaf(old), old != id else { return }
+    if leaf(id) != nil { remove(id) }
+    n.window = id
+    if focused == old { focused = id }
+    if zoomed == old { zoomed = id }
   }
 
   public func flatten() {

@@ -10,6 +10,7 @@
 | App, Space, wake, display events | `NSWorkspace` and `NSApplication` notifications | documented public API |
 | Which Space is showing | the id in `CGSCopyManagedDisplaySpaces` (below). Without it: own invisible marker window per Space, `NSWindow.isOnActiveSpace` | **private API**, with a public fallback |
 | Switch to Space N | posts your "Switch to Desktop N" shortcut (`CGEvent`) | user-configured shortcut |
+| Switch to Space N with no slide | only with `instant` on: posts a trackpad swipe (`CGEvent`) with undocumented fields, marked `HACK` in `Swipe.swift`. Where macOS does not take it: the shortcut | public call, **undocumented fields** |
 | Move a window to Space N | holds the title bar with a synthetic mouse press, then posts the shortcut | UI automation |
 | Desktop numbers | `CGSCopyManagedDisplaySpaces`, marked `HACK` in `Spaces.swift`; read-only, found by name at run time. Without it: learned when switching by number, and read from the `com.apple.spaces` preferences at launch | **private API**, with a public fallback |
 | Which desktop a window is on, when it is not showing | `CGSCopySpacesForWindows`, marked `HACK` in `Spaces.swift`; read-only, found by name at run time. Without it: only for windows Rejig has watched | **private API**, with a public fallback |

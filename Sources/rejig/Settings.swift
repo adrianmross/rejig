@@ -81,6 +81,9 @@ private struct SettingsView: View {
   }
   @State private var wasPaused = false
   @State private var linked: Bool?  // edge gaps change together; nil until touched: linked when they are equal
+  @State private var display = ""  // whose gaps are being set: "" for every display's
+  @State private var wanted: [String] = []  // app keys being added, not given their keys yet
+  @State private var titlePattern = ""
   @State private var presetName = ""
   @State private var query = ""  // narrows the list of shortcuts
   @State private var login = SMAppService.mainApp.status == .enabled
@@ -157,6 +160,10 @@ private struct SettingsView: View {
         Text("Slow").tag("slow")
       }
       .disabled(!config.animate)
+      Toggle(isOn: setting("instant", config.instant)) {
+        Text("Go to another workspace without the slide")
+        Text("For Rejig's own keys, on the display the pointer is on. macOS has no official way to do this, so an update may bring the slide back.")
+      }
     }
     Section("Tiling") {
       Picker("Windows that won't fit their tile", selection: setting("fixedSize", config.fixedSize)) {
@@ -289,19 +296,29 @@ private struct SettingsView: View {
       .frame(maxWidth: .infinity)
     }
     Section("Spacing") {
-      Blueprint(gaps: config.gaps, border: config.border.width, others: config.border.others, style: config.style, colour: active)
+      if NSScreen.screens.count > 1 || !config.displayGaps.isEmpty {
+        Picker("For", selection: $display) {
+          Text("Every display").tag("")
+          ForEach(displays, id: \.self) { Text($0).tag($0) }
+        }
+        .onChange(of: display) { _ in linked = nil }
+      }
+      Blueprint(gaps: gaps, border: config.border.width, others: config.border.others, style: config.style, colour: active)
         .frame(height: 210)
       Stepper(
-        "Between windows: \(Int(config.gaps.inner))", value: nested("gaps", ["inner"], config.gaps.inner), in: 0...60)
+        "Between windows: \(Int(gaps.inner))", value: gap(["inner"], gaps.inner), in: 0...60)
       edges
+      Stepper(
+        gaps.solo > 0 ? "A window alone gets at most: \(Int(gaps.solo))" : "A window alone gets at most: the whole width",
+        value: gap(["solo"], gaps.solo), in: 0...6000, step: 100)
       // ponytail: 8 is macOS's tiled-window margin from memory, not measured
       Button("Match macOS Spacing") {
         linked = nil
-        save { $0["gaps"] = ["inner": 8, "top": 8, "left": 8, "bottom": 8, "right": 8] }
+        setGaps(["inner": 8, "top": 8, "left": 8, "bottom": 8, "right": 8])
       }
-      Button("Restore Default Spacing") {
+      Button(display.isEmpty ? "Restore Default Spacing" : "Same as Every Display") {
         linked = nil
-        save { $0["gaps"] = nil }
+        setGaps(nil)
       }
     }
     Section {
@@ -322,9 +339,40 @@ private struct SettingsView: View {
     }
   }
 
+  /// The displays there are, and any with gaps of its own that is not connected.
+  private var displays: [String] {
+    let here = NSScreen.screens.map(\.localizedName).filter { $0 != AgentScreen.name }
+    return Array(Set(here)).sorted() + config.displayGaps.keys.filter { !here.contains($0) }.sorted()
+  }
+
+  /// The gaps being set: every display's, or one's.
+  private var gaps: Gaps { display.isEmpty ? config.gaps : config.gaps(on: display) }
+
+  private func setGaps(_ to: [String: CGFloat]?) {
+    save { json in
+      guard !display.isEmpty else { return json["gaps"] = to }
+      var all = json["displayGaps"] as? [String: Any] ?? [:]
+      all[display] = to
+      json["displayGaps"] = all.isEmpty ? nil : all
+    }
+  }
+
+  /// One gap, or several that change together, for the display being set.
+  private func gap(_ names: [String], _ value: CGFloat) -> Binding<CGFloat> {
+    guard !display.isEmpty else { return nested("gaps", names, value) }
+    return Binding(
+      get: { value },
+      set: { new in
+        // an entry of the display's whole name says more than any that already fits it: it takes those over
+        let was = config.displayGaps.filter { display.range(of: $0.key, options: .caseInsensitive) != nil }
+          .max { $0.key.count < $1.key.count }?.value ?? [:]
+        setGaps(was.merging(names.map { ($0, new) }) { $1 })
+      })
+  }
+
   /// The four edge gaps: one number while the lock is closed, four while it is open.
   @ViewBuilder private var edges: some View {
-    let g = config.gaps
+    let g = gaps
     let isLinked = linked ?? (g.top == g.left && g.left == g.bottom && g.bottom == g.right)
     let each: [(String, String, CGFloat)] = [
       ("Top", "top", g.top), ("Left", "left", g.left), ("Bottom", "bottom", g.bottom), ("Right", "right", g.right),
@@ -332,7 +380,7 @@ private struct SettingsView: View {
     HStack(alignment: .top) {
       Button {
         linked = !isLinked
-        if !isLinked { nested("gaps", ["top", "bottom", "right"], g.left).wrappedValue = g.left }
+        if !isLinked { gap(["top", "bottom", "right"], g.left).wrappedValue = g.left }
       } label: {
         Image(systemName: isLinked ? "lock.fill" : "lock.open")
       }
@@ -340,11 +388,11 @@ private struct SettingsView: View {
       VStack(alignment: .trailing) {
         if isLinked {
           Stepper(
-            "Screen edges: \(Int(g.left))", value: nested("gaps", ["top", "left", "bottom", "right"], g.left),
+            "Screen edges: \(Int(g.left))", value: gap(["top", "left", "bottom", "right"], g.left),
             in: 0...60)
         } else {
           ForEach(each, id: \.1) { label, key, value in
-            Stepper("\(label) edge: \(Int(value))", value: nested("gaps", [key], value), in: 0...60)
+            Stepper("\(label) edge: \(Int(value))", value: gap([key], value), in: 0...60)
           }
         }
       }
@@ -392,8 +440,9 @@ private struct SettingsView: View {
 
   @ViewBuilder private var everyShortcut: some View {
     let main = config.commands("main")
-    ForEach(["Focus", "Move", "Snap", "Split", "Workspaces", "Layout"], id: \.self) { group in
-      Section(group) { ForEach(main.filter { category($0) == group }, id: \.self) { row("main", $0) } }
+    ForEach(["Focus", "Apps", "Move", "Snap", "Split", "Workspaces", "Layout"], id: \.self) { group in
+      let mine = main.filter { category($0) == group }
+      if !mine.isEmpty { Section(group) { ForEach(mine, id: \.self) { row("main", $0) } } }
     }
     Section("Service mode \(serviceGlyph), after \(glyphs(config.key("main", ["mode service"])))") {
       ForEach(config.commands("service"), id: \.self) { row("service", $0) }
@@ -531,6 +580,18 @@ private struct SettingsView: View {
           }
         }
       }
+      ForEach(config.floatTitles, id: \.self) { pattern in
+        rule("Titled “\(pattern)”", "Always floats", nil) { save { $0["floatTitles"] = config.floatTitles.filter { $0 != pattern } } }
+      }
+      HStack {
+        TextField("Float windows titled", text: $titlePattern, prompt: Text("Picture in Picture"))
+        Button("Add") {
+          let pattern = NSRegularExpression.escapedPattern(for: titlePattern.trimmingCharacters(in: .whitespaces))
+          save { $0["floatTitles"] = config.floatTitles.filter { $0 != pattern } + [pattern] }
+          titlePattern = ""
+        }
+        .disabled(titlePattern.trimmingCharacters(in: .whitespaces).isEmpty)
+      }
     } header: {
       Text("Rules")
     } footer: {
@@ -538,6 +599,48 @@ private struct SettingsView: View {
         "A floating app stays out of the layout. A tiling app always joins it, even when new windows float. "
           + "Any single window can be switched with \(glyphs(config.key("main", ["layout floating tiling"]))).")
     }
+    let bound = config.commands("main").map { $0[0] }.filter { $0.hasPrefix("open ") }
+    Section {
+      ForEach(bound + wanted.filter { !bound.contains($0) }, id: \.self) { row("main", [$0]) }
+      Menu("Add a Key for an Open App") {
+        ForEach(running.filter { $0.bundleIdentifier != nil }, id: \.processIdentifier) { app in
+          Menu(app.localizedName ?? "?") {
+            Button("Go to It") { wanted.append("open \(app.bundleIdentifier!)") }
+            Button("Show or Hide It") { wanted.append("open \(app.bundleIdentifier!) --toggle") }
+          }
+        }
+      }
+    } header: {
+      Text("App Keys")
+    } footer: {
+      Text("Goes to the app's window on any workspace, then to its next one, and opens the app if it is not running. Click a dash to give it keys.")
+    }
+    let here = manager.spaces.desktops
+    Section {
+      ForEach(config.workspaces.keys.sorted { (Int($0) ?? 0) < (Int($1) ?? 0) }, id: \.self) { n in
+        ForEach(config.workspaces[n] ?? [], id: \.self) { app in
+          rule(Apps.title(app), "Workspace \(n)", Apps.find(app).map { NSWorkspace.shared.icon(forFile: $0.path) }) { belong(app, n, false) }
+        }
+      }
+      Menu("Add an Open App") {
+        ForEach(running.filter { $0.bundleIdentifier != nil }, id: \.processIdentifier) { app in
+          Menu(app.localizedName ?? "?") {
+            ForEach(1...max(here, 1), id: \.self) { n in Button("Workspace \(n)") { belong(app.bundleIdentifier!, "\(n)", true) } }
+          }
+        }
+      }
+    } header: {
+      Text("Workspaces")
+    } footer: {
+      Text("Going to a workspace opens its apps if they are not running. An app key opens an app on its workspace.")
+    }
+  }
+
+  private func belong(_ app: String, _ n: String, _ on: Bool) {
+    var all = config.workspaces
+    all[n] = (all[n] ?? []).filter { $0 != app } + (on ? [app] : [])
+    all = all.filter { !$0.value.isEmpty }
+    save { $0["workspaces"] = all.isEmpty ? nil : all }
   }
 
   private func add(_ app: NSRunningApplication, float: Bool) {
@@ -700,6 +803,7 @@ private struct Blueprint: View {
 private func category(_ cmds: [String]) -> String {
   switch cmds[0].split(separator: " ").first.map(String.init) ?? "" {
   case "focus", "stack", "search": return "Focus"
+  case "open": return "Apps"
   case "move", "move-to-display": return "Move"
   case "snap": return "Snap"
   case "split", "join-with": return "Split"
@@ -716,7 +820,7 @@ extension Config {
       "almost-maximize", "maximize-height", "maximize-width", "reasonable-size", "left-half", "right-half", "top-half",
       "bottom-half", "first-fourth", "second-fourth", "third-fourth", "last-fourth", "top-left-sixth", "top-center-sixth",
       "top-right-sixth", "bottom-left-sixth", "bottom-center-sixth", "bottom-right-sixth",
-    ].map { "snap \($0)" } + ["stack next", "stack prev", "minimize", "pause"]
+    ].map { "snap \($0)" } + ["stack next", "stack prev", "minimize", "pause", "focus recent", "balance"]
 
   /// Every command any preset or the file binds in a mode, including ones left without a key.
   func commands(_ mode: String) -> [[String]] {
@@ -736,7 +840,11 @@ func title(_ cmds: [String]) -> String {
   let a = cmds[0].split(separator: " ").map(String.init)
   let last = a.last ?? ""
   switch a[0] {
-  case "focus": return "Focus \(last)"
+  case "focus": return last == "recent" ? "Last used window here" : "Focus \(last)"
+  case "open":
+    let app = Apps.title(a.dropFirst().filter { $0 != "--toggle" }.joined(separator: " "))
+    return a.contains("--toggle") ? "Show or hide \(app)" : "Go to \(app)"
+  case "balance": return "Make tiles the same size"
   case "search": return "Search windows and commands"
   case "attend": return "Go to what needs you"
   case "settings": return "Settings: \(last)"

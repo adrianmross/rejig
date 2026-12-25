@@ -11,13 +11,13 @@ enum Grammar {
 
   /// Flags that are followed by a value, and those that stand alone.
   private static let valued: Set = ["--window-id", "--rex-session", "--frame", "--workspace", "--by", "--owner-pid"]
-  private static let bare: Set = ["--stay", "--agent-screen", "--tile", "--wrap-around"]
+  private static let bare: Set = ["--stay", "--agent-screen", "--tile", "--wrap-around", "--toggle"]
   /// Any command can be told which window, as a launcher does with all of them; those about none make nothing of it.
   private static let which: Set = ["--window-id", "--rex-session"]
   private static let own: [String: Set<String>] = [
     "move": ["--frame"], "move-node-to-workspace": ["--stay"], "fetch": ["--workspace"], "notify": ["--by"],
     "hold": ["--by", "--agent-screen", "--workspace", "--owner-pid"], "ignore": ["--by", "--agent-screen", "--workspace", "--owner-pid"],
-    "practice": ["--agent-screen", "--tile"], "move-workspace-to-monitor": ["--wrap-around"],
+    "practice": ["--agent-screen", "--tile"], "move-workspace-to-monitor": ["--wrap-around"], "open": ["--toggle"],
   ]
 
   /// A command's words, and its flags with what follows them: `--by reel` or `--by=reel`.
@@ -62,14 +62,14 @@ enum Grammar {
 
   /// What may follow each command: nil for anything at all. An empty string among them means nothing need.
   private static let after: [String: [String]?] = [
-    "focus": ways + [""], "move": ways, "join-with": ways, "split": ["right", "down"], "stack": steps, "move-to-display": steps,
+    "focus": ways + ["recent", ""], "move": ways, "join-with": ways, "split": ["right", "down"], "stack": steps, "move-to-display": steps,
     "move-workspace-to-monitor": steps + [""], "tiling": switches, "pause": switches + [""], "agent-screen": ["", "show", "tile", "off"],
     "style": ["highlight", "shadow", "plain"], "practice": ["", "open", "close"],
-    "mode": nil, "settings": nil, "search": nil, "notify": nil, "welcome": nil, "tip": nil,
+    "open": nil, "mode": nil, "settings": nil, "search": nil, "notify": nil, "welcome": nil, "tip": nil,
     "snap": nil, "workspace": nil, "move-node-to-workspace": nil, "attend": nil, "resize": nil, "layout": nil,
     "minimize": [""], "fullscreen": [""], "workspace-back-and-forth": [""], "fetch": [""], "hold": [""], "ignore": [""], "release": [""],
     "unignore": [""], "reveal": [""], "list-windows": [""], "list-workspaces": [""], "reload-config": [""], "enable-desktop-shortcuts": [""],
-    "flatten-workspace-tree": [""], "close-all-windows-but-current": [""], "marks": [""], "status": [""], "diagnostics": [""], "items": [""],
+    "flatten-workspace-tree": [""], "balance": [""], "close-all-windows-but-current": [""], "marks": [""], "status": [""], "diagnostics": [""], "items": [""],
     "menu": [""], "onboarding": [""],
   ]
 
@@ -97,6 +97,7 @@ enum Grammar {
       return
     }
     switch name {
+    case "open": guard !rest.isEmpty else { throw usage("<app> [--toggle]") }
     case "snap":
       guard rest.count == 1 else { throw usage("<place>, such as left-half") }
       guard isPlace(last) else { throw Refusal(why: "no such place: \(last)") }
