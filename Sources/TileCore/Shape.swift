@@ -9,6 +9,14 @@ public struct Shape: Codable, Equatable {
   public var weight = 1.0
   public var parts: [Shape] = []
 
+  public init(window: Int? = nil, accordion: Bool = false, vertical: Bool = false, weight: Double = 1, parts: [Shape] = []) {
+    self.window = window
+    self.accordion = accordion
+    self.vertical = vertical
+    self.weight = weight
+    self.parts = parts
+  }
+
   /// Every window in it.
   public var windows: [Int] { window.map { [$0] } ?? parts.flatMap(\.windows) }
 }
