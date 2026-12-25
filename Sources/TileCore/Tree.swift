@@ -233,6 +233,13 @@ public final class Tree {
 
   // MARK: internals
 
+  /// Another tree of nodes in place of this one.
+  func adopt(_ new: Node) {
+    root = new
+    root.weight = 1
+    normalize()
+  }
+
   private func attach(_ n: Node, to p: Node, at i: Int) {
     // an average share, so the existing proportions survive
     n.weight = p.children.isEmpty ? 1 : p.children.map(\.weight).reduce(0, +) / CGFloat(p.children.count)
