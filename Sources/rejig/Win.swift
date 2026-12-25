@@ -152,7 +152,11 @@ struct ServerWindow {
 
   /// Front to back.
   static func list(_ options: CGWindowListOption = .optionAll, _ window: CGWindowID = kCGNullWindowID) -> [ServerWindow] {
-    (CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []).compactMap(ServerWindow.init)
+    let found = (CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []).compactMap(ServerWindow.init)
+    guard options == .optionAll else { return found }
+    // macOS puts only those on screen in order; in a list of them all they come in any
+    let showing = list(.optionOnScreenOnly), there = Set(showing.map(\.number))
+    return showing + found.filter { !there.contains($0.number) }
   }
 
   /// Big enough to be a window someone works in, on the layer those are on.
