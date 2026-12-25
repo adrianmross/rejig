@@ -113,6 +113,8 @@ final class SearchPanel {
     let fresh = !p.isVisible || p.alphaValue == 0, still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     p.alphaValue = fresh && !still ? 0 : 1
     p.makeKeyAndOrderFront(nil)
+    // SwiftUI gives the field the keyboard once, when the panel is made: typing in Settings since has lost it that
+    if !(p.firstResponder is NSText), let field = p.contentView.flatMap(textField) { p.makeFirstResponder(field) }
     if fresh, !still {
       // up into place, as the film's words come: quickly enough not to be waited for
       let at = p.frame
@@ -155,6 +157,11 @@ final class SearchPanel {
     let list = ServerWindow.list(), details = Win.details(manager.prompt)
     for (n, id) in manager.windowNumbers(list, details.compactMapValues(\.frame)) { manager.numbers[id] = n }
     return notices() + windows(list, titles: details.mapValues(\.title), front: manager.focusedID()) + commands()
+  }
+
+  private func textField(in view: NSView) -> NSTextField? {
+    if let field = view as? NSTextField, field.isEditable { return field }
+    return view.subviews.lazy.compactMap(self.textField).first
   }
 
   func close() {

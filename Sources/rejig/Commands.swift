@@ -55,10 +55,10 @@ extension Manager {
 
   /// When the frontmost thing is a panel Rejig doesn't track (a launcher, a HUD), commands
   /// should hit the window under it: the first known window in front-to-back order.
-  func frontmostKnown() -> Int? {
+  func frontmostKnown(besides pid: pid_t? = nil) -> Int? {
     let list = ServerWindow.list()
     let known = windowNumbers(list, Win.details(prompt).compactMapValues(\.frame))
-    return list.lazy.filter { $0.layer == 0 && $0.onScreen }.compactMap { known[$0.number] }.first
+    return list.lazy.filter { $0.layer == 0 && $0.onScreen && $0.pid != pid }.compactMap { known[$0.number] }.first
   }
 
   /// Works out a window's number, if it has none yet.
@@ -922,10 +922,21 @@ extension Manager {
 
   /// The keyboard goes back to the window it was taken from, once one of ours that took it has closed.
   func giveBack() {
+    guard NSApp.isActive else { return }  // someone has gone elsewhere already
+    // looked at now: as the window closes macOS may bring an app forward itself
+    let behind = frontmostKnown(besides: getpid()), before = lastApp
+    let windowless = before.map { pid in !windowNumbers().values.contains { wins[$0]?.pid == pid } } == true
     DispatchQueue.main.async {
-      // another of ours is still open, or someone has gone elsewhere already
-      guard NSApp.isActive, !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
-      if let id = self.frontmostKnown(), self.wins[id]?.pid != getpid() { self.activate(id) } else { NSApp.hide(nil) }
+      // another of ours is still open
+      guard !NSApp.windows.contains(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return }
+      if windowless, let before, NSRunningApplication(processIdentifier: before)?.isTerminated == false {
+        // an app with no window open, as the Finder often is: its desktop has no number, being no window to go to
+        AXUIElementSetAttributeValue(AXUIElementCreateApplication(before), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+      } else if let behind {
+        self.activate(behind)
+      } else {
+        NSApp.hide(nil)
+      }
     }
   }
 
