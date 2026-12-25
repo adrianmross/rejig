@@ -6,18 +6,29 @@ import Sparkle
 // stderr and exit 1.
 if CommandLine.arguments.count > 1 {
   let words = Array(CommandLine.arguments.dropFirst())
+  // "rejig snap --help" explains the command; it must never run it
+  let whole = words[0].split(separator: " ").map(String.init) + words.dropFirst()  // the first may be all of it, in quotes
+  if whole.dropFirst().contains(where: { $0 == "--help" || $0 == "-h" }) {
+    print(help(whole[0]))
+    exit(0)
+  }
   switch words[0] {
   case "--help", "-h", "help":
-    print(usage)
+    print(words.count > 1 ? help(words[1]) : usage)
+  case "--version", "-v", "version":
+    print("rejig \(version)")
   case "api":
     let list = commands.map { ["usage": $0.usage, "does": $0.does] }
     print(String(data: try! JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted]), encoding: .utf8)!)
   case "hook":
-    guard words.last == "zsh" else {
+    guard words.count == 2, words[1] == "zsh" else {
       fputs("usage: rejig hook zsh\n", stderr)
       exit(1)
     }
     print(zshHook)
+  case "skill" where words.count > 2 || !["show", "install"].contains(words.last!) && words.count > 1:
+    fputs("usage: rejig skill show|install\n", stderr)
+    exit(1)
   case "skill" where words.last == "install":
     // where Claude Code looks for a user's skills
     let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/skills/rejig")
@@ -99,9 +110,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     spotlight.refresh()
     rex.listen(manager.config.rex)
     onboarding.check()
+    // once the start is over: the panel's first drawing is slow, and would be seen in place of its way up
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [unowned self] in self.search.warm() }
     let failure = server.start { [unowned self] command, caller, reply in
       // "settings", or "settings Keybindings" to open on a tab; "welcome" replays
       // the first-run welcome; "onboarding" shows its setup step
+      if let why = Grammar.fault(command) { return reply(false, why) }
       let words = command.split(separator: " ").map(String.init)
       switch words.first {
       case "welcome":
@@ -152,32 +166,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           }
         }
         return open(10)
-      case "drag":
-        // for testing: the pointer pressed at one point and taken to another, as a hand would.
-        // drag x,y x,y [--cmd] in points from the main display's top-left; the pointer is put back after
-        let at = words.dropFirst().compactMap { w -> CGPoint? in
-          let n = w.split(separator: ",").compactMap { Double($0) }
-          return n.count == 2 ? CGPoint(x: n[0], y: n[1]) : nil
-        }
-        guard at.count == 2 else { return reply(false, "drag x,y x,y [--cmd]") }
-        let home = CGEvent(source: nil)?.location ?? .zero
-        func mouse(_ type: CGEventType, _ p: CGPoint) {
-          let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)
-          e?.flags = words.contains("--cmd") ? .maskCommand : []
-          e?.post(tap: .cghidEventTap)
-        }
-        mouse(.leftMouseDown, at[0])
-        for i in 1...30 {
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 + 0.03 * Double(i)) {
-            let t = CGFloat(i) / 30
-            mouse(.leftMouseDragged, CGPoint(x: at[0].x + (at[1].x - at[0].x) * t, y: at[0].y + (at[1].y - at[0].y) * t))
-          }
-        }
-        return DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-          mouse(.leftMouseUp, at[1])
-          CGWarpMouseCursorPosition(home)
-          reply(true, "")
-        }
       case "items":
         // what the search panel lists, for a launcher to list itself
         if manager.locked { return reply(false, "the screen is locked: windows can't be found until it is unlocked") }
@@ -206,9 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // Spotlight brought Rejig forward to say so: the window that was in use gets the keyboard back,
     // and the command, which is about that window, runs once it has it
     if let id = manager.frontmostKnown() { manager.activate(id) }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-      manager.run(command) { ok, why in if !ok { manager.note(why) } }
-    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { manager.run(command, reply: manager.tell) }
   }
 
   /// Rejig chosen in a launcher, or opened from the Finder, while it runs: its menu, as from the menu bar.
@@ -236,6 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func applicationWillTerminate(_: Notification) {
+    manager.writeDown()
     spotlight.clear()
     rex.listen(false)
   }
@@ -453,7 +440,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           keys: manager.config.modes["service"] ?? [:], note: service.map { "\(serviceGlyph) Keys work after \(keys($0).joined())" })
       }
     }
-    add("Pause", #selector(pause), on: manager.paused)
+    add("Pause", #selector(pause), on: manager.paused, key: main.first { $0.value == ["pause"] }?.key)
     // windows an agent has taken over, and the way to take them back
     let held = manager.held
     if !held.isEmpty {
@@ -470,10 +457,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   @objc private func setUp() { onboarding.show() }
-  @objc private func floating() { manager.run("layout floating tiling") }
+  @objc private func floating() { manager.run("layout floating tiling", reply: manager.tell) }
   @objc private func tiling() { manager.run("tiling toggle") }
-  @objc private func runItem(_ item: NSMenuItem) { manager.run(item.representedObject as? String ?? "") }
-  @objc private func pause() { manager.paused.toggle() }
+  @objc private func runItem(_ item: NSMenuItem) { manager.run(item.representedObject as? String ?? "", reply: manager.tell) }
+  @objc private func pause() { manager.run("pause") }
   @objc private func showAgentScreen() { manager.agentScreen.show() }
   @objc private func releaseHeld() { manager.run("release") }
   @objc private func openSearch() { manager.run("search") }

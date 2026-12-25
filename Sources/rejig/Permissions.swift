@@ -36,11 +36,17 @@ enum Access {
     ? "System & App Protection Override"
     : ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 ? "Device Control and Data Access" : "Accessibility"
 
+  /// Where macOS's file picker will find Rejig: Homebrew and `make install` put it in different places.
+  private static var folder: String {
+    let at = Bundle.main.bundleURL.deletingLastPathComponent().path
+    return at == "/Applications" ? "Applications" : (at as NSString).abbreviatingWithTildeInPath
+  }
+
   static var steps: String {
     if !added { return "Grant Access, then switch Rejig on in the list" }
     return partial
-      ? "Rejig is limited to chosen apps. Remove it with −, then\nadd it with + and choose Override System Protections"
-      : "Grant Access, click + under the list and pick Rejig,\nthen choose Override System Protections"
+      ? "Rejig is limited to chosen apps. Remove it with −, then\nadd it with + and choose Override System Protections, not Choose Apps"
+      : "Grant Access, click + and choose Rejig from \(folder). Then Override System Protections,\nOK beside each item, Allow System & App Protection Override, and Modify Settings"
   }
 }
 
@@ -107,14 +113,23 @@ final class Onboarding: ObservableObject {
     shortcutsOn = missing.isEmpty
     if trusted { granted() }
     let ready = trusted && shortcutsOn
+    if shortcutsOn { UserDefaults.standard.removeObject(forKey: Onboarding.without) }
     if window == nil {
-      if !UserDefaults.standard.bool(forKey: "welcomed") { show(.hello) } else if !ready { show(.setup) }
+      if !UserDefaults.standard.bool(forKey: "welcomed") {
+        show(.hello)
+      } else if !trusted || !shortcutsOn && !UserDefaults.standard.bool(forKey: Onboarding.without) {
+        show(.setup)
+      }
     } else if ready, step == .setup {
       // a beat to see both ticks
       after(0.8) { if self.step == .setup { self.touring ? self.next() : self.close() } }
     }
     changed()
   }
+
+  /// The setup was closed with nothing but a desktop shortcut missing: the user's choice, not asked about again
+  /// until a workspace key needs it. The menu keeps "Finish Setup…".
+  private static let without = "withoutDesktopShortcuts"
 
   /// Plays a tip: its steps in the corner, on practice windows of its own.
   func start(_ t: Tip) {
@@ -148,9 +163,11 @@ final class Onboarding: ObservableObject {
       NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) {
         [unowned self] _ in
         UserDefaults.standard.set(true, forKey: "welcomed")
+        if Access.granted, !self.missing.isEmpty { UserDefaults.standard.set(true, forKey: Onboarding.without) }
         self.window = nil
         self.tip = nil
         self.endPractice()
+        manager.giveBack()
       }
       window = w
     }
@@ -175,7 +192,7 @@ final class Onboarding: ObservableObject {
     if step == .deep {
       // title and blurb, a line per step and a row per pad, then the buttons
       let h = CGFloat(tip.map { 230 + $0.steps.reduce(0) { $0 + 39 + $1.pad.count * 34 } } ?? 400)
-      w.setFrame(CGRect(x: v.maxX - 360, y: v.maxY - h - 20, width: 340, height: h), display: true, animate: true)
+      w.setFrame(CGRect(x: v.maxX - 360, y: v.maxY - h - 20, width: 340, height: h), display: true, animate: !still)
       done = []
       seen = []
       // a split needs something to fill its new half: here a practice window, not the launcher
@@ -198,7 +215,7 @@ final class Onboarding: ObservableObject {
       return
     }
     if w.frame.width != 680 {
-      w.setFrame(CGRect(x: v.midX - 340, y: v.midY - 240, width: 680, height: 480), display: true, animate: true)
+      w.setFrame(CGRect(x: v.midX - 340, y: v.midY - 240, width: 680, height: 480), display: true, animate: !still)
     }
     if step == .play {
       done = []
@@ -300,7 +317,7 @@ final class Onboarding: ObservableObject {
     guard step == .play, let welcome = window, !command.contains("--") else { return false }
     let a = command.split(separator: " ").map(String.init)
     // queries and housekeeping touch no window
-    if ["list-windows", "list-workspaces", "reload-config", "mode", "press", "enable-desktop-shortcuts"].contains(a.first) {
+    if ["list-windows", "list-workspaces", "reload-config", "mode", "status", "diagnostics", "enable-desktop-shortcuts"].contains(a.first) {
       return false
     }
     let mine = practice.filter(\.isVisible)
@@ -380,7 +397,7 @@ final class Onboarding: ObservableObject {
     if let w = window, let v = w.screen?.visibleFrame {
       w.setFrame(
         CGRect(origin: CGPoint(x: v.maxX - w.frame.width - 40, y: v.midY - w.frame.height / 2), size: w.frame.size),
-        display: true, animate: true)
+        display: true, animate: !still)
     }
   }
 
@@ -394,6 +411,9 @@ final class Onboarding: ObservableObject {
     DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
   }
 }
+
+/// Reduce Motion is on: windows and pictures go straight to where they end.
+private var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
 let navy = Color(red: 0.05, green: 0.06, blue: 0.1)
 
@@ -412,7 +432,7 @@ private struct WelcomeView: View {
       }
     }
     .id(o.step)
-    .transition(.opacity.combined(with: .offset(y: 14)))
+    .transition(still ? .opacity : .opacity.combined(with: .offset(y: 14)))
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .clipped()
     // behind, so its wide lights don't set the window's size; and up under the title bar
@@ -426,7 +446,7 @@ private struct WelcomeView: View {
 /// Two soft lights drifting behind everything.
 private struct Backdrop: View {
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1 / 30)) { time in
+    TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { time in
       let t = time.date.timeIntervalSinceReferenceDate / 6
       ZStack {
         navy
@@ -463,18 +483,18 @@ private struct Logo: View {
         .shadow(color: .black.opacity(0.5), radius: size * 0.12, y: size * 0.06)
         .scaleEffect(assembled ? 1 : 0.7)
         .opacity(assembled ? 1 : 0)
-        .animation(.spring(response: 0.6, dampingFraction: 0.7), value: assembled)
+        .animation(still ? nil : .spring(response: 0.6, dampingFraction: 0.7), value: assembled)
       tile(Color(red: 0.32, green: 0.34, blue: 0.46), w - stem - gap, h - arm - gap, x + stem + gap, y + arm + gap)
         .opacity(assembled ? 1 : 0)
-        .animation(.easeOut(duration: 0.5).delay(0.75), value: assembled)
+        .animation(still ? nil : .easeOut(duration: 0.5).delay(0.75), value: assembled)
       tile(bright, stem, h, x, y).shadow(color: .black.opacity(0.4), radius: size * 0.04, y: size * 0.02)
         .offset(x: assembled ? 0 : -size * 0.5)
         .opacity(assembled ? 1 : 0)
-        .animation(.spring(response: 0.55, dampingFraction: 0.72).delay(0.3), value: assembled)
+        .animation(still ? nil : .spring(response: 0.55, dampingFraction: 0.72).delay(0.3), value: assembled)
       tile(bright, w - stem - gap, arm, x + stem + gap, y).shadow(color: .black.opacity(0.4), radius: size * 0.04, y: size * 0.02)
         .offset(y: assembled ? 0 : -size * 0.5)
         .opacity(assembled ? 1 : 0)
-        .animation(.spring(response: 0.55, dampingFraction: 0.72).delay(0.5), value: assembled)
+        .animation(still ? nil : .spring(response: 0.55, dampingFraction: 0.72).delay(0.5), value: assembled)
     }
     .frame(width: size, height: size)
   }
@@ -504,7 +524,7 @@ private struct Hello: View {
     }
     .onAppear {
       assembled = true
-      withAnimation(.easeOut(duration: 0.6).delay(1.1)) { words = true }
+      withAnimation(still ? nil : .easeOut(duration: 0.6).delay(1.1)) { words = true }
     }
   }
 }
@@ -516,8 +536,8 @@ private struct Setup: View {
   var body: some View {
     VStack(spacing: 16) {
       DragApp().frame(width: 112, height: 112)
-        .offset(y: o.nudging && !o.trusted && !Access.added && bob ? -10 : 0)
-        .animation(o.nudging ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: bob)
+        .offset(y: o.nudging && !o.trusted && !Access.added && !still && bob ? -10 : 0)
+        .animation(o.nudging && !still ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: bob)
         .onChange(of: o.nudging) { bob = $0 }
       Text(Access.steps)
         .multilineTextAlignment(.center)
@@ -575,7 +595,6 @@ private struct Keys: View {
         .foregroundStyle(.white.opacity(0.6))
       }
       .buttonStyle(.plain)
-      .focusable(false)  // no focus ring drawing the eye to it
       Text("Every key can be changed later in Settings.").font(.callout).foregroundStyle(.white.opacity(0.5))
       Button("Continue") { o.next() }.controlSize(.large).keyboardShortcut(.defaultAction).padding(.top, 6)
     }
@@ -594,26 +613,30 @@ private struct Keys: View {
         VStack(spacing: 1) {
           ForEach(shown, id: \.self) { preset in
             let main = Config.defaultModes(preset, manager.config.presets)["main"] ?? [:]
-            HStack(spacing: 10) {
-              Image(systemName: "checkmark").opacity(o.keys == preset ? 1 : 0)
-              Text(name(preset))
-              Spacer()
-              ForEach(["focus right", "workspace 1"], id: \.self) { command in
-                HStack(spacing: 3) {
-                  ForEach(Array(keys(main.first { $0.value == [command] }?.key).enumerated()), id: \.offset) {
-                    Keycap(text: $0.element, height: 26)
+            // picking one is the answer: on to the next step
+            Button {
+              o.choose(preset)
+              o.next()
+            } label: {
+              HStack(spacing: 10) {
+                Image(systemName: "checkmark").opacity(o.keys == preset ? 1 : 0)
+                Text(name(preset))
+                Spacer()
+                ForEach(["focus right", "workspace 1"], id: \.self) { command in
+                  HStack(spacing: 3) {
+                    ForEach(Array(keys(main.first { $0.value == [command] }?.key).enumerated()), id: \.offset) {
+                      Keycap(text: $0.element, height: 26)
+                    }
                   }
                 }
               }
+              .padding(.horizontal, 14).frame(height: 46)
+              .background(.white.opacity(o.keys == preset ? 0.16 : 0.08))
+              .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14).frame(height: 46)
-            .background(.white.opacity(o.keys == preset ? 0.16 : 0.08))
-            .contentShape(Rectangle())
-            // picking one is the answer: on to the next step
-            .onTapGesture {
-              o.choose(preset)
-              o.next()
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(name(preset))
+            .accessibilityAddTraits(o.keys == preset ? .isSelected : [])
           }
           if shown.isEmpty { Text("No preset by that name").foregroundStyle(.white.opacity(0.5)).padding(.top, 12) }
         }
@@ -630,13 +653,21 @@ private struct Keys: View {
         .foregroundStyle(.white.opacity(0.6))
       }
       .buttonStyle(.plain)
-      .focusable(false)
     }
   }
 
   private func card(_ preset: String, _ title: String, _ caps: [String], _ detail: String) -> some View {
     let chosen = o.keys == preset
-    return VStack(spacing: 12) {
+    // a button, so that it can be reached with Tab and VoiceOver too
+    return Button { o.choose(preset) } label: { face(chosen, title, caps, detail) }
+      .buttonStyle(.plain)
+      .accessibilityLabel("\(title) keys: \(detail)")
+      .accessibilityAddTraits(chosen ? .isSelected : [])
+      .animation(.default, value: chosen)
+  }
+
+  private func face(_ chosen: Bool, _ title: String, _ caps: [String], _ detail: String) -> some View {
+    VStack(spacing: 12) {
       Text(title).font(.system(size: 19, weight: .semibold, design: .rounded))
       HStack(spacing: 5) { ForEach(caps, id: \.self) { Keycap(text: $0, height: 34) } }
       Text(detail).font(.callout).foregroundStyle(.white.opacity(0.6))
@@ -648,8 +679,6 @@ private struct Keys: View {
         .strokeBorder(chosen ? Color.accentColor : .white.opacity(0.15), lineWidth: chosen ? 2 : 1)
     )
     .contentShape(Rectangle())
-    .onTapGesture { o.choose(preset) }
-    .animation(.default, value: chosen)
   }
 }
 
@@ -683,7 +712,6 @@ private struct Play: View {
         .foregroundStyle(.white.opacity(0.6))
       }
       .buttonStyle(.plain)
-      .focusable(false)
     }
     .animation(.default, value: o.done)
   }
