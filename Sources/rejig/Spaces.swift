@@ -28,8 +28,10 @@ final class Spaces {
   private var waits = 0
   private var carries = 0
   /// "short" and "instant" go by `Swipe`, where that can be done; "slide" by the shortcuts.
-  var switching = "slide" { didSet { if switching != oldValue { balked = false } } }
-  private var balked = false  // macOS did not take a swipe: the shortcuts are used until Rejig, or the switch, starts again
+  var switching = "slide" { didSet { if switching != oldValue { missed = 0 } } }
+  private var missed = 0  // swipes in a row that did not arrive: one can get lost when they come thick and fast
+  /// macOS does not take our swipes: the shortcuts are used until Rejig starts again, or another style is chosen.
+  private var balked: Bool { missed >= 3 }
   private var swiped: (display: String, to: Int, n: Int, at: Date)?  // the last, which macOS may still be acting on
   private var swiping: Bool { swiped.map { Date().timeIntervalSince($0.at) < 0.5 } ?? false }
 
@@ -271,8 +273,9 @@ final class Spaces {
     expect(n)
     after(0.6) {
       // nothing newer asked for, and still not there
-      guard self.swiped?.at == at, let now = self.way(to: n), now.now != now.to else { return }
-      self.balked = true
+      guard self.swiped?.at == at, let now = self.way(to: n) else { return }
+      guard now.now != now.to else { return self.missed = 0 }
+      self.missed += 1
       self.swiped = nil
       if let s = self.shortcut(n) { self.press(s, n) }
     }

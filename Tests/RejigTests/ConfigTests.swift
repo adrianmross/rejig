@@ -57,6 +57,12 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(c.complaints.count, 1)
   }
 
+  func testAWidthIsNotLessThanNothing() throws {
+    XCTAssertEqual(try config(#"{"gaps": {"solo": -5}}"#).complaints.count, 1)
+    XCTAssertEqual(try config(#"{"displayGaps": {"dell": {"solo": -5}}}"#).complaints.count, 1)
+    XCTAssertEqual(try config(#"{"gaps": {"solo": 900}}"#).complaints, [])
+  }
+
   func testWorkspacesSlideUnlessToldOtherwise() throws {
     XCTAssertEqual(try config("{}").switching, "slide")
     XCTAssertEqual(try config(#"{"switching": "short"}"#).switching, "short")

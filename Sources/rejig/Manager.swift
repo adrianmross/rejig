@@ -391,7 +391,7 @@ final class Manager {
         markAt[id] = rects[id]?.near(now, 2) == true ? nil : now
         drawBorders()
       }
-    case kAXFocusedWindowChangedNotification:
+    case kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification:
       focusChanged()
       // another tab of a window, which was not showing until now
       if let known = cache[pid], !known.contains(where: { $0.id == ids[Win(el: el, pid: pid)] }) { schedule() }
@@ -482,6 +482,7 @@ final class Manager {
     for name in [
       kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXWindowMovedNotification,
       kAXWindowResizedNotification, kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
+      kAXMainWindowChangedNotification,  // all TextEdit says of another of its tabs, or windows, being chosen
     ] {
       AXObserverAddNotification(observer, el, name as CFString, nil)
     }

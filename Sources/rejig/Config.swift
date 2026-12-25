@@ -271,6 +271,7 @@ struct Config: Decodable {
         wrong.append("displayGaps for \(display): there is no gap called \(name)")
       }
     }
+    if gaps.solo < 0 || displayGaps.values.contains(where: { ($0["solo"] ?? 0) < 0 }) { wrong.append("solo is a width, so it can't be less than 0") }
     take(.workspaces, &workspaces)
     for n in workspaces.keys.sorted() where Int(n).map({ $0 > 0 }) != true { wrong.append("workspaces has \"\(n)\", which is not a workspace's number") }
     take(.switching, &switching, oneOf: ["slide", "short", "instant"])

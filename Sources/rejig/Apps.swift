@@ -59,7 +59,15 @@ extension Manager {
       app.hide()
       return then(nil)
     }
-    if app.isHidden { app.unhide() }
+    if app.isHidden {
+      app.unhide()
+      return back(app) {
+        if app.isHidden { return then("\(name) stays hidden") }
+        // asked again only if it did not come to the front by itself, or it would go on to its next window
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { return then(nil) }
+        self.open(name, toggle: false, then: then)
+      }
+    }
     spaces.refresh()
     // tabs that are not chosen are windows too, to macOS, but on no desktop
     let list = ServerWindow.list(), there = Set(list.map(\.number))
@@ -82,6 +90,12 @@ extension Manager {
     // running with no window: opened again, it makes one or brings one back from the Dock
     guard let url = app.bundleURL else { return then("\(name) has no window") }
     Apps.launch(url, then: then)
+  }
+
+  /// Waits for a hidden app to be back, up to a second: put in front any sooner, it stays behind.
+  private func back(_ app: NSRunningApplication, tries: Int = 50, then: @escaping () -> Void) {
+    guard app.isHidden, tries > 0 else { return then() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { self.back(app, tries: tries - 1, then: then) }
   }
 
   /// On a workspace with apps of its own, opens those that are not running, once you have stayed a moment.
