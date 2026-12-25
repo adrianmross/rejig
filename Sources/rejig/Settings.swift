@@ -314,7 +314,7 @@ private struct SettingsView: View {
       edges
       Stepper(
         gaps.solo > 0 ? "A window alone gets at most: \(Int(gaps.solo))" : "A window alone gets at most: the whole width",
-        value: gap(["solo"], gaps.solo), in: 0...6000, step: 100)
+        value: solo, in: 0...6000, step: 100)
       // ponytail: 8 is macOS's tiled-window margin from memory, not measured
       Button("Match macOS Spacing") {
         linked = nil
@@ -372,6 +372,12 @@ private struct SettingsView: View {
           .max { $0.key.count < $1.key.count }?.value ?? [:]
         setGaps(was.merging(names.map { ($0, new) }) { $1 })
       })
+  }
+
+  /// From the whole width straight to one a window can be used at, and back.
+  private var solo: Binding<CGFloat> {
+    let now = gaps.solo, to = gap(["solo"], now), least: CGFloat = 800
+    return Binding(get: { now }, set: { to.wrappedValue = $0 >= least ? $0 : $0 > now ? least : 0 })
   }
 
   /// The four edge gaps: one number while the lock is closed, four while it is open.
@@ -563,7 +569,7 @@ private struct SettingsView: View {
       .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
     Section {
       ForEach(config.float, id: \.self) { name in
-        rule(name.replacingOccurrences(of: "\\", with: ""), "Always floats", icon(named: name)) {
+        rule(name.replacingOccurrences(of: "\\", with: "").capitalized, "Always floats", icon(named: name)) {
           save { $0["float"] = config.float.filter { $0 != name } }
         }
       }
@@ -663,7 +669,7 @@ private struct SettingsView: View {
       } else {
         Image(systemName: "macwindow").frame(width: 20, height: 20)
       }
-      Text(name.capitalized)
+      Text(name)
       Spacer()
       Text(does).foregroundStyle(.secondary)
       Button(action: remove) { Image(systemName: "minus.circle") }.buttonStyle(.plain).accessibilityLabel("Remove the rule for \(name)")
