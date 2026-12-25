@@ -16,6 +16,10 @@ Neovim with `jsonls`) complete and check every key:
 { "$schema": "https://raw.githubusercontent.com/adrianmross/rejig/main/config.schema.json" }
 ```
 
+A mistake costs only its own setting: a value that can't be used is left at its default, and the ▦ menu
+and `rejig status` say which it was, a binding to a command that doesn't exist included. A file that can't be
+read at all, a bracket short, leaves the last good settings in use until it is mended.
+
 Saving from Settings rewrites the file without its comments; a file that had
 comments is copied to `config.bak.json` first.
 
@@ -60,7 +64,9 @@ focused window; `border.others` outlines the other tiled windows too, in
 keybinding preset: `"macos"` (default) is Control-Option-arrows to focus and
 Control-Option-Shift-arrows to move, `"vim"` is Option-h/j/k/l,
 `"rex"` puts everything on Control-Command (numbers, `[` `]`, `D`), and presets
-saved from Settings live under `presets`. `newWindows` is what happens to a window opened after Rejig started:
+saved from Settings live under `presets`. Default keys that would type a bracket, a
+brace or another plain character on the keyboard in use (Option-5 to Option-9 on a German one) get
+Control as well: Control-Option-5. Keys you set yourself are never moved. `newWindows` is what happens to a window opened after Rejig started:
 `"float"` (default) leaves it where and at the size macOS restored it until you
 toggle it into the layout (`Option-Control-F`), `"tile"` lays it out at once, which
 shows as a jump because a window can only be resized after it appears. Windows
