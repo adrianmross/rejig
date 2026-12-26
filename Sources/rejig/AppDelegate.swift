@@ -3,10 +3,10 @@ import Sparkle
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-  private var summoned = false  // temporarily visible because its menu was opened
-  private var opened = false  // the menu has opened since `openMenu`
+  private var summoned = false  // its menu was opened while it was hidden
+  private var opened = false
   private var drawn = ""  // what the item currently shows, to skip redundant redraws
-  private var boxed: CGFloat = 0  // how filled the focused number's square is, 0 (floating) to 1 (tiled)
+  private var boxed: CGFloat = 0  // how filled the focused number's square is, 0 to 1
   private var boxTo: CGFloat = 0
   private var boxTimer: Timer?
   private lazy var onboarding = Onboarding(manager.spaces, granted: { manager.start() }) { [unowned self] in
@@ -61,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     spotlight.refresh()
     rex.listen(manager.config.rex)
     onboarding.check()
-    // Pre-render the search panel after launch, since its first draw is slow.
+    // The first draw is slow.
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [unowned self] in self.search.warm() }
     let failure = server.start { [unowned self] command, caller, reply in self.handle(command, caller: caller, reply: reply) }
     if let failure { manager.note("the command socket could not be opened: \(failure)") }
@@ -76,8 +76,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     signal = source
   }
 
-  /// Runs a command from the socket. The ones that need the app delegate are handled here, the rest in
-  /// `Manager.run`.
   private func handle(_ command: String, caller: pid_t, reply: @escaping (Bool, String) -> Void) {
     if let why = Grammar.fault(command) { return reply(false, why) }
     let words = command.split(separator: " ").map(String.init)
@@ -85,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     case "welcome":
       let steps: [String: Onboarding.Step] = ["setup": .setup, "keys": .keys, "play": .play, "done": .done, "deep": .deep]
       onboarding.show(words.count > 1 ? steps[words[1]] ?? .hello : .hello)
-      if words.last == "presets" {  // the keys step with all presets listed
+      if words.last == "presets" {
         onboarding.show(.keys)
         onboarding.allPresets = true
       }
@@ -108,7 +106,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     reply(true, "")
   }
 
-  /// Opens a practice window and replies with its number.
   private func openPractice(onAgentScreen: Bool, tiled: Bool, tries: Int = 10, reply: @escaping (Bool, String) -> Void) {
     if onAgentScreen, manager.agentScreen.create(), manager.agentScreen.screen == nil, tries > 0 {
       return DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
@@ -137,7 +134,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  /// Opens a command file from Spotlight.
   func application(_: NSApplication, open files: [URL]) {
     guard let command = files.lazy.compactMap({ Spotlight.command($0) }).first else { return }
     // Spotlight activated Rejig. Refocus the previous window, since the command applies to it.
@@ -145,17 +141,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { manager.run(command, reply: manager.showFailure) }
   }
 
-  /// Launching Rejig again opens its menu.
   func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
     openMenu()
     return false
   }
 
   private func openMenu() {
-    // The menu refers to the window that was in use, so refocus it.
+    // The menu acts on the window that was in use.
     if NSApp.isActive, let id = manager.frontmostKnown() { manager.activate(id) }
-    // Use a timer, because performClick blocks while the menu is open and would stall the main queue. If the
-    // menu bar item is hidden, show it temporarily.
+    // performClick blocks while the menu is open, so don't call it from the main queue.
     summoned = !manager.config.menuBarShown
     opened = false
     refresh()
@@ -255,14 +249,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  /// Draws the menu bar item as a template image: icon, workspace numbers, mode. The focused number is cut
-  /// out of a square with opacity `box`.
+  /// The focused number is cut out of a square with opacity `box`.
   private func readout(_ parts: [String], focus: Int, box: CGFloat, mark: Bool, tail: String) -> NSImage {
     let font = NSFont.menuBarFont(ofSize: 0)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
     let sep = parts.count > 1 ? "|" : ""
     let pad: CGFloat = 4
-    let side: CGFloat = 16  // same size for one and two digits
+    let side: CGFloat = 16
     let widths = parts.enumerated().map { i, p in
       max((p as NSString).size(withAttributes: attrs).width + pad * 2, i == focus ? side + 2 : 0)
     }
@@ -447,10 +440,9 @@ extension NSMenuItem {
   }
 }
 
-/// The app icon's three tiles as a template image. Proportions match Scripts/icon.swift.
 func logoGlyph(_ size: CGFloat) -> NSImage {
   let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
-    // The tiles span 524 x 544 in the icon's canvas. Scaled to match the height of other menu bar icons.
+    // The tiles span 524 x 544 in the icon's canvas.
     let s = min(rect.width / 524, rect.height / 544) * 0.72
     let area = CGRect(x: rect.midX - 262 * s, y: rect.midY - 272 * s, width: 524 * s, height: 544 * s)
     let gap = 36 * s, stem = area.width * 0.42, arm = area.height * 0.42

@@ -1,7 +1,6 @@
 import AppKit
 import TileCore
 
-/// Commands that switch workspace or take a window to another one.
 extension Manager {
   func goToWorkspace(_ call: Call) -> Outcome {
     var to = call.name == "workspace" ? call.number : spaces.previous
@@ -18,15 +17,13 @@ extension Manager {
       shortcutMissing(to)
       return .failed(shortcutOff(to))
     }
-    // Hide the marks before the slide starts.
     tileFrames = [:]
     visibleFrames = [:]
     drawBorders()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.schedule() }  // in case nothing changed
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.schedule() }
     return .later
   }
 
-  /// `--stay` returns to the current desktop afterwards.
   func sendToWorkspace(_ call: Call) -> Outcome {
     guard let n = call.number, let id = call.id else { return .failed("no window to move") }
     let back = call.flags["--stay"] != nil ? bookmark() : { $0(nil) }
@@ -43,7 +40,6 @@ extension Manager {
     return .later
   }
 
-  /// Brings a window over from a hidden desktop.
   func fetchWindow(_ call: Call) -> Outcome {
     guard let wanted = call.flags["--window-id"].flatMap({ UInt32($0) }),
       let home = (lastScreen ?? NSScreen.screens.first).flatMap({ spaces.shown[$0] })
@@ -65,8 +61,7 @@ extension Manager {
     return went ? .later : .failed("the Switch to Desktop \(from) shortcut is off")
   }
 
-  /// A Space can't be moved between displays (Mission Control rejects a synthetic drop, as of 27.2), so this
-  /// moves its tiled windows.
+  /// Mission Control rejects a synthetic drop (as of 27.2), so only the tiled windows move.
   func moveWorkspaceToDisplay(_ call: Call) -> Outcome {
     let row = active.sorted { $0.screen.frame.minX < $1.screen.frame.minX }
     guard let here = currentTree(), let i = row.firstIndex(where: { $0.tree === here }), row.count > 1 else {
@@ -81,7 +76,7 @@ extension Manager {
     return .done()
   }
 
-  /// Focuses a window, switching desktop or unminimizing as needed. `then` gets an error or nil.
+  /// `then` gets an error or nil.
   func reveal(_ id: Int?, number: CGWindowID?, then: @escaping (String?) -> Void = { if $0 != nil { NSSound.beep() } }) {
     if locked { return then("the screen is locked") }
     let show = { (id: Int?) in
@@ -97,7 +92,6 @@ extension Manager {
       return show(id ?? number.flatMap(window))
     }
     let went = spaces.switchTo(n) { _ in
-      // The desktop is visible now, so Accessibility lists its windows.
       self.needsFullRefresh = true
       self.reconcile()
       show(id ?? number.flatMap(self.window))
@@ -108,13 +102,12 @@ extension Manager {
     }
   }
 
-  /// Moves a window to desktop `n`. `then` gets an error or nil.
+  /// `then` gets an error or nil.
   func carry(_ id: Int, to n: Int, then: @escaping (String?) -> Void) {
     guard let w = wins[id], let f = targetFrame(w) else { return then("no such window") }
     let here = NSScreen.holding(f)
     if let here, spaces.shown[here] == n { return then(nil) }
     if let there = spaces.shown.first(where: { $0.value == n })?.key {
-      // Visible on another display, so no need to switch Space.
       let u = usable(there)
       let size = CGSize(width: min(f.width, u.width), height: min(f.height, u.height))
       motion.place(w, CGRect(x: u.midX - size.width / 2, y: u.midY - size.height / 2, width: size.width, height: size.height))
@@ -131,13 +124,13 @@ extension Manager {
       shortcutMissing(n)
       return then(shortcutOff(n))
     }
-    motion.place(w, f)  // end any glide first
+    motion.place(w, f)
     activate(id)  // the title bar has to be reachable
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
       let started = self.spaces.carry(w.frame ?? f, to: n) { moved in
         if moved {
           self.desktop[id] = n
-          self.motion.place(w, f)  // undo the drag
+          self.motion.place(w, f)
         }
         then(moved ? nil : "the window did not go to workspace \(n)")
       }
@@ -145,7 +138,6 @@ extension Manager {
     }
   }
 
-  /// Remembers the current desktop, focus and pointer. Call the result to go back.
   func bookmark() -> (@escaping (String?) -> Void) -> Void {
     let screen = lastScreen ?? NSScreen.screens.first
     let (n, focus, pointer) = (screen.flatMap { spaces.shown[$0] }, focusedID(), CGEvent(source: nil)?.location)

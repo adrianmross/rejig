@@ -1,39 +1,34 @@
 import AppKit
 import TileCore
 
-/// User settings. Keys in ~/.config/rejig/config.json override these defaults.
+/// Keys in ~/.config/rejig/config.json override these defaults.
 struct Config: Decodable {
   var gaps = Gaps()
   /// Per-display gaps, keyed by part of the display's name ("built-in", "DELL"). Missing values come from
   /// `gaps`.
   var displayGaps: [String: [String: CGFloat]] = [:]
-  /// App names that float, as case-insensitive regexes.
+  /// App names, as case-insensitive regexes.
   var float = ["keepassxc", "messages", "cisco secure client", "authenticator", "facetime"]
-  /// Window titles that float, as case-insensitive regexes.
   var floatTitles: [String] = []
   /// Workspace number -> apps (bundle ID or name). They are opened on arrival, and `open` launches them
   /// there.
   var workspaces: [String: [String]] = [:]
-  /// Workspace transition: "slide" (macOS's own), "short" or "instant".
+  /// "slide" (macOS's own), "short" or "instant"
   var switching = "slide"
   /// Bundle IDs that always tile, even if their windows look nonstandard.
   var tile = ["com.mitchellh.ghostty"]
   /// Names of displays to ignore, such as a capture tool's virtual display.
   var unmanagedDisplays: [String] = []
-  /// Shell commands to run at launch.
   var startup: [String] = []
   var border = Border()
   /// Windows that refuse their tile's size: "float", or "tile" at the size they keep.
   var fixedSize = "float"
-  /// When hidden, launching Rejig again opens its menu.
   var menuBarShown = true
   /// "all" shows every display's workspace ("3|2*|5"), "focused" only the current one, "icon" just the icon.
   /// `menuBarIcon` adds the icon to the numbers.
   var menuBar = "all"
   var menuBarIcon = false
-  /// Fill in the focused number while its window is tiled.
   var menuBarTiled = false
-  /// New windows: "float" at their own size or "tile".
   var newWindows = "float"
   /// Dragging or resizing a tiled window: "float" takes it out of the layout, "adjust" resizes neighbours and
   /// swaps on drop.
@@ -42,18 +37,15 @@ struct Config: Decodable {
   var edgeSnap = false
   /// Repeating a half cycles through two thirds and a third.
   var cycle = true
-  /// Dragging a snapped window away restores its old size.
   var restoreOnDrag = true
-  /// Move the pointer along with a window sent to another display.
   var cursorFollows = false
-  /// Trackpad feedback on reaching a snap target.
   var haptics = false
   /// Width reserved for Stage Manager's strip while it is on.
   var stageStrip: CGFloat = 0
   var updates = true
   /// Also off when Reduce Motion is on.
   var animate = true
-  /// Animation speed: "quick", "normal" or "slow".
+  /// "quick", "normal" or "slow"
   var pace = "normal"
   /// Duration multiplier for `pace`.
   var stretch: Double { ["quick": 0.65, "slow": 1.6][pace] ?? 1 }
@@ -67,7 +59,6 @@ struct Config: Decodable {
   /// What to list in Spotlight: "commands", "windows" (which writes window titles to disk as file names) or
   /// "off".
   var spotlight = "commands"
-  /// Listen to events from the Rex terminal.
   var rex = true
   private static let sides: [(name: String, side: WritableKeyPath<Gaps, CGFloat>)] = [
     ("inner", \.inner), ("top", \.top), ("left", \.left), ("bottom", \.bottom), ("right", \.right), ("accordion", \.accordion),
@@ -99,7 +90,6 @@ struct Config: Decodable {
   }
   /// Preset: "macos" (Control-Option-arrows), "vim" (Option-HJKL), "rex" (Control-Command) or a saved one.
   var keys = "macos"
-  /// Saved presets: name -> `modes` table.
   var presets: [String: Modes] = [:]
   typealias Modes = [String: [String: [String]]]
 
@@ -107,7 +97,6 @@ struct Config: Decodable {
   struct Border: Decodable, Equatable {
     var active = "#E1E3E4"
     var inactive = "#494D64"
-    /// Also outline unfocused tiled windows, using `inactive`.
     var others = false
     var width: CGFloat = 5
 
@@ -131,7 +120,6 @@ struct Config: Decodable {
         alpha: 1)
     }
   }
-  /// Problems found in the file, shown in the menu.
   var complaints: [String] = []
   /// mode -> key -> commands. An empty list unbinds a default key.
   var modes = Config.defaultModes("macos")
@@ -328,7 +316,6 @@ struct Config: Decodable {
     complaints = wrong
   }
 
-  /// Edits the JSON file, preserving unknown keys. Returns false without writing if the file doesn't parse.
   static func edit(_ change: (inout [String: Any]) -> Void) -> Bool {
     var json: [String: Any] = [:]
     if let data = try? Data(contentsOf: url) {
@@ -355,8 +342,7 @@ struct Config: Decodable {
 
   private static let good = "lastGoodConfig"
 
-  /// Falls back to the last config that parsed, or to the defaults if there is no file. Also returns messages
-  /// for the user.
+  /// Falls back to the last config that parsed. Also returns messages for the user.
   static func load() -> (Config, [String]) {
     guard let data = try? Data(contentsOf: url) else { return (Config(), []) }
     let kept = UserDefaults.standard.data(forKey: good)

@@ -90,7 +90,6 @@ func title(_ cmds: [String]) -> String {
 /// "ctrl-alt-left" -> "⌃⌥←"
 func glyphs(_ binding: String?) -> String { binding == nil ? "—" : keys(binding).joined() }
 
-/// Shown before keys that need service mode.
 let serviceGlyph = "✦"
 
 /// "ctrl-alt-left" -> ["⌃", "⌥", "←"]
@@ -102,7 +101,6 @@ func keys(_ binding: String?) -> [String] {
     "leftSquareBracket": "[", "rightSquareBracket": "]",
   ]
   guard let binding else { return [] }
-  // macOS's standard modifier order.
   let parts = binding.split(separator: "-").map(String.init)
   let mods = ["ctrl", "alt", "shift", "cmd"].filter(parts.dropLast().contains)
   return (mods + [parts.last ?? ""]).map { p in
@@ -111,8 +109,7 @@ func keys(_ binding: String?) -> [String] {
   }
 }
 
-/// A small diagram of what a command does, drawn with the same geometry as the real snap. Nil if there's
-/// nothing to show.
+/// A small diagram of what a command does.
 func placeIcon(_ cmds: [String]) -> NSImage? {
   let a = cmds[0].split(separator: " ").map(String.init)
   let name = a.last ?? ""
@@ -125,7 +122,6 @@ func placeIcon(_ cmds: [String]) -> NSImage? {
   }
   let side = ["left": "left", "right": "right", "up": "top", "down": "bottom"]
   let across = ["left": "right", "right": "left", "top": "bottom", "bottom": "top"]
-  // The window, its neighbours, and empty space to be filled.
   var solid: [CGRect] = [], faint: [CGRect] = [], empty: [CGRect] = [], lines: [(CGPoint, CGPoint)] = []
   switch a[0] {
   case "attend": return NSImage(systemSymbolName: "bell.badge", accessibilityDescription: nil)

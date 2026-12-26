@@ -1,12 +1,10 @@
 import AppKit
 import TileCore
 
-/// Brings the trees in line with the windows that exist.
 extension Manager {
-  /// Asks the apps for their windows, updates the trees to match, then lays out.
   func reconcile() {
     guard started, !paused, !locked, AXIsProcessTrusted() else { return }
-    // Moving a window mid-drag would pull it out of the user's hand. The mouse-up handler reconciles instead.
+    // Moving a window mid-drag would pull it out of the user's hand.
     if NSEvent.pressedMouseButtons != 0 {
       reconcileDeferred = true
       return
@@ -47,16 +45,15 @@ extension Manager {
     }
   }
 
-  /// Asks the apps that may have changed for their windows, and returns every app whose windows count.
+  /// Returns every app whose windows count, asked or not.
   private func queryApps() -> [NSRunningApplication] {
     let full = needsFullRefresh, dirty = dirtyApps
     needsFullRefresh = false
     dirtyApps = []
     appMs = [:]
-    // Menu bar apps are only queried while they have a window on screen.
     var windowed: [pid_t: Set<CGWindowID>] = [:]
     for w in ServerWindow.list(.optionOnScreenOnly) where w.ordinary { windowed[w.pid, default: []].insert(w.number) }
-    // Catches windows that came or went without a notification.
+    // Not every change comes with a notification.
     let changed = Set(windowed.keys).union(lastServerWindows.keys).filter { windowed[$0] != lastServerWindows[$0] }
     lastServerWindows = windowed
     let apps = NSWorkspace.shared.runningApplications.filter { app in
@@ -70,7 +67,6 @@ extension Manager {
       return full || dirty.contains(pid) || changed.contains(pid) || cache[pid] == nil
     }
 
-    // Queried concurrently, so the wait is the slowest app rather than the sum.
     let pids = stale.map(\.processIdentifier)
     var answers = [(error: AXError, windows: [Raw], ms: Double)](repeating: (.success, [], 0), count: pids.count)
     answers.withUnsafeMutableBufferPointer { out in
@@ -81,12 +77,10 @@ extension Manager {
     }
     if let i = pids.firstIndex(of: getpid()) { answers[i] = Manager.ask(getpid()) }
 
-    // Accessibility only lists windows on visible Spaces.
     let showing = Set(spaces.active().map(\.1))
     for (app, answer) in zip(stale, answers) {
       appMs[app.localizedName ?? "?"] = answer.ms
-      // Keep what we knew about an app that timed out and retry in the background. Asking again here would
-      // cost the full timeout on every pass.
+      // Asking again here would cost the full timeout on every pass.
       if answer.error == .cannotComplete {
         unresponsive.insert(app.processIdentifier)
         probe(app)
@@ -101,7 +95,6 @@ extension Manager {
     return apps
   }
 
-  /// Floats or tiles windows as they were when Rejig last ran.
   private func restoreFloatState() {
     guard !newlyOpened.isEmpty else { return }
     if !savedFloats.isEmpty {
@@ -114,7 +107,7 @@ extension Manager {
     }
   }
 
-  /// Updates `visibleFrames`, and returns the tree each window to be tiled belongs in.
+  /// Returns the tree each window to be tiled belongs in.
   private func locateWindows(of apps: [NSRunningApplication]) -> [Int: Tree] {
     var home: [Int: Tree] = [:]
     visibleFrames = [:]
@@ -132,21 +125,19 @@ extension Manager {
         if let screen = on {
           home[id] = active.first { $0.screen == screen }?.tree  // nil on a full-screen Space
         } else {
-          home[id] = active.first?.tree  // off every display
+          home[id] = active.first?.tree
         }
       }
     }
     return home
   }
 
-  /// Removes windows that left their tree and inserts the ones that belong in it. Trees on hidden Spaces keep
-  /// their windows, because Accessibility doesn't list them.
+  /// Accessibility doesn't list windows on hidden Spaces, so their trees are left alone.
   private func updateTrees(_ home: [Int: Tree]) {
     for tree in trees.values where tree.enabled {
       let showing = active.contains { $0.tree === tree }
       for id in tree.windows {
         if id == Manager.placeholder, splitting { continue }
-        // Windows of an unresponsive app keep their tiles.
         let gone = home[id].map { $0 !== tree } ?? (showing && !unresponsive.contains(wins[id]?.pid ?? 0))
         if gone { tree.remove(id) }
       }
@@ -163,8 +154,7 @@ extension Manager {
   }
 
   private func announceNewWindows() {
-    // A window without a number is matched by frame, which fails while it is moving, so retry a few times. A
-    // floating window needs its number to be remembered across restarts.
+    // Matching by frame fails while a window moves, so retry a few times.
     let unnumbered = wins.keys.contains { id in
       numbers[id] == nil && (userFloat.contains(id) || trees.values.contains { $0.contains(id) })
     }
@@ -176,7 +166,7 @@ extension Manager {
     newlyOpened = []
   }
 
-  /// Saved on change because an update can kill us without notice.
+  /// An update can kill us without notice.
   private func saveFloating() {
     var floating = Dictionary(uniqueKeysWithValues: savedFloats.map { ("\($0.key)", $0.value) })
     for id in userFloat.union(refusedTile) {

@@ -2,7 +2,6 @@ import AppKit
 import SwiftUI
 import TileCore
 
-/// A window or command in the search panel.
 struct SearchItem: Identifiable {
   let id: String
   let title: String
@@ -27,7 +26,6 @@ struct SearchItem: Identifiable {
     text = Searchable(words)
   }
 
-  /// The JSON for `rejig items`.
   var offer: [String: Any]? {
     guard let command else { return nil }
     var o: [String: Any] = ["kind": isCommand ? "command" : isNotice ? "notice" : "window", "title": title, "subtitle": detail, "command": command]
@@ -65,8 +63,7 @@ final class SearchModel: ObservableObject {
   }
 }
 
-/// Searches windows and commands. The panel takes the keyboard without activating Rejig, so commands still
-/// apply to the window that was in use.
+/// Takes the keyboard without activating Rejig, so commands still apply to the window that was in use.
 final class SearchPanel {
   private final class Panel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -75,9 +72,9 @@ final class SearchPanel {
   private let model = SearchModel()
   private var panel: Panel?
   private var monitor: Any?
-  private var opened = 0  // identifies each opening, to drop titles that arrive late
+  private var opened = 0  // drops titles that arrive late
 
-  /// Renders the panel once off screen, because the first draw is slow.
+  /// The first draw is slow.
   func warm() {
     guard panel == nil else { return }
     let p = make()
@@ -95,7 +92,7 @@ final class SearchPanel {
   }
 
   func show(_ query: String = "") {
-    if panel?.isVisible == true, panel?.alphaValue != 0, query.isEmpty { return close() }  // the same key closes it
+    if panel?.isVisible == true, panel?.alphaValue != 0, query.isEmpty { return close() }
     opened += 1
     let mine = opened
     let front = manager.focusedID()
@@ -151,7 +148,6 @@ final class SearchPanel {
     }
   }
 
-  /// Everything the panel would list: notices, windows by last use, then commands.
   func items() -> [SearchItem] {
     let list = ServerWindow.list(), details = Win.details(manager.responsiveWindows)
     for (n, id) in manager.windowNumbers(list, details.compactMapValues(\.frame)) { manager.numbers[id] = n }
@@ -176,7 +172,6 @@ final class SearchPanel {
     if let item { DispatchQueue.main.async(execute: item.act) }
   }
 
-  /// Returns true if the panel handled the key.
   private func key(_ e: NSEvent) -> Bool {
     guard let panel, e.window === panel, (panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
     let control = e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control
@@ -341,7 +336,7 @@ struct SearchView: View {
       Text(item.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 12)
       Text(item.detail).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary).lineLimit(1).fixedSize()
-      if item.isCommand {  // keep the column aligned
+      if item.isCommand {
         Text(item.keys.joined()).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary)
           .frame(minWidth: 56, alignment: .trailing)
       }

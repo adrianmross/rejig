@@ -16,7 +16,6 @@ enum Socket {
     return fd
   }
 
-  /// Calls `bind` or `connect` with the socket's path.
   static func attach(_ fd: Int32, _ call: (Int32, UnsafePointer<sockaddr>?, socklen_t) -> Int32) -> Bool {
     var address = sockaddr_un()
     address.sun_family = sa_family_t(AF_UNIX)
@@ -28,7 +27,6 @@ enum Socket {
     } == 0
   }
 
-  /// Reads up to the first newline or the end.
   static func line(_ fd: Int32) -> Data {
     var data = Data()
     var chunk = [UInt8](repeating: 0, count: 65536)
@@ -46,7 +44,6 @@ enum Socket {
     return data.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) } == data.count
   }
 
-  /// Sends a command from the CLI, prints the reply and exits.
   static func call(_ command: String) -> Never {
     let fd = open()
     guard attach(fd, connect) else {
@@ -97,7 +94,6 @@ final class Server {
     guard fd >= 0 else { return }
     var on: Int32 = 1
     setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
-    // Don't wait forever for a client that has stopped reading.
     var patience = timeval(tv_sec: 5, tv_usec: 0)
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
     var peer = xucred()
@@ -106,7 +102,7 @@ final class Server {
       close(fd)
       return
     }
-    // Read off the main thread, so a slow client can't block the app.
+    // A slow client can't block the app.
     DispatchQueue.global(qos: .userInitiated).async {
       var wait = timeval(tv_sec: 2, tv_usec: 0)
       setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
@@ -118,7 +114,6 @@ final class Server {
           return
         }
         if command == "events" || command == "subscribe" {
-          // Never block on a slow subscriber.
           _ = fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK)
           self.subscribers.append(fd)
           return
@@ -133,7 +128,6 @@ final class Server {
     }
   }
 
-  /// Whether anyone is subscribed.
   var heard: Bool { !subscribers.isEmpty }
 
   /// Drops subscribers that are gone or can't keep up.

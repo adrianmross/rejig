@@ -61,7 +61,7 @@ final class Borders {
         if !o.window.isVisible { o.window.orderFrontRegardless() }
         o.view.show(.init(style: style, glow: glow, origin: box!.origin, size: box!.size, covers: covers, marks: [mark]))
       } else {
-        // Only this display's windows, or a glow at the edge would spill over.
+        // A glow at the edge would spill onto this display.
         let here = marks.filter { area.contains($0.rect.centre) && ($0.active ? !glow || covering : style.others && !glow) }
         let frame = screen.flipped(o.window.frame)
         o.view.show(.init(style: style, glow: glow, origin: frame.origin, size: frame.size, marks: here))
@@ -73,7 +73,6 @@ final class Borders {
     }
   }
 
-  /// Hides the focused border immediately, without redrawing.
   func dim() { overlays.filter { $0.view.above }.forEach { $0.window.alphaValue = 0 } }
 
   /// One point smaller than the display. Mission Control treats an overlay that covers the whole screen as
@@ -101,7 +100,6 @@ final class Borders {
 
 /// Uses layers so that the window server does the animating.
 private final class BorderView: NSView {
-  /// In Accessibility coordinates. Drawing the same value again is a no-op.
   struct Drawing: Equatable {
     var style: Config.Border
     var glow: Bool  // glow around the focused window instead of borders
@@ -161,7 +159,7 @@ private final class BorderView: NSView {
         fade.duration = BorderView.fade
         ring.add(fade, forKey: "fade")
       }
-      ring.zPosition = mark.active ? 1 : 0  // the focused border wins where two overlap
+      ring.zPosition = mark.active ? 1 : 0
     }
   }
 
@@ -226,7 +224,6 @@ private final class Ring: CALayer {
   }
 }
 
-/// Preview of where a dragged window will snap.
 final class Footprint {
   private lazy var window: NSWindow = {
     let w = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)

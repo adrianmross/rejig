@@ -1,8 +1,7 @@
 import AppKit
 import TileCore
 
-/// A window's Accessibility element. Every read and write is a round trip to its app, so attributes are
-/// batched where possible.
+/// Every read and write is a round trip to the window's app.
 struct Win: Hashable {
   let el: AXUIElement
   let pid: pid_t
@@ -15,8 +14,7 @@ struct Win: Hashable {
     return AXUIElementCopyAttributeValue(el, name as CFString, &v) == .success ? v as? T : nil
   }
 
-  /// Reads several attributes in one round trip, in order. Missing ones come back as error values. Returns an
-  /// empty array if the app didn't answer or the window is gone.
+  /// Missing attributes come back as error values. Returns an empty array if the app didn't answer.
   func read(_ names: [String]) -> [CFTypeRef?] {
     var out: CFArray?
     let error = AXUIElementCopyMultipleAttributeValues(el, names as CFArray, AXCopyMultipleAttributeOptions(), &out)
@@ -44,7 +42,6 @@ struct Win: Hashable {
 
   static let frameNames = [kAXPositionAttribute, kAXSizeAttribute]
 
-  /// Decodes the values of `frameNames`.
   static func frame(_ values: ArraySlice<CFTypeRef?>) -> CGRect? {
     guard values.count == 2, let p = values.first ?? nil, let s = values.last ?? nil,
       CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID()
@@ -59,7 +56,6 @@ struct Win: Hashable {
 
   static let enhanced = "AXEnhancedUserInterface"
 
-  /// Writes one animation frame without checking the result.
   func step(_ r: CGRect, from now: CGRect) {
     if r.origin != now.origin {
       var origin = r.origin
@@ -71,7 +67,6 @@ struct Win: Hashable {
     }
   }
 
-  /// Pass `now` if the current frame is already known, to save a round trip.
   func setFrame(_ r: CGRect, from now: CGRect? = nil) {
     var origin = r.origin
     var size = r.size
@@ -99,7 +94,6 @@ struct Win: Hashable {
     if wasEnhanced { AXUIElementSetAttributeValue(app.el, enhanced as CFString, kCFBooleanTrue) }
   }
 
-  /// Titles and frames. Windows that don't answer are left out.
   static func details(_ windows: [Int: Win]) -> [Int: (title: String, frame: CGRect?)] {
     every(windows) { w in
       let v = w.read([kAXTitleAttribute] + frameNames)
@@ -109,7 +103,6 @@ struct Win: Hashable {
 
   static func frames(_ windows: [Int: Win]) -> [Int: CGRect] { every(windows) { $0.frame } }
 
-  /// Queries all windows concurrently.
   private static func every<T>(_ windows: [Int: Win], _ ask: (Win) -> T?) -> [Int: T] {
     // Our own app answers on the main thread, which may be this one.
     let mine = windows.filter { $0.value.pid == getpid() }
@@ -147,7 +140,6 @@ struct ServerWindow {
     alpha = w[kCGWindowAlpha as String] as? Double ?? 1
   }
 
-  /// Ordered front to back.
   static func list(_ options: CGWindowListOption = .optionAll, _ window: CGWindowID = kCGNullWindowID) -> [ServerWindow] {
     let found = (CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []).compactMap(ServerWindow.init)
     guard options == .optionAll else { return found }
@@ -156,7 +148,6 @@ struct ServerWindow {
     return showing + found.filter { !there.contains($0.number) }
   }
 
-  /// Excludes small windows and ones on other layers.
   var ordinary: Bool { layer == 0 && frame.width > 100 && frame.height > 100 }
 }
 
@@ -171,6 +162,5 @@ extension NSScreen {
   static var top: CGFloat { screens.first?.frame.maxY ?? 0 }
   /// In Accessibility coordinates.
   static var pointer: CGPoint { CGPoint(x: NSEvent.mouseLocation.x, y: top - NSEvent.mouseLocation.y) }
-  /// The display containing the centre of `r` (in Accessibility coordinates).
   static func holding(_ r: CGRect) -> NSScreen? { screens.first { $0.axFrame.contains(r.centre) } }
 }

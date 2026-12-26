@@ -1,10 +1,9 @@
 import AppKit
 import TileCore
 
-/// The state that a window's next tab takes over.
 struct Standing {
   let pid: pid_t
-  let places: [CGRect]  // known frames
+  let places: [CGRect]
   let tree: Tree?
   let float: Bool, tile: Bool, refusedTile: Bool
   let matchesTitleRule: Bool?
@@ -20,7 +19,6 @@ extension Manager {
       tile: userTile.contains(id), refusedTile: refusedTile.contains(id), matchesTitleRule: matchesTitleRule[id], frameBeforeSnap: frameBeforeSnap[id], snapFrames: snapFrames[id])
   }
 
-  /// Updates the cache with an app's reported windows.
   func learn(_ windows: [Raw], _ app: NSRunningApplication, showing: Set<Int>? = nil) {
     let pid = app.processIdentifier, had = cache[pid] ?? [], now = adopt(windows, app)
     let showing = showing ?? Set(spaces.active().map(\.1))
@@ -29,7 +27,7 @@ extension Manager {
     if spacesAtLastQuery.updateValue(showing, forKey: pid) == showing { changeTabs(pid, from: had, to: now) }
   }
 
-  /// macOS makes every tab its own window. Hand the tile or floating state to the newly selected one.
+  /// macOS makes every tab its own window.
   private func changeTabs(_ pid: pid_t, from had: [Seen], to now: [Seen]) {
     let (old, new) = (Set(had.map(\.id)), Set(now.map(\.id)))
     let came = now.filter { !old.contains($0.id) && $0.standard && !$0.fullscreen && heldBy[$0.id] == nil }
@@ -38,7 +36,7 @@ extension Manager {
     var places = left.mapValues(\.places)
     for w in had where !new.contains(w.id) && !w.fullscreen && heldBy[w.id] == nil {
       guard let win = wins[w.id], win.get(kAXMinimizedAttribute) != true else { continue }
-      // An unselected tab isn't on any desktop. This window has just moved to another one.
+      // This window has just moved to another desktop.
       if let n = numbers[w.id], let d = spaces.desktop(of: n), !spaces.shown.values.contains(d) { continue }
       let s = standing(w.id)
       left[w.id] = s

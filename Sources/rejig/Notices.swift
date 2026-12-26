@@ -1,9 +1,7 @@
 import AppKit
 
-/// Something that needs the user's attention: a Rex terminal that is blocked, failed or done, or a script
-/// using `rejig notify`.
+/// A Rex terminal that is blocked, failed or done, or a script using `rejig notify`.
 struct Notice: Equatable {
-  /// In order of urgency.
   enum State: String, CaseIterable { case blocked, error, done }
   var number = 0
   let source: String  // a new notice replaces the previous one from the same source
@@ -12,9 +10,9 @@ struct Notice: Equatable {
   var title: String
   var message = ""
   let by: String  // "rex", or whoever ran `rejig notify`
-  var session: String?  // Rex session name
+  var session: String?
   var terminal: Rex.Terminal?
-  var window: Int?  // our window id
+  var window: Int?
 
   var detail: String {
     let what = ["permission": "Needs permission", "question": "Has a question", "auth": "Needs you to sign in"][kind ?? ""]
@@ -28,7 +26,6 @@ struct Notices {
   private var turn = 0
 
   var isEmpty: Bool { list.isEmpty }
-  /// Most urgent first, then oldest first.
   var all: [Notice] {
     let order = Notice.State.allCases
     return list.sorted { a, b in
@@ -37,7 +34,7 @@ struct Notices {
     }
   }
 
-  /// Returns nil if nothing changed since the last notice from this source.
+  /// Returns nil if nothing changed.
   mutating func put(_ notice: Notice) -> Notice? {
     var new = notice
     if let i = list.firstIndex(where: { $0.source == new.source }) {
@@ -92,7 +89,6 @@ extension Manager {
     onEvent("needs-you", describe(new))
   }
 
-  /// Removes notices that have been dealt with.
   func settle(_ gone: (Notice) -> Bool) {
     guard !notices.isEmpty else { return }
     let over = notices.take(where: gone)
@@ -101,7 +97,6 @@ extension Manager {
     for n in over { onEvent("needs-you-over", describe(n)) }
   }
 
-  /// Clears the notices of a window that got focus.
   func seen(_ id: Int) {
     guard !notices.isEmpty, !locked else { return }
     // The session may have moved to another window.
@@ -121,7 +116,6 @@ extension Manager {
     ].merging(place(n.window)) { a, _ in a }
   }
 
-  /// A window's location, for events.
   func place(_ id: Int?) -> [String: Any] {
     if let id, !locked { learnNumber(id) }  // windows can't be matched while locked
     return [
@@ -136,7 +130,6 @@ extension Manager {
     return "•" + Set(notices.all.compactMap { workspace($0.window) }).sorted().map(String.init).joined(separator: ",")
   }
 
-  /// Goes to a notice, by default the most urgent.
   func attend(_ number: Int?, then: @escaping (String?) -> Void) {
     guard let n = number.map({ k in notices.all.first { $0.number == k } }) ?? notices.all.first else {
       return then(number == nil ? "nothing needs you" : "that is over")
@@ -164,7 +157,6 @@ extension Manager {
     select(nil)
   }
 
-  /// Handles `notify blocked|done|error|clear [text]`.
   func notify(_ words: [String], _ flags: [String: String], caller: pid_t) -> (Bool, String) {
     guard words.count > 1, words[1] == "clear" || Notice.State(rawValue: words[1]) != nil else {
       return (false, "usage: notify blocked|done|error|clear [text] [--window-id ID] [--by NAME]")
@@ -192,7 +184,7 @@ extension Manager {
     return (true, "")
   }
 
-  /// The window a process probably runs in: the last used one of its nearest ancestor that has any.
+  /// The last used window of the nearest ancestor that has any.
   private func home(of caller: pid_t) -> Int? {
     var pid = caller
     for _ in 0..<32 where pid > 1 {

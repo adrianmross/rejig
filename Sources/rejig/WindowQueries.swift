@@ -1,15 +1,13 @@
 import AppKit
 import TileCore
 
-/// Finds windows and describes them to scripts.
 extension Manager {
-  /// Known windows by CGWindowID. Windows that don't report a number are matched by app and frame, which
-  /// can't distinguish two windows in the same place.
+  /// Windows that don't report a number are matched by app and frame, which can't distinguish two in the same
+  /// place.
   func windowNumbers() -> [CGWindowID: Int] {
     windowNumbers(ServerWindow.list(), Win.details(responsiveWindows).compactMapValues(\.frame))
   }
 
-  /// Windows of apps that respond in time.
   var responsiveWindows: [Int: Win] { wins.filter { !unresponsive.contains($0.value.pid) } }
 
   func windowNumbers(_ list: [ServerWindow], _ asked: [Int: CGRect]) -> [CGWindowID: Int] {
@@ -38,7 +36,6 @@ extension Manager {
     return out
   }
 
-  /// Looks up a window by number, checking known ones before matching them all.
   func window(_ number: CGWindowID) -> Int? {
     if let id = wins.first(where: { $0.value.number == number })?.key, let w = wins[id], !unresponsive.contains(w.pid) { return id }
     if let id = numbers.first(where: { $0.value == number })?.key, let w = wins[id], !unresponsive.contains(w.pid),
@@ -50,7 +47,7 @@ extension Manager {
     return windowNumbers()[number]
   }
 
-  /// The frontmost window we manage. Skips launchers and HUDs, so commands act on the window underneath.
+  /// Skips launchers and HUDs.
   func frontmostKnown(besides pid: pid_t? = nil) -> Int? {
     let list = ServerWindow.list()
     let known = windowNumbers(list, Win.details(responsiveWindows).compactMapValues(\.frame))
@@ -77,7 +74,7 @@ extension Manager {
     return data.flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
   }
 
-  /// Windows we have never seen, because Accessibility doesn't list other desktops.
+  /// Accessibility doesn't list other desktops.
   func unseenWindows(_ list: [ServerWindow], besides met: Set<CGWindowID>) -> [ServerWindow] {
     let regular = Set(
       NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
@@ -130,7 +127,7 @@ extension Manager {
     return .done(json(all.sorted { ($0["number"] as! Int) < ($1["number"] as! Int) }))
   }
 
-  /// Debugging aid: where each tiled window's mark is drawn.
+  /// Debugging aid.
   func listMarks() -> Outcome {
     let fresh = Dictionary(windowNumbers().map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
     let marks = tileFrames.compactMap { id, r -> [String: Any]? in

@@ -1,11 +1,10 @@
 import AppKit
 import TileCore
 
-/// Keyboard focus.
 extension Manager {
   func focusedID() -> Int? { focusedWindow().flatMap { ids[$0] } }
 
-  /// Cached until the end of the current run loop turn, since one event needs this several times.
+  /// One event needs this several times.
   private func focusedWindow() -> Win? {
     if case .some(let known) = cachedFocus { return known }
     var w: Win?
@@ -58,10 +57,9 @@ extension Manager {
       AXUIElementCreateApplication(w.pid), kAXFrontmostAttribute as CFString, kCFBooleanTrue)
   }
 
-  /// Returns the keyboard to the previous window after one of ours closes.
   func returnFocus() {
     guard NSApp.isActive else { return }
-    // Read now, because macOS may activate another app while the window closes.
+    // macOS may activate another app while the window closes.
     let behind = frontmostKnown(besides: getpid()), before = lastApp
     let windowless = before.map { pid in !windowNumbers().values.contains { wins[$0]?.pid == pid } } == true
     DispatchQueue.main.async {

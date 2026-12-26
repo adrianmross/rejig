@@ -11,13 +11,12 @@ enum Access {
     }
     guard let target = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
       let all = constant("kAXTrustedCheckTargetAllApplications")
-    else { return [:] }  // same as AXIsProcessTrusted
+    else { return [:] }
     return [target: all]
   }()
 
-  /// Access to all apps. Partial access isn't enough for a window manager.
+  /// Partial access isn't enough for a window manager.
   static var granted: Bool { AXIsProcessTrustedWithOptions(everyApp as CFDictionary) }
-  /// Granted for chosen apps only.
   static var partial: Bool { !granted && AXIsProcessTrusted() }
   static func request() {
     let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String

@@ -51,7 +51,6 @@ private struct Backdrop: View {
   }
 }
 
-/// Drawn in code so that the tiles can animate.
 private struct Logo: View {
   var assembled = true
   var size: CGFloat = 132
@@ -189,7 +188,6 @@ private struct Keys: View {
 
   private func name(_ preset: String) -> String { ["macos": "macOS", "vim": "Vim", "rex": "Rex"][preset] ?? preset }
 
-  /// Shows each preset's keys for focus right and workspace 1.
   private var list: some View {
     let all = ["macos", "vim", "rex"] + manager.config.presets.keys.sorted()
     let shown = FuzzyQuery(query).rank(all) { Searchable(name($0)) }
@@ -306,7 +304,6 @@ private struct Play: View {
   }
 }
 
-/// The long practice, or a tip.
 private struct Deep: View {
   @ObservedObject var o: Onboarding
 
@@ -346,7 +343,6 @@ private struct Deep: View {
   }
 }
 
-/// A checklist row. Shows the command's keys, or the command itself if it is meant to be typed.
 private struct Check: View {
   @ObservedObject var o: Onboarding
   let kind: String
@@ -372,7 +368,6 @@ private struct Check: View {
       }
       if !pad.isEmpty { padView }
       if typed {
-        // Fill in the ids of the practice windows.
         Text((1...2).reduce(command) { c, n in c.replacingOccurrences(of: "ID\(n)", with: o.numbers[n].map { String($0) } ?? "ID") })
           .font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.75))
           .textSelection(.enabled).padding(.leading, 26)
@@ -380,7 +375,6 @@ private struct Check: View {
     }
   }
 
-  /// The modifiers shared by all commands, then a grid of their last keys. Each lights up once used.
   private var padView: some View {
     let all = pad.joined().map(path)
     // The longest common prefix, leaving at least one key each.
@@ -404,7 +398,6 @@ private struct Check: View {
     .padding(.leading, 26)
   }
 
-  /// The keys for a command, going through service mode if that's where it is bound.
   private func path(_ command: String) -> [String] {
     let modes = manager.config.modes
     let main = modes["main"] ?? [:]
@@ -422,8 +415,8 @@ private struct Check: View {
 struct PracticeView: View {
   @ObservedObject var o: Onboarding
   let n: Int
-  let guide: Bool  // list things to try
-  var basics = false  // show the current step of the basics
+  let guide: Bool
+  var basics = false
   @Environment(\.controlActiveState) private var active
 
   var body: some View {

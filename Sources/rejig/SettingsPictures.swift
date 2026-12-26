@@ -21,7 +21,6 @@ struct StyleThumb: View {
   private var pane: some View { RoundedRectangle(cornerRadius: 4).fill(Color.gray.opacity(0.45)) }
 }
 
-/// A diagram of the gaps, with the size on each.
 struct Blueprint: View {
   let gaps: Gaps
   let border: CGFloat
@@ -32,7 +31,7 @@ struct Blueprint: View {
   var body: some View {
     Canvas { ctx, size in
       let blue = Color(red: 0.2, green: 0.55, blue: 1)
-      func px(_ gap: CGFloat) -> CGFloat { 12 + min(gap, 60) * 0.7 }  // exaggerated for visibility
+      func px(_ gap: CGFloat) -> CGFloat { 12 + min(gap, 60) * 0.7 }
       let h = size.height - 8, w = min(size.width - 8, h * 1.75)
       let screen = CGRect(x: (size.width - w) / 2, y: 4, width: w, height: h)
       let outline = Path(roundedRect: screen, cornerRadius: 9)

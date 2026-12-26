@@ -1,23 +1,19 @@
 import AppKit
 
-/// Finds and launches apps by name.
 enum Apps {
-  /// Names the config may use for an app.
   static func names(_ app: NSRunningApplication) -> [String] {
     [app.bundleIdentifier, app.localizedName, app.bundleURL?.deletingPathExtension().lastPathComponent].compactMap { $0 }
   }
 
   static func running(_ name: String) -> NSRunningApplication? {
     let all = NSWorkspace.shared.runningApplications.filter { app in names(app).contains { $0.caseInsensitiveCompare(name) == .orderedSame } }
-    // Prefer the app itself over helpers with the same name.
+    // Helpers can have the same name.
     return all.first { $0.activationPolicy == .regular } ?? all.first
   }
 
-  /// Finds an app by bundle ID or name.
   static func find(_ name: String) -> URL? {
     if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: name) { return url }
     let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications").path
-    // don't allow paths
     guard !name.contains("/") else { return nil }
     return ["/Applications", home, "/System/Applications", "/System/Applications/Utilities", "/Applications/Utilities", "/System/Library/CoreServices"]
       .map { URL(fileURLWithPath: $0).appendingPathComponent("\(name).app") }
@@ -41,8 +37,7 @@ enum Apps {
 }
 
 extension Manager {
-  /// Focuses the app's last used window, or its next one if the app is already in front. Launches it if
-  /// needed, on its assigned workspace. `toggle` hides it if it is in front.
+  /// Focuses the app's last used window, or its next one if the app is already in front.
   func open(_ name: String, toggle: Bool, then: @escaping (String?) -> Void) {
     guard let app = Apps.running(name) else {
       guard let url = Apps.find(name) else { return then("no app called \(name)") }
