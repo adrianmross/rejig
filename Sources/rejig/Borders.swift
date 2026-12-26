@@ -1,6 +1,12 @@
 import AppKit
 import TileCore
 
+/// A window that stays where it is put. macOS moves one that reaches behind the menu bar down to the bar's
+/// lower edge when it is shown, and a mark drawn in it would come down with it.
+private final class Overlay: NSWindow {
+  override func constrainFrameRect(_ frame: NSRect, to _: NSScreen?) -> NSRect { frame }
+}
+
 /// Borders around tiled windows, with public API only. Two click-through
 /// overlays per display:
 ///
@@ -97,7 +103,7 @@ final class Borders {
   }
 
   private func overlay(_ screen: Int, above: Bool, rect: CGRect = .zero) -> (NSWindow, BorderView, Int) {
-    let w = NSWindow(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
+    let w = Overlay(contentRect: rect, styleMask: .borderless, backing: .buffered, defer: false)
     let view = BorderView(above: above)
     w.isReleasedWhenClosed = false
     w.isOpaque = false
@@ -129,7 +135,7 @@ private final class BorderView: NSView {
   private var drawing: Drawing?
   private var layers: [Int: Ring] = [:]
   private let stage = CALayer()  // inside the turned-over layer, so its mask is turned over with it
-  private static let fade = 0.1
+  private static let fade = 0.05
 
   // ponytail: macOS doesn't report a window's corner radius. 18 is a guess on
   // the round side, so the top overlay never paints over a window's corner.
