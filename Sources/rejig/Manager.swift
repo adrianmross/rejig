@@ -57,6 +57,7 @@ final class Manager {
   var lastShowing = Set<Int>()  // the workspaces last seen showing: only one arrived at opens its apps
   var askedOn: [pid_t: Set<Int>] = [:]  // the Spaces that were showing when each app was last asked for its windows
   let motion = Motion()
+  private var following = false  // a floating window's mark is about to be drawn where it has moved to
   private var swept: CGRect?  // the ground the focused window covers on its way
   private var marked: (marks: [Borders.Mark], covers: [CGRect]) = ([], [])  // as last worked out, to move along with the windows
   var userFloat = Set<Int>()
@@ -232,6 +233,7 @@ final class Manager {
       self.footprint.show(place.flatMap { TileCore.place($0, in: self.usable(screen), inner: self.gaps(screen).inner, size: .zero) })
     }
     NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [unowned self] _ in
+      let snapping = self.drop != nil && self.draggedID != nil
       if let place = self.drop, let id = self.draggedID {
         self.footprint.show(nil)
         // run() wants the window server's number, not ours; a dragged window nearly always has focus anyway
@@ -244,6 +246,9 @@ final class Manager {
       if self.dragged {
         self.dragged = false
         self.adopt = true
+        // a floating window stays where it was let go: marked there now, not after the look round. A tiled
+        // one is about to go to its tile, and is marked on the way
+        if !snapping, let id = self.focusedID(), self.rects[id] == nil { self.drawBorders() }
         self.schedule()
       }
       if self.putOff {
@@ -362,6 +367,7 @@ final class Manager {
       if let id { rects[id] = nil }
       unmark(id ?? 0)
     case kAXWindowMovedNotification, kAXWindowResizedNotification:
+      follow(Win(el: el, pid: pid))
       if NSEvent.pressedMouseButtons != 0 {
         // the mark comes off a window being dragged: once, and without asking the app anything mid-drag
         // our own move, while the button is down on something else
@@ -964,6 +970,19 @@ final class Manager {
     }
     marked = (marks, covers)
     showMarks()
+  }
+
+  /// A floating window has moved: its mark goes with it at once, also just after a layout, when what is heard of
+  /// a tiled window is only the echo of our own write. Several moves in a burst are drawn once.
+  private func follow(_ w: Win) {
+    guard !following, NSEvent.pressedMouseButtons == 0, let id = ids[w], id == litID || id == announced, rects[id] == nil,
+      motion.target(w) == nil
+    else { return }
+    following = true
+    DispatchQueue.main.async {
+      self.following = false
+      self.drawBorders()
+    }
   }
 
   /// Where a window's mark goes when that is not its tile: on its way there, late, or stopped short.
