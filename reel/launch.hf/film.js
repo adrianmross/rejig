@@ -157,17 +157,21 @@ tl.fromTo(d1, { x: 310, y: 66, scale: .15625 }, { x: 0, y: 0, scale: 1, duration
 an($("#n1"), 26, .1, { opacity: 1 }, "none"); an($("#n2"), 26, .1, { opacity: 0 }, "none");
 an(mc, 26.3, .01, { opacity: 0 }, "none");
 
-// ==== 26.5  a screen for the agent
+// ==== 26.5  a screen for the agent. What is seen is assets/agent.mp4: lens/ films the parts laid out here, at these times
 cap(26.75, "Give your agent a screen of its own.", 1);
 const K = .672, L = { x: 60, y: 176, scale: K }, R = { x: 1000, y: 176, scale: K };
 an(mine, 26.65, .7, L, "power3.inOut"); init(agents, { opacity: 1 }); tl.set(agents, { opacity: 1 }, 26.65); gsap.set(agents, { opacity: 0 }); an(agents, 26.7, .7, { x: R.x }, "power3.inOut");
 [["#mine-tag", 60], ["#agents-tag", 1000]].forEach(([s, x]) => { init($(s), { x, y: 116, opacity: 0 }); an($(s), 27.4, .3, { opacity: 1 }, "none"); });
 const cmd = (t, typed, text, out, until) => {
-  const e = add($("#line"), `<div class="cmd"><div class="box"><span class="tx"><b>$</b> <span class="go">${text}</span></span>${out ? `<div class="out">${out[1]}</div>` : ""}</div></div>`);
-  init(e, { opacity: 0, y: 16 }); an(e, t - .3, .25, { opacity: 1, y: 0 }); type(e.querySelector(".go"), typed, 0, typed.at.at(-1)); an(e, until, .2, { opacity: 0 }, "none");
+  const e = add($("#line"), `<div class="cmd"><div class="box"><span class="tx"><b>$</b> <span class="ch0"><i></i></span><span class="go">${text}</span></span>${out ? `<div class="out">${out[1]}</div>` : ""}</div></div>`);
+  init(e, { opacity: 0, y: 16 }); an(e, t - .3, .25, { opacity: 1, y: 0 }); type(e.querySelector(".go"), typed, 0, typed.at.at(-1));
+  // the caret ticks on the beat until the first key
+  const wait = e.querySelector(".ch0"); tl.set(wait, { opacity: 0 }, Math.ceil(typed.at[0] * 2 - 1) / 2 + .25); tl.set(wait, { opacity: 0 }, typed.at[0]);
+  an(e, until, .2, { opacity: 0 }, "none");
   if (out) { const o = e.querySelector(".out"); init(o, { opacity: 0 }); an(o, out[0], .1, { opacity: 1 }, "none"); }
 };
-cmd(27.6, TYPING.hold, "rejig hold --window-id 4127 --agent-screen", null, 32.9);
+cmd(27.4, TYPING.hold, "rejig hold --window-id 4127 --agent-screen", null, 32.9);
+init($("#under"), { opacity: 0 }); an($("#under"), 26.8, .5, { opacity: 1 }, "none"); an($("#under"), 40, .5, { opacity: 0 }, "none");
 // the window goes across; the tiles left behind close up
 const fly = $("#fly"); init(fly, { opacity: 0, scale: K }); const fw = makeWin("is"); fly.appendChild(fw);
 const at = (s, r) => ({ x: s.x / K + r[0], y: s.y / K + r[1], width: r[2], height: r[3] });
@@ -184,7 +188,7 @@ document.querySelectorAll(".is").forEach(e => [0, 1, 2, 3].forEach(i => { const 
 type(ed.querySelector(".ty0"), TYPING.code, 0, TYPING.code.at[26]); type(ed.querySelector(".ty1"), TYPING.code, 26);
 focus(te, 36.8);
 cap(37, "And script all of it.", 1);
-cmd(36.9, TYPING.list, "rejig list-windows", [38.5, `{ "id": 4127, "app": "Issues", "state": <em>"held"</em>, "display": <em>"Rejig Agents"</em> }`], 40.1);
+cmd(36.8, TYPING.list, "rejig list-windows", [38.5, `{ "id": 4127, "app": "Issues", "state": <em>"held"</em>, "display": <em>"Rejig Agents"</em> }`], 40.1);
 an(hand, 36.95, .2, { opacity: 0 }, "none");
 
 // ==== 40.5  home again, and the end

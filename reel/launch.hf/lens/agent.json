@@ -1,0 +1,23 @@
+{
+  "from": 26.5, "to": 41.5, "fps": 60, "scale": 2,
+  "parts": [
+    { "name": "back", "pick": "#lights", "to": 26.5 },
+    { "name": "mine", "pick": "#mine" },
+    { "name": "agents", "pick": "#agents", "to": 26.5 },
+    { "name": "hold", "pick": ".cmd .box", "from": 27, "to": 33.2 },
+    { "name": "list", "pick": ".cmd .box", "nth": 1, "from": 36.4, "to": 40.4 },
+    { "name": "fly", "pick": "#fly .win", "from": 31.7, "to": 40.8 },
+    { "name": "yours", "pick": "#mine-tag", "pad": [0, 0, 0, 8], "to": 26.5 },
+    { "name": "theirs", "pick": "#agents-tag", "pad": [0, 0, 0, 8], "to": 26.5 },
+    { "name": "hand", "pick": "#hand", "pad": [100, 10, 20, 20], "to": 26.5 }
+  ],
+  "watch": [
+    { "name": "holdCaret", "pick": ".cmd:nth-child(1) .ch,.cmd:nth-child(1) .ch0", "shown": true },
+    { "name": "listCaret", "pick": ".cmd:nth-child(2) .ch,.cmd:nth-child(2) .ch0", "shown": true },
+    { "name": "codeCaret", "pick": "#mine .ty .ch", "shown": true },
+    { "name": "mine", "pick": "#mine" },
+    { "name": "hold", "pick": ".cmd:nth-child(1) .box" },
+    { "name": "list", "pick": ".cmd:nth-child(2) .box" },
+    { "name": "hand", "pick": "#hand svg" }
+  ]
+}

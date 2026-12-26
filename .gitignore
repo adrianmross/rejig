@@ -5,3 +5,5 @@ reel/.reel/
 reel/launch.hf/.hyperframes/
 reel/launch.hf/.thumbnails/
 reel/launch.hf/renders/
+reel/launch.hf/assets/agent.mp4
+__pycache__/

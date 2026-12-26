@@ -68,7 +68,11 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:#0d0f1a}
 .th p{position:absolute;top:-25px;width:100%;text-align:center;font-size:14px;font-weight:600}
 .th .sel{position:absolute;inset:-5px;border-radius:13px;border:3px solid #fff;opacity:0}
 
-/* words under the picture, never on it */
+/* the agent's scene, filmed through the lens (lens/), and a shadow for the words that lie on it */
+#agent{left:0;top:0;width:1920px;height:1080px}
+#under{left:0;right:0;bottom:0;height:420px;opacity:0;background:linear-gradient(#0d0f1a00,#0a0c16d9 62%)}
+
+/* words under the picture */
 #caps{left:288px;top:884px;width:1344px;height:196px}
 .cap{position:absolute;left:0;top:0;height:178px;display:flex;align-items:center;font:750 47px/1.18 Nunito;letter-spacing:-.01em;opacity:0;white-space:pre-line}
 .cap.mid{width:1344px;justify-content:center;text-align:center}
@@ -84,7 +88,7 @@ html,body{width:1920px;height:1080px;overflow:hidden;background:#0d0f1a}
 .cmd{position:absolute;left:0;right:0;top:0;opacity:0;text-align:center;white-space:pre;font:500 31px/1.75 "JetBrains Mono",monospace}
 .cmd .box{display:inline-block;text-align:left;background:#07080fd9;border-radius:18px;padding:12px 32px;box-shadow:0 0 0 2px #ffffff24}
 .cmd b{color:#7ee2b8;font-weight:600}.cmd .out{color:#aab2d5}.cmd .out em{font-style:normal;color:#ffc98a}
-.ch{position:relative;opacity:0}.ch i{position:absolute;left:100%;top:.12em;width:.55em;height:1.05em;background:#8b9cff;opacity:.9}
+.ch{position:relative;opacity:0}.ch0{position:relative}.ch i,.ch0 i{position:absolute;left:100%;top:.12em;width:.55em;height:1.05em;background:#8b9cff;opacity:.9}
 
 /* the logo: Rejig's own icon, drawn as its welcome draws it */
 #logo{left:0;top:0;width:0;height:0}
