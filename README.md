@@ -99,7 +99,6 @@ undocumented event. [docs/public-api.md](docs/public-api.md) lists them all.
 
 - [Limitations](docs/limitations.md)
 - [Diagnostics, troubleshooting and removal](docs/diagnostics.md)
-- [The launch film](docs/launch-film.md)
 - [Development](docs/development.md)
 
 ## Credits
