@@ -3,8 +3,7 @@ import XCTest
 @testable import rejig
 
 final class TipsTests: XCTestCase {
-  /// A step to press must have a key in every preset, in the main mode or service mode,
-  /// and its own command must tick it.
+  /// Every step needs a key in every preset, and its own command must complete it.
   func testEveryKeyedStepHasAKeyAndTicksItself() {
     for preset in ["macos", "vim", "rex"] {
       let modes = Config.defaultModes(preset)

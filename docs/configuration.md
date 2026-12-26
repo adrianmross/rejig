@@ -56,11 +56,12 @@ of the layout, `"tile"` keeps it in at whatever size it does take. With
 `menuBarIcon` adds the icon before the numbers, and `menuBarTiled` cuts
 the focused display's number out of a filled square while its window is tiled.
 `animate` (default on) glides
-windows to their places, tiled and floating, with the border moving along; it
+windows to their places, tiled and floating; it
 is also off while Reduce Motion is on in System Settings. `pace` is how fast:
 `"quick"`, `"normal"` or `"slow"`. The border marks the
 focused window; `border.others` outlines the other tiled windows too, in
-`border.inactive`. `style` is `"highlight"` (borders),
+`border.inactive`. A window loses its border while it moves and gets it back once in
+place; `border.moving` keeps it on all the way. `style` is `"highlight"` (borders),
 `"shadow"` (a glow round the focused window) or `"plain"`. `keys` picks the
 keybinding preset: `"macos"` (default) is Control-Option-arrows to focus and
 Control-Option-Shift-arrows to move, `"vim"` is Option-h/j/k/l,

@@ -1,18 +1,16 @@
 import Foundation
 import TileCore
 
-/// How a command is written: read here, and refused here when it is not one of ours. A word or a flag that
-/// is not understood stops the command, since without it the command would act on some other window.
+/// Unknown words and flags are errors, because ignoring a mistyped `--window-id` would act on the wrong
+/// window.
 enum Grammar {
   typealias Read = (words: [String], flags: [String: String])
 
-  /// Not a command; `why` is for whoever wrote it.
   struct Refusal: Error, Equatable { let why: String }
 
-  /// Flags that are followed by a value, and those that stand alone.
   private static let valued: Set = ["--window-id", "--rex-session", "--frame", "--workspace", "--by", "--owner-pid"]
   private static let bare: Set = ["--stay", "--agent-screen", "--tile", "--wrap-around", "--toggle"]
-  /// Any command can be told which window, as a launcher does with all of them; those about none make nothing of it.
+  /// Accepted by every command, even those that don't use a window.
   private static let which: Set = ["--window-id", "--rex-session"]
   private static let own: [String: Set<String>] = [
     "move": ["--frame"], "move-node-to-workspace": ["--stay"], "fetch": ["--workspace"], "notify": ["--by"],
@@ -20,7 +18,7 @@ enum Grammar {
     "practice": ["--agent-screen", "--tile"], "move-workspace-to-monitor": ["--wrap-around"], "open": ["--toggle"],
   ]
 
-  /// A command's words, and its flags with what follows them: `--by reel` or `--by=reel`.
+  /// Splits a command into words and flags. Accepts `--by reel` and `--by=reel`.
   static func read(_ command: String) throws -> Read {
     var words: [String] = [], flags: [String: String] = [:]
     var rest = command.split(separator: " ").map(String.init)[...]
@@ -50,7 +48,6 @@ enum Grammar {
     return (words, flags)
   }
 
-  /// Why this is not a command; nil when it is one.
   static func fault(_ command: String) -> String? {
     do { _ = try read(command) } catch { return (error as? Refusal)?.why ?? "\(error)" }
     return nil
@@ -60,7 +57,8 @@ enum Grammar {
   private static let steps = ["next", "prev"]
   private static let switches = ["toggle", "on", "off"]
 
-  /// What may follow each command: nil for anything at all. An empty string among them means nothing need.
+  /// Allowed arguments. "" means the argument is optional, and nil that `check` handles the command
+  /// separately.
   private static let after: [String: [String]?] = [
     "focus": ways + ["recent", ""], "move": ways, "join-with": ways, "split": ["right", "down"], "stack": steps, "move-to-display": steps,
     "move-workspace-to-monitor": steps + [""], "tiling": switches, "pause": switches + [""], "agent-screen": ["", "show", "tile", "off"],
@@ -106,14 +104,13 @@ enum Grammar {
     case "attend": guard rest.isEmpty || rest.count == 1 && Int(last) != nil else { throw usage("[n]") }
     case "mode", "tip", "settings", "welcome": guard rest.count < 2 else { throw usage("[name]") }
     case "resize":
-      // "smart" may be left out
       guard Int(last) != nil, rest.count == 1 || rest.count == 2 && rest[0] == "smart" else { throw usage("smart <n>") }
     case "layout":
       let all = ["tiles", "accordion", "floating", "tiling", "horizontal", "vertical"]
       guard let first = rest.first, all.prefix(4).contains(first), rest.allSatisfy(all.contains) else {
         throw usage("floating|tiling, or tiles|accordion horizontal vertical")
       }
-    default: break  // words of the user's own
+    default: break
     }
   }
 }

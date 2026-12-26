@@ -1,29 +1,26 @@
 import AppKit
 import SwiftUI
 
-/// Short tutorials, one feature each, like Apple's Tips: Settings lists them,
-/// and one plays as the welcome's practice checklist in the corner, ticking
-/// each step off as its command runs, on practice windows of its own.
 struct Tip: Identifiable {
   struct Step {
     let title: String
-    /// the command whose key is shown (or which is shown, typed, when no key runs it)
+    /// shown as its shortcut, or as text if `typed`
     let command: String
-    /// what a command must start with to tick this step; the command itself by default
+    /// command prefix that completes the step, defaults to `command`
     var match: String? = nil
-    var typed = false  // run from a terminal, not a key
-    /// a pad of commands, laid out as their keys are: ticked once each has run
+    var typed = false  // run from a terminal
+    /// commands laid out like their keys; all must be run
     var pad: [[String]] = []
   }
-  /// the practice windows' own keys, as in any app: not Rejig's commands
+  /// Shortcuts of the practice windows, which aren't Rejig commands.
   static let appKeys = ["practice open": ["⌘", "N"], "practice close": ["⌘", "W"]]
   let id: String
   let title: String
   let symbol: String
   let blurb: String
-  var windows = 0  // practice windows to open for it
-  var tiled = false  // and put into the layout
-  var displays = 1  // the displays it needs
+  var windows = 0
+  var tiled = false
+  var displays = 1
   let steps: [Step]
 }
 
@@ -135,17 +132,15 @@ enum Tips {
       ]),
   ]
 
-  /// Tips played to the end, kept across launches.
   static var finished: Set<String> {
     get { Set(UserDefaults.standard.stringArray(forKey: "tipsFinished") ?? []) }
     set { UserDefaults.standard.set(Array(newValue), forKey: "tipsFinished") }
   }
 
-  /// Plays a tip: set by the app delegate, which owns the welcome window.
+  /// Set by the app delegate.
   static var start: (Tip) -> Void = { _ in }
 }
 
-/// The Tips tab: a card per tip.
 struct TipsView: View {
   @State private var finished = Tips.finished
 

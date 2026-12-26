@@ -1,16 +1,14 @@
 import AppKit
 
-/// Listens to Rex, the terminal, and passes on what a window manager or a launcher has use for: in
-/// `rejig events`, each with the window it belongs to, so that one stream tells of both.
+/// Listens to events from the Rex terminal and republishes the relevant ones in `rejig events`, along with
+/// the window they belong to.
 final class Rex {
-  /// One terminal, by Rex's own names for its session and block.
   struct Terminal: Equatable {
     let session: String
     let block: String
   }
 
-  /// One event worth hearing. Rex also tells of what is copied, selected and typed into titles: none
-  /// of that is read past its name.
+  /// All others are dropped by name without reading their content.
   struct Event: Equatable {
     static let wanted: Set = [
       "program_status_changed", "program_status_removed", "child_exited", "bell", "block_closed", "session_created",
@@ -22,10 +20,9 @@ final class Rex {
     var label: String?
     var exit: Int?
     var status: Status?
-    var gone: [String] = []  // the reports a program_status_removed is about
+    var gone: [String] = []  // ids of the reports removed
   }
 
-  /// What a program says of itself (OSC 7501).
   struct Status: Equatable {
     let id: String
     let state: String
@@ -39,10 +36,10 @@ final class Rex {
   private static var path: String?
   private var process: Process?
   private var labels: [String: String] = [:]
-  private var leaving: [String: Notice] = [:]  // terminals whose program just ended, until it is known whether they stay
-  private var turn = 0  // which listening this is: what an earlier one still had to say is dropped
+  private var leaving: [String: Notice] = [:]  // exited programs whose terminal may still close
+  private var turn = 0  // odd while listening; also invalidates callbacks from earlier connections
 
-  /// On, it listens whenever a Rex server runs, and never starts one.
+  /// Never starts a Rex server.
   func listen(_ on: Bool) {
     guard on != (turn % 2 == 1) else { return }
     turn += 1
@@ -50,12 +47,12 @@ final class Rex {
     process = nil
     guard on else { return manager.settle { $0.by == "rex" } }
     let mine = turn
-    // where it is, asked of the login shell once: an app is not given the user's PATH
+    // Apps don't inherit the user's PATH, so ask the login shell.
     DispatchQueue.global(qos: .utility).async {
       let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
       let said = Rex.output(shell, ["-lc", "command -v rex"]).split(separator: "\n").last.map(String.init)
       DispatchQueue.main.async {
-        guard self.turn == mine, let said, said.hasPrefix("/") else { return }  // no Rex here
+        guard self.turn == mine, let said, said.hasPrefix("/") else { return }
         Rex.path = said
         self.connect(mine)
       }
@@ -93,7 +90,8 @@ final class Rex {
     pipe.fileHandleForReading.readabilityHandler = { from in
       let more = from.availableData
       if more.isEmpty {
-        // it ended: heard here and not from the process, which may say so before its last events are read
+        // Handle the end here rather than on process exit, which can come before the last events have been
+        // read.
         from.readabilityHandler = nil
         return DispatchQueue.main.async { self.ended(mine) }
       }
@@ -118,7 +116,7 @@ final class Rex {
     }
   }
 
-  /// No server, or it stopped: its terminals are gone with it. Looked for again now and then.
+  /// The server isn't running or has stopped. Try again in a minute.
   private func ended(_ mine: Int) {
     guard turn == mine else { return }
     leaving = [:]
@@ -138,7 +136,7 @@ final class Rex {
       list.compactMap { s in (s["session_id"] as? String).map { ($0, s["label"] as? String ?? "") } }, uniquingKeysWith: { a, _ in a })
   }
 
-  /// One line of `rex events --all --json`; nil for what is not ours to pass on.
+  /// Parses a line of `rex events --all --json`. Returns nil for events we don't use.
   static func read(_ line: Data) -> Event? {
     guard let whole = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any], var name = whole["type"] as? String,
       var body = whole["payload"] as? [String: Any]
@@ -191,7 +189,7 @@ final class Rex {
     case "session_destroyed":
       pass("session-closed")
       labels[e.session] = nil
-      manager.settle { $0.terminal?.session == e.session }  // not by name: two may share one
+      manager.settle { $0.terminal?.session == e.session }  // labels aren't unique
     case "bell": pass("terminal-bell")
     case "block_closed":
       leaving[e.block] = nil
@@ -199,7 +197,7 @@ final class Rex {
     case "child_exited":
       pass("terminal-exited", ["exitCode": e.exit ?? -1])
       let code = e.exit ?? -1
-      // a terminal mostly closes with its program, and there is nothing left to go to: only one that stays calls
+      // Terminals usually close with their program. Only notify if this one is still open in a second.
       let mine = turn
       leaving[e.block] = Notice(
         source: source("exit"), state: code == 0 ? .done : .error, title: session.isEmpty ? "Terminal" : session,
@@ -214,7 +212,7 @@ final class Rex {
       pass(
         "terminal-status",
         ["state": s.state, "kind": s.kind ?? "", "title": s.title, "message": s.message, "program": s.app, "progress": s.progress.map { $0 as Any } ?? NSNull()])
-      guard let state = Notice.State(rawValue: s.state) else { return manager.settle { $0.source == source(s.id) } }  // at work again
+      guard let state = Notice.State(rawValue: s.state) else { return manager.settle { $0.source == source(s.id) } }
       manager.raise(
         Notice(
           source: source(s.id), state: state, kind: s.kind, title: [s.title, s.app, session, "Terminal"].first { !$0.isEmpty }!,
@@ -224,8 +222,8 @@ final class Rex {
     }
   }
 
-  /// Has Rex show a terminal, in the window of it used last; then says whether it did. Asked of the app: `rex focus`
-  /// tells only the server, and each window keeps the tab it had. That still picks the pane, in a tab with several.
+  /// Shows a terminal in Rex's last used window. `rex focus` only updates the server, so select the tab in
+  /// the app as well. It is still needed to pick the pane within a split tab.
   static func show(_ t: Terminal, in app: pid_t, then: @escaping (Bool) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
       var shown = false
@@ -240,21 +238,21 @@ final class Rex {
     }
   }
 
-  /// The app among those connected to the server: `rex client ls --json`.
+  /// From `rex client ls --json`.
   static func client(_ data: Data, of app: pid_t) -> String? {
     let list = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["clients"] as? [[String: Any]] ?? []
     return list.first { ($0["principal"] as? [String: Any])?["pid"] as? Int == Int(app) }?["client_id"] as? String
   }
 
-  /// The tab a terminal is in, which Rex calls a window: `rex block ls --json`.
+  /// The tab containing a block, from `rex block ls --json`. Rex calls tabs windows.
   static func tab(_ data: Data, of block: String) -> String? {
     let list = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["blocks"] as? [[String: Any]] ?? []
     return list.first { $0["block_id"] as? String == block }?["window_id"] as? String
   }
 }
 
-/// `rejig hook zsh`: for commands typed at a prompt, whose end no terminal tells of. In Rex it reports to
-/// Rex, whose tabs then show it too, and Rejig hears it from there; anywhere else it tells Rejig.
+/// Output of `rejig hook zsh`: reports when a long command finishes. Inside Rex it reports to Rex, which
+/// forwards it to us.
 let zshHook = #"""
   # A command that took a while tells you when it is done. In ~/.zshrc:  eval "$(rejig hook zsh)"
   # REJIG_AFTER: how many seconds is a while (10). REJIG_QUIET: programs you sit in, which never tell.

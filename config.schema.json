@@ -116,6 +116,10 @@
         "width": {
           "type": "number",
           "minimum": 0
+        },
+        "moving": {
+          "type": "boolean",
+          "description": "Keep marking a window while it moves. Off, the mark returns when the window is in place."
         }
       }
     },

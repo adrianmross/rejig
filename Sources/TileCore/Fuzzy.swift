@@ -1,10 +1,9 @@
 import Foundation
 
-/// Text made ready to search: case and accents folded away, and where its words start marked.
-/// Made once per item, so each key typed only has to score.
+/// Preprocessed text for fuzzy matching: case and accents folded, word starts marked.
 public struct Searchable {
   let letters: [Character]
-  let starts: [Bool]  // the first letter of a word: "pull request", "pull-request" and "pullRequest" have two
+  let starts: [Bool]  // word starts, including camelCase
 
   public init(_ text: String) {
     let raw = Array(text)
@@ -23,8 +22,8 @@ public struct Searchable {
   }
 }
 
-/// A query, ready to score against many texts. Its words may match in any order, and every one must:
-/// each as letters in order but not necessarily together, so "gh pr" finds "GitHub Pull Request".
+/// A fuzzy query. All words must match, in any order. The letters of a word must appear in order but not next
+/// to each other, so "gh pr" finds "GitHub Pull Request".
 public struct FuzzyQuery {
   private let words: [[Character]]
   public var isEmpty: Bool { words.isEmpty }
@@ -33,7 +32,7 @@ public struct FuzzyQuery {
     words = query.split(whereSeparator: \.isWhitespace).map { $0.map(Searchable.fold) }
   }
 
-  /// Higher is better; nil when some word is not there. Starts of words and unbroken runs count for most.
+  /// Higher is better, nil if there is no match. Favours word starts and consecutive letters.
   public func score(_ text: Searchable) -> Int? {
     var total = 0
     for word in words {
@@ -43,7 +42,7 @@ public struct FuzzyQuery {
     return total
   }
 
-  /// The items that match, best first; equally good ones keep the order they came in.
+  /// Matching items, best first. The sort is stable.
   public func rank<T>(_ items: [T], by text: (T) -> Searchable) -> [T] {
     if isEmpty { return items }
     return items.enumerated().compactMap { i, item in score(text(item)).map { (score: $0, i: i, item: item) } }
@@ -53,21 +52,21 @@ public struct FuzzyQuery {
 
   private static let hit = 16, start = 12, run = 12, far = -10_000
 
-  /// The best way to lay `word` over the text, one row per letter: `ends[j]` is the best score with the
-  /// letters so far placed and the last of them at `j`.
+  /// Dynamic programming with one row per letter. `ends[j]` is the best score with the last letter placed at
+  /// `j`.
   private static func best(_ word: [Character], in text: Searchable) -> Int? {
     let n = text.letters.count
     guard word.count <= n else { return nil }
     var ends = [Int](repeating: far, count: n)
     for (i, letter) in word.enumerated() {
       var row = [Int](repeating: far, count: n)
-      var open = far  // the best earlier placement, less a point for every letter skipped since
+      var open = far  // best earlier placement, minus 1 per skipped letter
       var found = false
       for j in i..<n {
         if j >= 2 { open = max(open, ends[j - 2]) - 1 }
         guard text.letters[j] == letter else { continue }
         let bonus = hit + (text.starts[j] ? start : 0)
-        // the first letter: a little better the nearer it is to the front
+        // Slightly favour matches near the start.
         let from = i == 0 ? -min(j, 6) : max(j > 0 ? ends[j - 1] + run : far, open)
         guard from > far / 2 else { continue }
         row[j] = from + bonus

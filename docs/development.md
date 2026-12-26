@@ -2,24 +2,41 @@
 
 [Back to the README](../README.md)
 
-
 ```sh
-make test
+make test     # unit tests
+make app      # build/Rejig.app
+make install  # build, copy to ~/Applications and restart Rejig
+make smoke    # run the window commands against the installed app, on the agent screen
+make awkward  # the same with windows that misbehave on purpose
 ```
 
+`make app` also runs Xcode's App Intents processor. Without Xcode the app is
+built with no Shortcuts actions.
 
-`make test` runs the unit tests: `TileCoreTests` for the layout engine, snap
-geometry and fuzzy matching, `RejigTests` for the config file, commands and key
-names. `make smoke` drives
-the installed app through its window commands on the agent screen. `Manager.swift`
-holds state, events and reconciling; `Commands.swift` is everything `rejig
-<command>` can do; `Win.swift` is every read and write of a window;
-`Tabs.swift` keeps a tabbed window in its tile, `Apps.swift` goes to apps, `Swipe.swift` switches without the slide.
-`Search.swift` is the search panel, `Spotlight.swift` and `Intents.swift` the same list
-for Spotlight and Shortcuts. `Grammar.swift` says what a command may look like, and refuses the rest; `Memory.swift` keeps layouts
-across a restart; `Toast.swift` is the line on screen when a key can't do its job. `Notices.swift` is what needs its user and
-`Rex.swift` hears it from Rex. `make app` also runs Xcode's App Intents processor, which
-`swift build` does not; without Xcode the app is built with no Shortcuts actions.
+## Source layout
+
+`Sources/TileCore` is the layout engine, snap geometry and fuzzy matching, with
+no AppKit. `Sources/rejig` is the app and the CLI. `Sources/awkward` is the
+misbehaving window that `make awkward` uses.
+
+In `Sources/rejig`:
+
+| Files | |
+|---|---|
+| `Manager`, `Events`, `Tracking`, `Reconcile`, `Layout` | the window manager: its state, what it listens to, which windows exist, updating the trees, placing windows |
+| `Focus`, `Marks`, `Borders`, `Motion` | keyboard focus, the marks around windows, animation |
+| `Win`, `Spaces`, `Swipe` | Accessibility calls for a window, desktops, switching without the slide |
+| `Tabs`, `Memory`, `Apps` | tabbed windows, layouts kept across a restart, going to an app |
+| `Grammar`, `Commands`, `*Commands`, `WindowQueries` | parsing a command, running it |
+| `Server`, `Help`, `main` | the socket and the CLI |
+| `AppDelegate`, `Settings`, `Search`, `Onboarding`, `WelcomeViews`, `Tips`, `Toast` | menu bar, windows and messages |
+| `Spotlight`, `Intents` | commands and windows in Spotlight and Shortcuts |
+| `Notices`, `Rex` | what is waiting for the user, and hearing it from Rex |
+
+A new command goes in `Grammar` (what it accepts), `Commands` (`perform`) and
+`Help`.
+
+## Notarizing
 
 `make notarize` builds, signs with the Developer ID in the keychain, has Apple
 notarize it and leaves `build/Rejig.zip` and `build/appcast.xml`.

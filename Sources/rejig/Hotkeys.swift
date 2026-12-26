@@ -1,15 +1,14 @@
 import Carbon.HIToolbox
 
-/// Global hotkeys through Carbon's RegisterEventHotKey: public, event-driven,
-/// needs no permission, and only ever sees the combinations registered here.
+/// Global hotkeys using Carbon's RegisterEventHotKey, which needs no permission.
 final class Hotkeys {
   private var refs: [EventHotKeyRef?] = []
   private var actions: [UInt32: () -> Void] = [:]
-  private var held: Set<UInt32> = []  // the ones that go on acting while the keys are down
+  private var held: Set<UInt32> = []
   private var again: Timer?
 
   init() {
-    // Carbon tells of a press and a release and nothing between: holding a key is ours to make repeat
+    // Carbon only reports press and release, so key repeat is up to us.
     var spec = [
       EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed)),
       EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyReleased)),
@@ -26,7 +25,6 @@ final class Hotkeys {
         guard GetEventKind(event) == UInt32(kEventHotKeyPressed), let action = me.actions[id.id] else { return noErr }
         action()
         if me.held.contains(id.id) {
-          // after a pause, like a typed key; then no faster than a window can keep up with
           me.again = Timer(fire: Date() + 0.3, interval: 0.12, repeats: true) { _ in action() }
           RunLoop.main.add(me.again!, forMode: .common)
         }
@@ -34,8 +32,7 @@ final class Hotkeys {
       }, 2, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
   }
 
-  /// Replaces every registered hotkey. Returns the bindings that could not be
-  /// registered: unknown key names, or combinations something else already owns.
+  /// Returns the bindings that couldn't be registered.
   func set(_ bindings: [(String, () -> Void)], held holdable: Set<String> = []) -> [String] {
     refs.forEach { UnregisterEventHotKey($0) }
     refs = []
@@ -72,14 +69,13 @@ final class Hotkeys {
     return (UInt32(key), UInt32(mods))
   }
 
-  /// Whether two are the same keys, in whatever order the modifiers are written.
+  /// Ignores the order of modifiers.
   static func same(_ a: String, _ b: String) -> Bool {
     guard let a = parse(a), let b = parse(b) else { return false }
     return a == b
   }
 
-  /// What a key types on the keyboard in use, with these Carbon modifiers held. Remembered, as it is asked of
-  /// every key; forgotten when the keyboard changes.
+  /// Cleared when the keyboard layout changes.
   private static var typed: [UInt64: String] = [:]
   static func forgetKeyboard() { typed = [:] }
 
@@ -101,25 +97,25 @@ final class Hotkeys {
     return out
   }
 
-  /// Whether a combination types a plain character, the kind code is made of: only Option and Shift type at all.
+  /// Whether a binding would type a printable ASCII character.
   static func types(_ binding: String) -> Bool {
     guard let (key, mods) = parse(binding), mods & UInt32(optionKey) != 0, mods & UInt32(cmdKey | controlKey) == 0,
       let c = character(key, mods).unicodeScalars.first
     else { return false }
     return (0x21...0x7E).contains(c.value) && !named.contains(key)
   }
-  /// Tab, Return and the like type nothing to be missed.
+  /// Keys that don't type anything visible.
   private static let named: Set<UInt32> = [36, 48, 49, 51, 53, 123, 124, 125, 126]
 
-  /// How a key is marked on the keyboard in use; nil for one with a name of its own, and for a digit, which on a
-  /// French one takes Shift.
+  /// A key's label on the current keyboard. Nil for named keys and for digits, which need Shift on a French
+  /// layout.
   static func mark(_ name: String) -> String? {
     guard let code = keys[name], !named.contains(UInt32(code)), Int(name) == nil else { return nil }
     let c = character(UInt32(code)).trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
     return c.isEmpty ? nil : c.uppercased()
   }
 
-  /// Presses a combination as if typed: the launcher's. Never a bare key, which would be typing.
+  /// Posts a key press. Refuses bare keys, which would type text.
   static func press(_ binding: String) {
     guard let (key, mods) = parse(binding), mods & UInt32(cmdKey | optionKey | controlKey) != 0 else { return }
     var flags = CGEventFlags()
@@ -134,7 +130,6 @@ final class Hotkeys {
     }
   }
 
-  // ANSI virtual key codes: positions on a QWERTY board
   static let keys: [String: Int] = [
     "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13,
     "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "equal": 24,

@@ -2,9 +2,7 @@ import AppKit
 import CVirtualDisplay
 import ScreenCaptureKit
 
-/// A display with no monitor. Windows put on it are out of the user's way
-/// without any desktop having to slide, and a viewer window shows it live for
-/// anyone who wants to look. Made on demand, gone when Rejig quits.
+/// A virtual display for windows used by agents and scripts, so they stay out of the user's way.
 final class AgentScreen: NSObject, SCStreamOutput, NSWindowDelegate {
   static let name = "Rejig Agents"
   static let size = CGSize(width: 1920, height: 1200)
@@ -15,13 +13,12 @@ final class AgentScreen: NSObject, SCStreamOutput, NSWindowDelegate {
   var onShown: () -> Void = {}
 
   var exists: Bool { display != nil }
-  /// As the Spaces lists name the display.
   var uuid: String? {
     (display?.displayID).flatMap { CGDisplayCreateUUIDFromDisplayID($0)?.takeRetainedValue() }.map { CFUUIDCreateString(nil, $0) as String }
   }
   var screen: NSScreen? { NSScreen.screens.first { $0.localizedName == AgentScreen.name } }
 
-  /// False if macOS would not make the display. The screen list catches up a moment later.
+  /// Returns false if macOS refuses. NSScreen.screens updates a moment later.
   @discardableResult func create() -> Bool {
     guard display == nil else { return true }
     let d = CGVirtualDisplayDescriptor()
@@ -36,16 +33,16 @@ final class AgentScreen: NSObject, SCStreamOutput, NSWindowDelegate {
     settings.modes = [
       CGVirtualDisplayMode(width: UInt(AgentScreen.size.width), height: UInt(AgentScreen.size.height), refreshRate: 60)
     ]
-    // the first try after launch has been seen to fail where the second succeeds
+    // The first attempt after launch sometimes fails.
     guard let made = [0, 1].lazy.compactMap({ _ in CGVirtualDisplay(descriptor: d).flatMap { $0.apply(settings) ? $0 : nil } }).first
     else { return false }
     display = made
-    // macOS first puts a new display beside the main one, where the pointer could stray onto it
+    // macOS places it next to the main display, where the pointer could wander onto it.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.tuckAway() }
     return true
   }
 
-  /// Moves the display so it touches the real ones only at their bottom-right corner.
+  /// Moves the display so that it only touches the others at a corner.
   private func tuckAway() {
     guard let id = display?.displayID else { return }
     var count: UInt32 = 0
@@ -61,10 +58,9 @@ final class AgentScreen: NSObject, SCStreamOutput, NSWindowDelegate {
 
   func remove() {
     viewer?.close()
-    display = nil  // macOS moves anything left on it back to a real display
+    display = nil  // macOS moves its windows to another display
   }
 
-  /// The viewer: the agent screen, live, in a window. Needs Screen Recording permission.
   func show() {
     if let viewer {
       NSApp.activate(ignoringOtherApps: true)
@@ -113,7 +109,7 @@ final class AgentScreen: NSObject, SCStreamOutput, NSWindowDelegate {
   }
 
   func stream(_: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of _: SCStreamOutputType) {
-    // frames with nothing new carry no image
+    // Idle frames have no image.
     guard let image = sample.imageBuffer, let surface = CVPixelBufferGetIOSurface(image)?.takeUnretainedValue() else { return }
     DispatchQueue.main.async { self.viewer?.contentView?.layer?.contents = surface }
   }

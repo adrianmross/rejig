@@ -20,13 +20,13 @@ public struct Gaps {
   public var bottom: CGFloat = 5
   public var right: CGFloat = 5
   public var accordion: CGFloat = 30
-  /// The widest a tile gets with the workspace to itself, centred; 0 for as wide as there is.
+  /// Maximum width of a window that is alone on its workspace. 0 for no limit.
   public var solo: CGFloat = 0
   public init() {}
 }
 
 public final class Node {
-  public internal(set) var window: Int?  // set on leaves, nil on containers
+  public internal(set) var window: Int?
   public var layout = Layout.tiles
   public var orientation: Orientation
   public var children: [Node] = []
@@ -48,7 +48,6 @@ public final class Node {
     if window != nil { out.append(self) } else { children.forEach { $0.collect(&out) } }
   }
 
-  /// The leaf holding `id`, without listing the rest.
   func leaf(_ id: Int) -> Node? {
     if window != nil { return window == id ? self : nil }
     for c in children { if let found = c.leaf(id) { return found } }
@@ -57,14 +56,12 @@ public final class Node {
   var index: Int? { parent?.children.firstIndex { $0 === self } }
 }
 
-/// One workspace's window tree. Coordinates are top-left origin (y grows down),
-/// so "down" is the positive direction, matching the Accessibility API.
+/// The origin is top left, as in the Accessibility API.
 public final class Tree {
   public private(set) var root: Node
   public var defaultOrientation: Orientation
   public var focused: Int?
   public var zoomed: Int?
-  /// Off means this workspace is left to plain macOS window handling.
   public var enabled = true
 
   public init(orientation: Orientation) {
@@ -76,7 +73,6 @@ public final class Tree {
   public func contains(_ id: Int) -> Bool { leaf(id) != nil }
   func leaf(_ id: Int) -> Node? { root.leaf(id) }
 
-  /// New windows land after the focused one.
   public func insert(_ id: Int) {
     guard leaf(id) == nil else { return }
     let node = Node(window: id)
@@ -88,8 +84,7 @@ public final class Tree {
     normalize()
   }
 
-  /// Puts `id` just after `beside` along `axis`: next to it when its container
-  /// already runs that way, else the two share a new container in its place.
+  /// Puts `id` after `beside` along `axis`, in a new container if theirs runs the other way.
   public func split(_ beside: Int, with id: Int, _ axis: Orientation) {
     if leaf(id) != nil, id != beside { remove(id) }
     guard leaf(id) == nil, let t = leaf(beside), let p = t.parent, let i = t.index else { return insert(id) }
@@ -130,16 +125,16 @@ public final class Tree {
     return out
   }
 
-  /// Returns false when the window is already at the workspace edge in `dir`.
+  /// Returns false at the edge of the workspace.
   public func move(_ id: Int, _ dir: Direction) -> Bool {
     guard let n = leaf(id) else { return false }
     if let (anchor, sib) = adjacent(n, dir), let p = anchor.parent {
       if anchor === n, sib.window != nil {
         p.children.swapAt(n.index!, sib.index!)
-      } else if anchor === n {  // sibling is a container: enter it at the near edge
+      } else if anchor === n {  // enter a sibling container at the near edge
         detach(n)
         attach(n, to: sib, at: dir.sign > 0 ? 0 : sib.children.count)
-      } else {  // leave the nested container, land beside it
+      } else {  // leave the nested container
         detach(n)
         let i = anchor.index!
         attach(n, to: p, at: dir.sign > 0 ? i + 1 : i)
@@ -158,7 +153,6 @@ public final class Tree {
     return true
   }
 
-  /// Puts the window and its neighbour in `dir` into a new container.
   public func join(_ id: Int, _ dir: Direction) -> Bool {
     guard let n = leaf(id), let (_, sib) = adjacent(n, dir), let p = sib.parent else { return false }
     detach(n)
@@ -175,7 +169,7 @@ public final class Tree {
     return true
   }
 
-  /// Trades places, keeping each slot's size. For dropping one window onto another.
+  /// Each slot keeps its size.
   public func swap(_ a: Int, _ b: Int) {
     guard let x = leaf(a), let y = leaf(b), let px = x.parent, let py = y.parent, let i = x.index, let j = y.index
     else { return }
@@ -186,9 +180,8 @@ public final class Tree {
     (x.weight, y.weight) = (y.weight, x.weight)
   }
 
-  /// "resize smart": along the parent's orientation, taking from the siblings.
-  /// With an `axis`, along that axis instead, at the nearest container that splits that way.
-  /// False when there is nothing to take or give.
+  /// Resizes along the parent's orientation, or along `axis`, taking the space from siblings. Returns false
+  /// if nothing changed.
   @discardableResult
   public func resize(_ id: Int, by delta: CGFloat, inner: CGFloat, axis: Orientation? = nil) -> Bool {
     guard var n = leaf(id) else { return false }
@@ -209,13 +202,13 @@ public final class Tree {
     return true
   }
 
-  /// The windows of the accordion `id` is in, front to back as laid out; empty when it is in none.
+  /// The windows in the same accordion as `id`, or empty.
   public func pile(_ id: Int) -> [Int] {
     guard let p = leaf(id)?.parent, p.layout == .accordion else { return [] }
     return p.leaves.compactMap(\.window)
   }
 
-  /// `layout tiles horizontal vertical` / `layout accordion horizontal vertical`.
+  /// Switches to `layout`, or flips its orientation if already set.
   public func cycle(_ id: Int, _ layout: Layout) {
     guard let p = leaf(id)?.parent else { return }
     if p.layout == layout {
@@ -227,7 +220,6 @@ public final class Tree {
     normalize()
   }
 
-  /// Every tile the same share of its container, the containers left as they are.
   public func balance() {
     func even(_ n: Node) {
       n.weight = 1
@@ -236,7 +228,6 @@ public final class Tree {
     even(root)
   }
 
-  /// `id` takes the place of `old`, which leaves: the same tile, focus and zoom with it.
   public func replace(_ old: Int, with id: Int) {
     guard let n = leaf(old), old != id else { return }
     if leaf(id) != nil { remove(id) }
@@ -257,7 +248,6 @@ public final class Tree {
 
   // MARK: internals
 
-  /// Another tree of nodes in place of this one.
   func adopt(_ new: Node) {
     root = new
     root.weight = 1
@@ -265,7 +255,7 @@ public final class Tree {
   }
 
   private func attach(_ n: Node, to p: Node, at i: Int) {
-    // an average share, so the existing proportions survive
+    // Average weight, so existing proportions are kept.
     n.weight = p.children.isEmpty ? 1 : p.children.map(\.weight).reduce(0, +) / CGFloat(p.children.count)
     p.children.insert(n, at: i)
     n.parent = p
@@ -276,7 +266,6 @@ public final class Tree {
     n.parent = nil
   }
 
-  /// The closest ancestor (or the node itself) with a sibling in `dir`, and that sibling.
   private func adjacent(_ n: Node, _ dir: Direction) -> (anchor: Node, sibling: Node)? {
     var a = n
     while let p = a.parent, let i = a.index {
@@ -287,8 +276,7 @@ public final class Tree {
     return nil
   }
 
-  /// Two normalizations: flatten single-child containers, and give
-  /// nested containers the opposite orientation to their parent.
+  /// Removes single-child containers and alternates orientations between levels.
   private func normalize() {
     flatten(root)
     while root.children.count == 1, root.children[0].window == nil {
@@ -296,7 +284,7 @@ public final class Tree {
       root.parent = nil
     }
     if root.children.count <= 1 { root.orientation = defaultOrientation }
-    if root.children.isEmpty { root.layout = .tiles }  // an emptied workspace starts over as plain tiles
+    if root.children.isEmpty { root.layout = .tiles }
     alternate(root)
   }
 
@@ -354,9 +342,7 @@ public final class Tree {
   }
 }
 
-/// The rect whose centre is nearest in `dir`, penalising sideways offset.
-// ponytail: geometric, not a walk of the tree; ties between equally
-// near windows are arbitrary. Track per-container MRU if that ever matters.
+/// The nearest rect in `dir`, by centre, with sideways distance counted double.
 public func nearest(from: CGRect, _ dir: Direction, in rects: [Int: CGRect]) -> Int? {
   rects.compactMap { id, r -> (Int, CGFloat)? in
     let dx = r.midX - from.midX, dy = r.midY - from.midY
@@ -365,14 +351,11 @@ public func nearest(from: CGRect, _ dir: Direction, in rects: [Int: CGRect]) -> 
   }.min { $0.1 < $1.1 }?.0
 }
 
-/// Stepping for a floating window. Each press moves it one step
-/// along that axis through near half, full span, far half, so the four direction
-/// keys reach every half, every quarter and the whole area. Stepping off the edge
-/// enters `next` (the display on that side) on its near half.
-// ponytail: a window that can't shrink to half (fixed size) reads as "full" every
-// time, so it never steps off to the next display; drag it there.
+/// The next position for a floating window. Each axis steps through near half, full and far half, then on to
+/// `next`, the display on that side.
+/// A window that can't shrink to half always reads as full, so it never reaches the next display.
 public func snap(_ frame: CGRect, in area: CGRect, _ dir: Direction, inner: CGFloat, next: CGRect? = nil) -> CGRect {
-  // 0 near half, 1 full span, 2 far half; a window that is neither half counts as full
+  // 0 near half, 1 full (or neither), 2 far half
   func slot(_ lo: CGFloat, _ len: CGFloat, _ from: CGFloat, _ span: CGFloat) -> Int {
     guard abs(len - (span - inner) / 2) < 20 else { return 1 }
     return abs(lo - from) < 20 ? 0 : abs(lo + len - from - span) < 20 ? 2 : 1
@@ -395,9 +378,8 @@ public func snap(_ frame: CGRect, in area: CGRect, _ dir: Direction, inner: CGFl
   return CGRect(x: x, y: y, width: w, height: height)
 }
 
-/// Two floating windows lying side by side act as tiles do: moving one toward the other trades their
-/// places, each keeping its size. Given the mover's `frame` and the `others`, the neighbour that lies
-/// directly beside it in `dir` (the same extent across, edges meeting within `gap`) and where both end up.
+/// Swaps two floating windows that are side by side and equally tall (or stacked and equally wide). Returns
+/// the neighbour and both new frames.
 public func trade(_ frame: CGRect, _ dir: Direction, with others: [Int: CGRect], gap: CGFloat) -> (id: Int, mover: CGRect, other: CGRect)? {
   let h = dir.axis == .h
   for (id, o) in others.sorted(by: { $0.key < $1.key }) {
@@ -419,11 +401,9 @@ public func trade(_ frame: CGRect, _ dir: Direction, with others: [Int: CGRect],
   return nil
 }
 
-/// Named places for a floating window: halves, quarters, thirds, two thirds,
-/// fourths, sixths, the whole area, or centred at its own size. Nil for a name
-/// it doesn't know.
+/// The frame for a named place, nil if unknown.
 public func place(_ name: String, in area: CGRect, inner: CGFloat, size: CGSize) -> CGRect? {
-  // `count` of `parts` equal slices starting at slice `start`, with `inner` between slices
+  // `count` of `parts` equal slices, beginning at `start`
   func cut(_ from: CGFloat, _ span: CGFloat, _ parts: CGFloat, _ start: CGFloat, _ count: CGFloat = 1) -> (CGFloat, CGFloat) {
     let one = (span - inner * (parts - 1)) / parts
     return (from + start * (one + inner), one * count + inner * (count - 1))
@@ -453,7 +433,7 @@ public func place(_ name: String, in area: CGRect, inner: CGFloat, size: CGSize)
   case "third-fourth": x = cut(area.minX, area.width, 4, 2)
   case "last-fourth": x = cut(area.minX, area.width, 4, 3)
   case let n where n.hasSuffix("-sixth"):
-    // a 3 by 2 grid: "top-left-sixth" … "bottom-right-sixth"
+    // "top-left-sixth" to "bottom-right-sixth", on a 3 x 2 grid
     let parts = n.dropLast(6).split(separator: "-")
     guard parts.count == 2, let row = parts.first, let col = parts.last,
       let cx = ["left": 0, "center": 1, "right": 2][String(col)],

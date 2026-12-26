@@ -1,22 +1,19 @@
 import AppKit
 
-/// Something that wants its user: a terminal that is blocked, failed or done, as Rex tells it, or
-/// whatever a script says of itself with `rejig notify`.
+/// A Rex terminal that is blocked, failed or done, or a script using `rejig notify`.
 struct Notice: Equatable {
-  /// The most pressing first.
   enum State: String, CaseIterable { case blocked, error, done }
   var number = 0
-  let source: String  // what it is about: a later word from there takes this one's place
+  let source: String  // a new notice replaces the previous one from the same source
   let state: State
-  var kind: String?  // of blocked, from Rex: permission, question or auth
+  var kind: String?  // why it is blocked, from Rex: permission, question or auth
   var title: String
   var message = ""
-  let by: String  // "rex", or who ran `rejig notify`
-  var session: String?  // the Rex session's name, by which its window is found
-  var terminal: Rex.Terminal?  // which of its terminals
-  var window: Int?  // ours
+  let by: String  // "rex", or whoever ran `rejig notify`
+  var session: String?
+  var terminal: Rex.Terminal?
+  var window: Int?
 
-  /// Under the title, in a list.
   var detail: String {
     let what = ["permission": "Needs permission", "question": "Has a question", "auth": "Needs you to sign in"][kind ?? ""]
     return [message.isEmpty ? what ?? ["blocked": "Needs you", "error": "Failed", "done": "Done"][state.rawValue]! : message, session ?? ""]
@@ -29,7 +26,6 @@ struct Notices {
   private var turn = 0
 
   var isEmpty: Bool { list.isEmpty }
-  /// The most pressing first, and of those alike the one that has waited longest.
   var all: [Notice] {
     let order = Notice.State.allCases
     return list.sorted { a, b in
@@ -38,7 +34,7 @@ struct Notices {
     }
   }
 
-  /// Nil when it says what the last from its source said already.
+  /// Returns nil if nothing changed.
   mutating func put(_ notice: Notice) -> Notice? {
     var new = notice
     if let i = list.firstIndex(where: { $0.source == new.source }) {
@@ -58,7 +54,6 @@ struct Notices {
     return out
   }
 
-  /// A Rex session has another name now, or its first.
   mutating func rename(_ session: String, _ label: String) {
     for i in list.indices where list[i].terminal?.session == session { list[i].session = label }
   }
@@ -69,13 +64,13 @@ struct Notices {
 }
 
 extension Manager {
-  /// The macOS window showing a Rex session: Rex titles its windows "<tab> - <session label>".
-  // ponytail: by title, so only windows Rejig has watched; ask Rex for the window if it ever exposes one
-  /// The titles are asked for once a second at most, an agent telling of its progress far oftener, unless `fresh`.
+  /// Finds the window showing a Rex session. Rex titles its windows "<tab> - <session label>".
+  /// Matching by title only works for windows we have seen.
+  /// Titles are cached for a second unless `fresh`, because agents report progress often.
   func rexWindow(_ label: String, fresh: Bool = false) -> Int? {
     guard !label.isEmpty else { return nil }
     if fresh || Date().timeIntervalSince(rexTitles.at) > 1 {
-      let rex = wins.filter { id, w in names[id] == "Rex" && !silent.contains(w.pid) }
+      let rex = wins.filter { id, w in names[id] == "Rex" && !unresponsive.contains(w.pid) }
       rexTitles = (Date(), rex.compactMapValues { $0.get(kAXTitleAttribute) as String? })
     }
     return rexTitles.of.first { wins[$0.key] != nil && $0.value.hasSuffix(" - \(label)") }?.key
@@ -84,17 +79,16 @@ extension Manager {
   func raise(_ notice: Notice) {
     var new = notice
     if new.window == nil { new.window = new.session.flatMap { rexWindow($0) } }
-    // already being looked at: nothing to call anyone to
+    // The user is already looking at it.
     if !locked, let w = new.window, w == focusedID() { return settle { $0.source == new.source } }
     let old = notices.all.first { $0.source == new.source }
     guard let new = notices.put(new) else { return }
     onChange()
-    // whoever keeps a list by number is told that the one replaced is over
+    // Tell subscribers that the old notice is over.
     if let old { onEvent("needs-you-over", describe(old)) }
     onEvent("needs-you", describe(new))
   }
 
-  /// Notices that are over: answered, seen, or their terminal gone.
   func settle(_ gone: (Notice) -> Bool) {
     guard !notices.isEmpty else { return }
     let over = notices.take(where: gone)
@@ -103,10 +97,9 @@ extension Manager {
     for n in over { onEvent("needs-you-over", describe(n)) }
   }
 
-  /// Window `id` has focus: what it wanted has been seen.
   func seen(_ id: Int) {
     guard !notices.isEmpty, !locked else { return }
-    // a session may have moved to another window since, or got its first
+    // The session may have moved to another window.
     rexTitles.at = .distantPast
     notices.place { n in n.session.map { rexWindow($0) } ?? n.window }
     settle { $0.window == id }
@@ -123,22 +116,20 @@ extension Manager {
     ].merging(place(n.window)) { a, _ in a }
   }
 
-  /// Where a window is, as events say it.
   func place(_ id: Int?) -> [String: Any] {
-    if let id, !locked { learnNumber(id) }  // locked, no window says where it is: asking them all is for nothing
+    if let id, !locked { learnNumber(id) }  // windows can't be matched while locked
     return [
       "id": id.flatMap { numbers[$0] }.map { Int($0) as Any } ?? NSNull(), "app": id.flatMap { names[$0] } ?? "",
       "workspace": workspace(id).map { $0 as Any } ?? NSNull(),
     ]
   }
 
-  /// The workspaces to go to, for the menu bar: "•4", "•2,4", or "•" where that isn't known.
+  /// For the menu bar: "•4", "•2,4", or "•" if the workspace isn't known.
   var calling: String {
     guard !notices.isEmpty else { return "" }
     return "•" + Set(notices.all.compactMap { workspace($0.window) }).sorted().map(String.init).joined(separator: ",")
   }
 
-  /// To what needs its user: notice `number`, or the most pressing.
   func attend(_ number: Int?, then: @escaping (String?) -> Void) {
     guard let n = number.map({ k in notices.all.first { $0.number == k } }) ?? notices.all.first else {
       return then(number == nil ? "nothing needs you" : "that is over")
@@ -154,8 +145,7 @@ extension Manager {
     }
     if locked { return then("the screen is locked") }
     guard let rex = NSRunningApplication.runningApplications(withBundleIdentifier: "com.superlogical.rex").first else { return then("Rex is not running") }
-    // a session has several terminals, in tabs and splits: Rex shows the one that called in its window used last, so
-    // that is first made the one with the session, or any where none has it
+    // Rex shows the terminal in its last used window, so focus the right window first.
     let select = { (why: String?) in
       if let why { return then(why) }
       Rex.show(t, in: rex.processIdentifier) { done($0 ? nil : "Rex could not show that terminal") }
@@ -167,21 +157,20 @@ extension Manager {
     select(nil)
   }
 
-  /// `notify blocked|done|error|clear [text]`: a script about itself, or about the window it names.
   func notify(_ words: [String], _ flags: [String: String], caller: pid_t) -> (Bool, String) {
     guard words.count > 1, words[1] == "clear" || Notice.State(rawValue: words[1]) != nil else {
       return (false, "usage: notify blocked|done|error|clear [text] [--window-id ID] [--by NAME]")
     }
     var window: Int?
     if let wanted = flags["--window-id"] {
-      // looked for among those met: the screen may be locked, when nothing can be asked
+      // While locked, only windows with a known number can be found.
       window = UInt32(wanted).flatMap { n in numbers.first { $0.value == n }?.key ?? (locked ? nil : self.window(n)) }
       if window == nil { return (false, "no such window: \(wanted)") }
     } else if flags["--rex-session"] == nil {
       window = home(of: caller)
     }
     let by = flags["--by"] ?? "a script"
-    // by the name given, so that a script can take back what it said from another shell
+    // Keyed by name, so a script can clear its notice from another shell.
     let source = "notify \(by) \(flags["--rex-session"] ?? flags["--window-id"] ?? "")"
     guard let state = Notice.State(rawValue: words[1]) else {
       settle { $0.source == source }
@@ -195,13 +184,13 @@ extension Manager {
     return (true, "")
   }
 
-  /// The window a process most likely runs in: the last used of the app it was started from.
+  /// The last used window of the nearest ancestor that has any.
   private func home(of caller: pid_t) -> Int? {
     var pid = caller
     for _ in 0..<32 where pid > 1 {
       let own = wins.filter { $0.value.pid == pid }.keys
       if !own.isEmpty { return recent.first(where: own.contains) ?? own.min() }
-      // not proc_pidinfo: a terminal's `login` belongs to root, which that won't speak of
+      // proc_pidinfo can't read `login`, which runs as root.
       var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.stride, ask = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
       guard sysctl(&ask, 4, &info, &size, nil, 0) == 0, size > 0 else { return nil }
       pid = info.kp_eproc.e_ppid

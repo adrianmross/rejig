@@ -81,7 +81,7 @@ final class NoticeTests: XCTestCase {
   }
 
   func testTheHookNamesACommandOfOneWord() throws {
-    // `rejig` and the clock stood in for: what is told, not how long it took
+    // Stub `rejig` and the clock.
     let script = zshHook + "\nrejig() { print -r -- \"$*\" }\nREJIG_AFTER=0; unset REX_BLOCK\n_rejig_tell() { print -r -- \"$1 $2\" }\n"
       + "for c in ls 'make test' vim; do _rejig_began $c; true; _rejig_ended; done\n"
     let p = Process(), out = Pipe()

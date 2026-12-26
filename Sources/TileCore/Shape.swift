@@ -1,7 +1,6 @@
 import CoreGraphics
 
-/// A layout as it is written down, to be built again after a restart: the same tree, its windows by a
-/// name that outlives us (the window server's number).
+/// A serializable layout. Windows are identified by their window server number.
 public struct Shape: Codable, Equatable {
   public var window: Int?
   public var accordion = false
@@ -17,12 +16,11 @@ public struct Shape: Codable, Equatable {
     self.parts = parts
   }
 
-  /// Every window in it.
   public var windows: [Int] { window.map { [$0] } ?? parts.flatMap(\.windows) }
 }
 
 extension Tree {
-  /// The tree with each window named by `name`; those without one are left out.
+  /// `name` maps window ids to numbers. Windows without one are left out.
   public func shape(_ name: (Int) -> Int?) -> Shape {
     func draw(_ n: Node) -> Shape? {
       if let w = n.window { return name(w).map { Shape(window: $0, weight: Double(n.weight)) } }
@@ -32,8 +30,8 @@ extension Tree {
     return draw(root)!
   }
 
-  /// Takes on a shape drawn earlier. `find` says which window a name is now, nil for one that is gone; windows
-  /// already here that it does not mention are added after the rest.
+  /// Rebuilds a saved layout. `find` maps numbers to window ids, or nil if the window is gone. Current
+  /// windows that aren't in the shape are appended.
   public func take(_ shape: Shape, _ find: (Int) -> Int?) {
     let here = windows
     var met = Set<Int>()
