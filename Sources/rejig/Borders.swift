@@ -1,47 +1,32 @@
 import AppKit
 import TileCore
 
-/// A window that stays where it is put. macOS moves one that reaches behind the menu bar down to the bar's
-/// lower edge when it is shown, and a mark drawn in it would come down with it.
+/// Allows frames behind the menu bar, which NSWindow would otherwise move down.
 private final class Overlay: NSWindow {
   override func constrainFrameRect(_ frame: NSRect, to _: NSScreen?) -> NSRect { frame }
 }
 
-/// Borders around tiled windows, with public API only. Two click-through
-/// overlays per display:
+/// Draws borders in two click-through overlays per display:
 ///
-/// - one just below normal windows draws every border. Windows cover all of it
-///   but the part in the gaps, so nothing has to be ordered against the window a
-///   border belongs to. Window shadows fall on it and dim it.
-/// - one just above normal windows redraws the focused window's border, outside
-///   its frame only, so the active colour is exact. The focused window is in
-///   front, so this never covers another window's content. It is only ever as
-///   big as the mark needs: a window above everything that covers a whole
-///   Space reads to Mission Control as the Space's surface, and its strip
-///   thumbnail paints just that.
+/// - One below normal windows draws all borders. Windows cover everything except the gaps.
+/// - One above them redraws the focused window's border at full strength, since window shadows dim the lower
+///   one. It is kept as small as possible (see `overlayFrame`).
 ///
-/// A floating window is marked only while it has focus: any other time its
-/// border would sit under, or over, whatever it overlaps.
+/// Floating windows only get a border while focused.
 final class Borders {
   private var overlays: [(window: NSWindow, view: BorderView, screen: Int)] = []
   private var layout = (screens: [CGRect](), on: false)
 
-  /// One window's outline.
   struct Mark: Equatable {
     var id: Int
     var rect: CGRect
     var active: Bool
   }
 
-  /// `covers`: the windows in front of the focused one, which its mark must not be painted across.
-  /// `sweep`: all the ground the focused window will cover, while it is on its way somewhere.
+  /// `covers` are windows in front of the focused one, to be cut out of its border. `sweep` is the area it
+  /// crosses while gliding.
   func update(_ marks: [Mark], _ style: Config.Border, glow: Bool = false, covers: [CGRect] = [], sweep: CGRect? = nil) {
     let screens = NSScreen.screens
-    // a window above everything that covers a whole Space reads to Mission
-    // Control as the Space's surface, and its strip thumbnail paints just
-    // that — leaving the real windows out. The underlay stays put below
-    // every window where it's harmless; the overlay with the focused
-    // window's mark is only ever as big as the mark needs.
     let want = (screens.map(overlayFrame), style.width > 0)
     if layout != want {
       layout = want
@@ -55,11 +40,8 @@ final class Borders {
     for o in overlays {
       let screen = screens[o.screen], area = screen.axFrame
       let mark = marks.first { $0.active && area.contains($0.rect.centre) }
-      // the mark needs a window just wide enough for the ring or halo past
-      // the frame, clamped a point shy of the display so it can never cover
-      // the Space. When the focused window fills the display anyway, that
-      // box still covers it — the mark is hidden and the halo falls back to
-      // the underlay, peeking out from under the window at the edges.
+      // If the focused window fills the display, its overlay would too. Hide it then and draw the glow in the
+      // lower one.
       var box = mark.map { $0.rect.insetBy(dx: -margin, dy: -margin).intersection(area.insetBy(dx: 1, dy: 1)) }
       let covering = box.map { $0.width >= area.width - 8 && $0.height >= area.height - 8 } ?? false
       if o.view.above {
@@ -68,7 +50,7 @@ final class Borders {
           o.view.show(nil)
           continue
         }
-        // on the move, one window for the whole way: only the ring in it moves, so the two can't come apart
+        // While gliding, use one window for the whole path so the ring can't lag behind it.
         if let sweep {
           let way = sweep.insetBy(dx: -margin, dy: -margin).intersection(area.insetBy(dx: 1, dy: 1))
           let whole = way.width >= area.width - 8 && way.height >= area.height - 8
@@ -79,25 +61,23 @@ final class Borders {
         if !o.window.isVisible { o.window.orderFrontRegardless() }
         o.view.show(.init(style: style, glow: glow, origin: box!.origin, size: box!.size, covers: covers, marks: [mark]))
       } else {
-        // each display draws its own windows only: a halo at the edge would spill onto the display next door
+        // Only this display's windows, or a glow at the edge would spill over.
         let here = marks.filter { area.contains($0.rect.centre) && ($0.active ? !glow || covering : style.others && !glow) }
         let frame = screen.flipped(o.window.frame)
         o.view.show(.init(style: style, glow: glow, origin: frame.origin, size: frame.size, marks: here))
       }
       if o.window.alphaValue == 0 {
-        CATransaction.flush()  // never a frame of what was drawn before
+        CATransaction.flush()  // commit first, or the previous content flashes
         o.window.alphaValue = 1
       }
     }
   }
 
-  /// The focused window's mark off at once: nothing is drawn, the window server just stops showing it.
+  /// Hides the focused border immediately, without redrawing.
   func dim() { overlays.filter { $0.view.above }.forEach { $0.window.alphaValue = 0 } }
 
-  /// The display's frame, one point shy on every side. An overlay exactly
-  /// covering the screen reads to Mission Control as the Space's surface, and
-  /// every redraw then rewrites the desktop's strip thumbnail to just what we
-  /// paint — leaving its real windows out. One point off keeps it a mere window.
+  /// One point smaller than the display. Mission Control treats an overlay that covers the whole screen as
+  /// the desktop itself and leaves the real windows out of its thumbnail.
   private func overlayFrame(_ screen: NSScreen) -> CGRect {
     screen.frame.insetBy(dx: 1, dy: 1)
   }
@@ -111,7 +91,7 @@ final class Borders {
     w.hasShadow = false
     w.ignoresMouseEvents = true
     w.level = NSWindow.Level(rawValue: NSWindow.Level.normal.rawValue + (above ? 1 : -1))
-    // transient: put away with the windows when Mission Control shows them all
+    // .transient hides them in Mission Control.
     w.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
     w.contentView = view
     if !rect.isEmpty { w.orderFrontRegardless() }
@@ -119,13 +99,12 @@ final class Borders {
   }
 }
 
-/// Draws the marks as layers, which the window server moves, fades and recolours by itself: a ring that
-/// follows a gliding window costs no drawing of ours.
+/// Uses layers so that the window server does the animating.
 private final class BorderView: NSView {
-  /// Everything a drawing depends on, in Accessibility coordinates: the same again changes nothing.
+  /// In Accessibility coordinates. Drawing the same value again is a no-op.
   struct Drawing: Equatable {
     var style: Config.Border
-    var glow: Bool  // a soft halo round the focused window instead of hard borders
+    var glow: Bool  // glow around the focused window instead of borders
     var origin: CGPoint
     var size: CGSize
     var covers: [CGRect] = []
@@ -134,17 +113,16 @@ private final class BorderView: NSView {
   let above: Bool
   private var drawing: Drawing?
   private var layers: [Int: Ring] = [:]
-  private let stage = CALayer()  // inside the turned-over layer, so its mask is turned over with it
+  private let stage = CALayer()  // inside the flipped root layer, so its mask is flipped too
   private static let fade = 0.05
 
-  // ponytail: macOS doesn't report a window's corner radius. 18 is a guess on
-  // the round side, so the top overlay never paints over a window's corner.
+  // macOS doesn't report corner radii. This errs on the large side, so the overlay never covers a corner.
   private static let radius: CGFloat = 18
 
   init(above: Bool) {
     self.above = above
     super.init(frame: .zero)
-    // a layer of our own, set before `wantsLayer`, is ours to fill
+    // Set before `wantsLayer` to make this a layer-hosting view.
     let root = CALayer()
     root.addSublayer(stage)
     layer = root
@@ -153,7 +131,7 @@ private final class BorderView: NSView {
 
   required init?(coder _: NSCoder) { nil }
 
-  // top-left origin, like Accessibility frames. AppKit sets the root layer's own flag from this, over any we give it
+  // Overrides the flag on the root layer.
   override var isFlipped: Bool { true }
 
   func show(_ new: Drawing?) {
@@ -183,11 +161,11 @@ private final class BorderView: NSView {
         fade.duration = BorderView.fade
         ring.add(fade, forKey: "fade")
       }
-      ring.zPosition = mark.active ? 1 : 0  // the active colour wins where neighbours share a gap
+      ring.zPosition = mark.active ? 1 : 0  // the focused border wins where two overlap
     }
   }
 
-  /// A mask that shows all of `bounds` but these; they may overlap one another.
+  /// Masks out `rects`, which may overlap.
   static func hole(_ rects: [CGRect], in bounds: CGRect) -> CAShapeLayer {
     let mask = CAShapeLayer()
     mask.path = rects.reduce(CGPath(rect: bounds, transform: nil)) { $0.subtracting(CGPath(rect: $1, transform: nil)) }
@@ -195,11 +173,10 @@ private final class BorderView: NSView {
   }
 }
 
-/// One mark: a hard ring, or a halo.
 private final class Ring: CALayer {
   private let ring = CAShapeLayer()
   private let halo = CALayer()
-  private let outside = CAShapeLayer()  // the halo never paints over the window itself
+  private let outside = CAShapeLayer()  // keeps the halo off the window itself
 
   override init() {
     super.init()
@@ -211,7 +188,7 @@ private final class Ring: CALayer {
     halo.shadowOffset = .zero
     addSublayer(holder)
     addSublayer(ring)
-    // colours ease from one to the other; places are ours to set, frame by frame
+    // Animate colours but not positions, which are set every frame.
     let still: [String: CAAction] = ["path": NSNull(), "shadowPath": NSNull(), "position": NSNull(), "bounds": NSNull(), "zPosition": NSNull(), "hidden": NSNull()]
     for l in [self, holder, halo, ring, outside] { l.actions = still }
   }
@@ -241,8 +218,7 @@ private final class Ring: CALayer {
     }
     let path = CGMutablePath()
     path.addPath(rounded(rect.insetBy(dx: -width, dy: -width), radius + width))
-    // below, the ring reaches under the window to fill the slivers at its
-    // rounded corners; above, it stops at the frame
+    // The lower ring extends under the window to fill in its rounded corners.
     path.addPath(above ? window : rounded(rect.insetBy(dx: 8, dy: 8), 6))
     ring.contentsScale = scale
     ring.path = path
@@ -250,7 +226,7 @@ private final class Ring: CALayer {
   }
 }
 
-/// Where a window dragged to a screen edge will land, shown while the button is still down.
+/// Preview of where a dragged window will snap.
 final class Footprint {
   private lazy var window: NSWindow = {
     let w = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
@@ -270,8 +246,7 @@ final class Footprint {
     return w
   }()
 
-  /// `rect` in Accessibility coordinates (top-left origin); nil takes it away. It grows out of the
-  /// place itself, and slides from one place to the next.
+  /// `rect` is in Accessibility coordinates. Nil hides the preview.
   func show(_ rect: CGRect?) {
     guard let rect else { return window.orderOut(nil) }
     let to = CGRect(x: rect.minX, y: NSScreen.top - rect.maxY, width: rect.width, height: rect.height)

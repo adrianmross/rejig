@@ -4,10 +4,10 @@ import ServiceManagement
 import SwiftUI
 import TileCore
 
-/// The permission to move other apps' windows. Its place in System Settings has had three names.
+/// The Accessibility permission, which System Settings has called three different things.
 enum Access {
-  /// From macOS 27.3 it can be given for chosen apps only, and AXIsProcessTrusted is true of that too. These
-  /// ask about every app; looked up by name, since the SDK of an older Xcode has not got them.
+  /// Since macOS 27.3 access can be limited to chosen apps, and AXIsProcessTrusted is true even then. These
+  /// options ask about all apps. Looked up at run time because older SDKs don't have them.
   private static let everyApp: [String: Any] = {
     func constant(_ name: String) -> String? {
       dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)?  // RTLD_DEFAULT
@@ -15,28 +15,27 @@ enum Access {
     }
     guard let target = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
       let all = constant("kAXTrustedCheckTargetAllApplications")
-    else { return [:] }  // without them the answer is AXIsProcessTrusted's
+    else { return [:] }  // same as AXIsProcessTrusted
     return [target: all]
   }()
 
-  /// Whether Rejig may move every app's windows. A window manager with some of them is no use.
+  /// Access to all apps. Partial access isn't enough for a window manager.
   static var granted: Bool { AXIsProcessTrustedWithOptions(everyApp as CFDictionary) }
-  /// Allowed, but only for some apps.
+  /// Granted for chosen apps only.
   static var partial: Bool { !granted && AXIsProcessTrusted() }
-  /// Has macOS ask for it: for every app, or it would have nothing to ask someone who allowed a few.
   static func request() {
     let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
     _ = AXIsProcessTrustedWithOptions(everyApp.merging([prompt: true]) { $1 } as CFDictionary)
   }
 
-  /// macOS 27.3 and later: added with the + under the list, which no longer takes a dropped icon.
+  /// Since macOS 27.3 apps are added with the + button and can't be dragged into the list.
   static let added = ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 3, patchVersion: 0))
   static let name =
     added
     ? "System & App Protection Override"
     : ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 ? "Device Control and Data Access" : "Accessibility"
 
-  /// Where macOS's file picker will find Rejig: Homebrew and `make install` put it in different places.
+  /// Homebrew and `make install` use different folders.
   private static var folder: String {
     let at = Bundle.main.bundleURL.deletingLastPathComponent().path
     return at == "/Applications" ? "Applications" : (at as NSString).abbreviatingWithTildeInPath
@@ -50,26 +49,22 @@ enum Access {
   }
 }
 
-/// The first-run welcome and the setup it leads into: a hello, the two things
-/// Rejig needs (Accessibility, to move windows; macOS's "Switch to Desktop"
-/// shortcuts, to change workspace), a choice of keys, three basics to try, and
-/// a goodbye that offers a longer practice. Later on
-/// the same window opens at the setup step whenever one of the two goes missing,
-/// and closes by itself once both are back.
+/// The first-run welcome: permissions and desktop shortcuts, a choice of keys, then a short practice. It
+/// reopens at the setup step if a permission or shortcut goes missing, and closes when both are back.
 final class Onboarding: ObservableObject {
   enum Step: Int { case hello, setup, keys, play, done, deep }
   @Published var step = Step.hello { didSet { if step != oldValue { arrange() } } }
-  @Published var seen = Set<String>()  // a tip's commands run so far, lighting its pads' keys
-  @Published var done = Set<String>()  // the kinds of command tried on the practice windows
+  @Published var seen = Set<String>()  // commands run during the current tip
+  @Published var done = Set<String>()  // kinds of command tried so far
   private var practice: [NSWindow] = []
-  @Published var numbers: [Int: Int] = [:]  // practice window n's window number, the id scripts use
+  @Published var numbers: [Int: Int] = [:]  // practice window -> window number
   @Published var trusted = Access.granted
   @Published var shortcutsOn = true
-  @Published var nudging = false  // Settings was opened: point at the drag
+  @Published var nudging = false  // System Settings is open, so animate the icon
   @Published var keys = manager.config.keys
-  @Published var allPresets = false  // the keys step is showing its full list
-  @Published var tip: Tip?  // the tip the corner checklist is playing, if any
-  private var settingUp = false  // our own commands, laying out a tip's windows: nothing to tick
+  @Published var allPresets = false
+  @Published var tip: Tip?
+  private var settingUp = false  // ignore our own commands while laying out a tip
   var openSettings: () -> Void = {}
   private var touring = false
   private var window: NSWindow?
@@ -81,7 +76,7 @@ final class Onboarding: ObservableObject {
     self.spaces = spaces
     self.granted = granted
     self.changed = changed
-    // as in any app: Cmd-N opens another practice window, Cmd-W closes the one in front, this one too
+    // Command-N and Command-W work on the practice windows.
     NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] e in
       guard manager.practising, e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else { return e }
       switch e.charactersIgnoringModifiers {
@@ -96,16 +91,15 @@ final class Onboarding: ObservableObject {
       }
       return nil
     }
-    // macOS posts this whenever the Accessibility list changes: no polling
+    // Posted whenever the Accessibility list changes.
     DistributedNotificationCenter.default().addObserver(
       forName: Notification.Name("com.apple.accessibility.api"), object: nil, queue: .main
     ) { [unowned self] _ in
-      // the trust flag flips a beat after the notification
+      // the trust flag updates slightly later
       self.after(0.5) { self.check() }
     }
   }
 
-  /// Desktops whose "Switch to Desktop N" shortcut is off.
   var missing: [Int] { (1...max(spaces.desktops, 1)).prefix(9).filter { spaces.shortcut($0) == nil } }
 
   func check() {
@@ -121,43 +115,41 @@ final class Onboarding: ObservableObject {
         show(.setup)
       }
     } else if ready, step == .setup {
-      // a beat to see both ticks
+      // leave time to see both ticks
       after(0.8) { if self.step == .setup { self.touring ? self.next() : self.close() } }
     }
     changed()
   }
 
-  /// The setup was closed with nothing but a desktop shortcut missing: the user's choice, not asked about again
-  /// until a workspace key needs it. The menu keeps "Finish Setup…".
+  /// Set when the user closes setup with only a desktop shortcut missing, so that we don't ask again.
   private static let without = "withoutDesktopShortcuts"
 
-  /// Plays a tip: its steps in the corner, on practice windows of its own.
   func start(_ t: Tip) {
     endPractice()
     tip = t
     show(.deep)
   }
 
-  /// `.hello` plays the whole welcome; `.setup` is only the two rows.
+  /// `.hello` runs the whole welcome, `.setup` just the setup step.
   func show(_ at: Step = .setup) {
     if at != .deep { tip = nil }
     touring = at == .hello
     keys = manager.config.keys
     allPresets = false
     nudging = false
-    let arranged = window != nil && step != at  // by the change of step itself
+    let arranged = window != nil && step != at  // already done by `step.didSet`
     step = at
     if window == nil {
       let host = NSHostingController(rootView: WelcomeView(o: self))
-      host.sizingOptions = []  // `arrange` sizes the window: small beside the practice windows, full otherwise
+      host.sizingOptions = []  // `arrange` sizes the window
       let w = NSWindow(contentViewController: host)
       w.styleMask = [.titled, .closable, .fullSizeContentView]
       w.titlebarAppearsTransparent = true
       w.titleVisibility = .hidden
       w.isMovableByWindowBackground = true
       w.isReleasedWhenClosed = false
-      w.level = .floating  // stays beside System Settings while you work in it
-      w.collectionBehavior = [.canJoinAllSpaces]  // and comes along when a workspace key is tried
+      w.level = .floating  // stay above System Settings
+      w.collectionBehavior = [.canJoinAllSpaces]  // follow workspace switches
       w.setContentSize(NSSize(width: 680, height: 480))
       w.center()
       NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) {
@@ -178,28 +170,26 @@ final class Onboarding: ObservableObject {
 
   func next() {
     guard step.rawValue < Step.done.rawValue, let following = Step(rawValue: step.rawValue + 1) else { return close() }
-    // nothing to set up: straight to the keys
     step = following == .setup && trusted && shortcutsOn ? .keys : following
   }
 
   func close() { window?.close() }
 
-  /// Every step is the full window, except the optional longer practice at the
-  /// end, which shrinks it to a checklist in the corner over the user's windows.
+  /// Sizes the window for the current step. The long practice uses a small checklist in the corner.
   private func arrange() {
     guard let w = window, let v = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
     if step != .play || !practice.isEmpty { endPractice() }
     if step == .deep {
-      // title and blurb, a line per step and a row per pad, then the buttons
+      // header, one line per step, one row per pad, buttons
       let h = CGFloat(tip.map { 230 + $0.steps.reduce(0) { $0 + 39 + $1.pad.count * 34 } } ?? 400)
       w.setFrame(CGRect(x: v.maxX - 360, y: v.maxY - h - 20, width: 340, height: h), display: true, animate: !still)
       done = []
       seen = []
-      // a split needs something to fill its new half: here a practice window, not the launcher
+      // Fill splits with a practice window instead of the launcher.
       manager.onSplit = { [unowned self] in self.fillSplit() }
       let windows = (0..<(tip?.windows ?? 1)).compactMap { _ in addPractice() }
       if tip?.tiled == true {
-        // into the layout, one after another, once Rejig has met them
+        // Tile them one at a time.
         settingUp = true
         func tile(_ rest: ArraySlice<NSWindow>) {
           guard let w = rest.first else {
@@ -219,20 +209,19 @@ final class Onboarding: ObservableObject {
     }
     if step == .play {
       done = []
-      addPractice()  // one window beside the welcome, to try the basics on
-      w.makeKeyAndOrderFront(nil)  // focus starts here: moving it across is the first thing to try
+      addPractice()
+      w.makeKeyAndOrderFront(nil)  // the first exercise moves focus away from here
     }
   }
 
-  /// A spare window to try things on: it floats over the layout until asked into it.
   @discardableResult func addPractice(on screen: NSScreen? = nil) -> NSWindow? {
     practice.removeAll { !$0.isVisible && !$0.isMiniaturized }
     guard practice.count < 6, let v = (screen ?? window?.screen ?? NSScreen.main)?.visibleFrame else { return nil }
-    // the first number going spare: two alike would open on the same spot and not be told apart
+    // Reuse the lowest free number, so that no two windows open in the same place.
     let n = (0..<6).first { i in !practice.contains { $0.title == "Practice \(i + 1)" } } ?? 0
-    let guide = step == .deep && window != nil && n == 0 && tip == nil  // the longer practice's first one says what to try on it
+    let guide = step == .deep && window != nil && n == 0 && tip == nil  // the first one lists things to try
     let w = NSWindow(
-      // left of the welcome while it is full size, so the two don't cover each other
+      // Keep it clear of the full-size welcome window.
       contentRect: CGRect(
         x: (step == .play ? max(v.minX + 20, v.midX - 830) : v.midX - 300) + CGFloat(n) * 36,
         y: v.midY - 120 - CGFloat(n) * 36, width: 460, height: guide ? 360 : 300),
@@ -246,7 +235,7 @@ final class Onboarding: ObservableObject {
     w.setContentSize(NSSize(width: 460, height: guide ? 360 : 300))
     practice.append(w)
     numbers[n + 1] = w.windowNumber
-    // a window of ours is kept after closing, so Accessibility never calls it destroyed: we say so ourselves
+    // Our windows outlive their closing, so Accessibility never reports them destroyed.
     NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
       DispatchQueue.main.async {
         manager.dirty.insert(getpid())
@@ -254,18 +243,17 @@ final class Onboarding: ObservableObject {
       }
     }
     manager.practising = true
-    // one opened on another screen, for a script, must not take the keyboard from whoever is typing
+    // A window opened by a script shouldn't take focus.
     if screen == nil { w.makeKeyAndOrderFront(nil) } else { w.orderFrontRegardless() }
     return w
   }
 
-  /// In place of the launcher: the new half goes to a practice window, picked from
-  /// the spare ones by number, or to a new one. Escape gives the half back.
+  /// Offers the spare practice windows for the empty half of a split. Escape cancels the split.
   private func fillSplit() {
     guard let s = manager.armed else { return }
     let tiled = Set(s.tree.windows.compactMap { manager.numbers[$0].map { Int($0) } })
     let spare = practice.filter { $0.isVisible && !tiled.contains($0.windowNumber) }
-    manager.picking = true  // coming forward for the menu gives one of ours the focus: not the pick
+    manager.picking = true  // opening the menu focuses one of our windows, which isn't the user's choice
     resume = { manager.armed = (s.beside, s.tree, s.axis, Date()) }
     let menu = NSMenu()
     for w in spare + [nil] {
@@ -277,9 +265,9 @@ final class Onboarding: ObservableObject {
       item.representedObject = w
       menu.addItem(item)
     }
-    let f = manager.wins[s.beside]?.frame ?? .zero  // top-left origin: turned over for AppKit
+    let f = manager.wins[s.beside]?.frame ?? .zero  // top-left origin
     let at = CGPoint(x: f.midX, y: (NSScreen.screens.first?.frame.height ?? 0) - f.midY)
-    // the menu holds the main thread while it is up: opened once the split command has returned
+    // popUp blocks, so let the split command return first.
     DispatchQueue.main.async {
       NSApp.activate(ignoringOtherApps: true)
       let picked = menu.popUp(positioning: nil, at: at, in: nil)
@@ -295,7 +283,7 @@ final class Onboarding: ObservableObject {
     resume = nil
     if let w = item.representedObject as? NSWindow {
       w.makeKeyAndOrderFront(nil)
-      DispatchQueue.main.async { manager.focusChanged() }  // it may have been key already: no event then
+      DispatchQueue.main.async { manager.focusChanged() }  // no event if it was already key
     } else {
       addPractice()
     }
@@ -310,13 +298,12 @@ final class Onboarding: ObservableObject {
     manager.practising = false
   }
 
-  /// During the basics the keys reach only the welcome and its practice window, a
-  /// workspace of their own: focus moves between the two, and nothing of the
-  /// user's is focused, moved or switched away. True when the command stops here.
+  /// During the basics, focus and move only affect the welcome and its practice window. Returns true if the
+  /// command was handled here.
   func take(_ command: String) -> Bool {
     guard step == .play, let welcome = window, !command.contains("--") else { return false }
     let a = command.split(separator: " ").map(String.init)
-    // queries and housekeeping touch no window
+    // These don't touch any window.
     if ["list-windows", "list-workspaces", "reload-config", "mode", "status", "diagnostics", "enable-desktop-shortcuts"].contains(a.first) {
       return false
     }
@@ -324,7 +311,7 @@ final class Onboarding: ObservableObject {
     let key = NSApp.isActive ? NSApp.keyWindow : nil
     if a.first == "focus" {
       let all = [welcome] + mine
-      // top-left origin, as `nearest` expects
+      // `nearest` expects a top-left origin.
       let frames = Dictionary(
         uniqueKeysWithValues: all.indices.map { i -> (Int, CGRect) in
           let f = all[i].frame
@@ -340,16 +327,15 @@ final class Onboarding: ObservableObject {
     }
     guard let key, mine.contains(key) else { return true }
     if a.first == "move" { done.insert("move") }
-    return false  // on to the practice window, for real
+    return false  // run it on the practice window
   }
 
-  /// A command just ran: tick it off the practice checklist.
+  /// Ticks off steps as commands run.
   func ran(_ command: String) {
     guard step == .deep, window != nil, !settingUp, let word = command.split(separator: " ").first else { return }
     if let tip {
-      // the first step not yet done that this command makes
       seen.insert(command)
-      // a pad is done once each of its keys has run; any other step, by the first not yet done this command makes
+      // A pad needs all of its keys. Other steps are ticked by the first matching command.
       let pads = tip.steps.indices.filter { !tip.steps[$0].pad.isEmpty && Set(tip.steps[$0].pad.joined()).isSubset(of: seen) }
       if let i = tip.steps.indices.first(where: {
         !done.contains("\($0)") && tip.steps[$0].pad.isEmpty && command.hasPrefix(tip.steps[$0].match ?? tip.steps[$0].command)
@@ -363,7 +349,6 @@ final class Onboarding: ObservableObject {
     done.insert(word == "workspace-back-and-forth" ? "workspace" : String(word))
   }
 
-  /// A keybinding preset, as Settings would choose it.
   func choose(_ preset: String) {
     guard preset != keys, Config.edit({
       $0["keys"] = preset
@@ -374,10 +359,8 @@ final class Onboarding: ObservableObject {
     keys = preset
   }
 
-  /// Asks for Accessibility, then opens the pane. The prompt call registers Rejig in the
-  /// Accessibility list bound to the build's current signature — on recent macOS it often shows
-  /// no dialog at all, so the pane is opened too: either way the user has a switch to flip. A
-  /// stale entry from an older signature can't sit "on" without trusting this binary.
+  /// The prompt adds Rejig to the Accessibility list under its current signature. Recent versions of macOS
+  /// often don't show the dialog, so open the pane as well.
   func requestAccessibility() {
     Access.request()
     trusted = Access.granted
@@ -388,12 +371,12 @@ final class Onboarding: ObservableObject {
     }
   }
 
-  /// The address kept its old name: on 27.3 it opens System & App Protection Override.
+  /// The URL still works on 27.3, where the pane is called System & App Protection Override.
   func openAccessibility() {
     NSWorkspace.shared.open(
       URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     nudging = true
-    // out of the way of the list the icon is dragged into
+    // Make room for the list the icon is dragged into.
     if let w = window, let v = w.screen?.visibleFrame {
       w.setFrame(
         CGRect(origin: CGPoint(x: v.maxX - w.frame.width - 40, y: v.midY - w.frame.height / 2), size: w.frame.size),
@@ -412,7 +395,6 @@ final class Onboarding: ObservableObject {
   }
 }
 
-/// Reduce Motion is on: windows and pictures go straight to where they end.
 private var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
 let navy = Color(red: 0.05, green: 0.06, blue: 0.1)
@@ -435,7 +417,7 @@ private struct WelcomeView: View {
     .transition(still ? .opacity : .opacity.combined(with: .offset(y: 14)))
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .clipped()
-    // behind, so its wide lights don't set the window's size; and up under the title bar
+    // In the background so that it doesn't affect the window's size.
     .background { Backdrop().ignoresSafeArea() }
     .animation(.easeInOut(duration: 0.4), value: o.step)
     .foregroundStyle(.white)
@@ -443,7 +425,6 @@ private struct WelcomeView: View {
   }
 }
 
-/// Two soft lights drifting behind everything.
 private struct Backdrop: View {
   var body: some View {
     TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { time in
@@ -462,7 +443,7 @@ private struct Backdrop: View {
   }
 }
 
-/// The icon, drawn live so its tiles can slide into place.
+/// Drawn in code so that the tiles can animate.
 private struct Logo: View {
   var assembled = true
   var size: CGFloat = 132
@@ -513,7 +494,6 @@ private struct Hello: View {
   var body: some View {
     VStack(spacing: 18) {
       Logo(assembled: assembled, size: 148)
-      // the logo builds first, then the words rise under it
       Group {
         Text("Rejig").font(.system(size: 52, weight: .bold, design: .rounded))
         Text("Every window in its place.").font(.title3).foregroundStyle(.white.opacity(0.7))
@@ -584,7 +564,6 @@ private struct Keys: View {
         card("macos", "macOS", ["⌃", "⌥", "←", "→"], "Control-Option and the arrows")
         card("vim", "Vim", ["⌥", "H", "J", "K", "L"], "Option and the home row")
       }
-      // the rest stay out of the way: a quiet "More" turns this screen into the whole list, to search
       Button {
         withAnimation { o.allPresets = true }
       } label: {
@@ -602,7 +581,7 @@ private struct Keys: View {
 
   private func name(_ preset: String) -> String { ["macos": "macOS", "vim": "Vim", "rex": "Rex"][preset] ?? preset }
 
-  /// Every preset, with the two keys that show its shape: focus right, and the first workspace.
+  /// Shows each preset's keys for focus right and workspace 1.
   private var list: some View {
     let all = ["macos", "vim", "rex"] + manager.config.presets.keys.sorted()
     let shown = FuzzyQuery(query).rank(all) { Searchable(name($0)) }
@@ -613,7 +592,6 @@ private struct Keys: View {
         VStack(spacing: 1) {
           ForEach(shown, id: \.self) { preset in
             let main = Config.defaultModes(preset, manager.config.presets)["main"] ?? [:]
-            // picking one is the answer: on to the next step
             Button {
               o.choose(preset)
               o.next()
@@ -658,7 +636,7 @@ private struct Keys: View {
 
   private func card(_ preset: String, _ title: String, _ caps: [String], _ detail: String) -> some View {
     let chosen = o.keys == preset
-    // a button, so that it can be reached with Tab and VoiceOver too
+    // A button, for keyboard navigation and VoiceOver.
     return Button { o.choose(preset) } label: { face(chosen, title, caps, detail) }
       .buttonStyle(.plain)
       .accessibilityLabel("\(title) keys: \(detail)")
@@ -682,7 +660,6 @@ private struct Keys: View {
   }
 }
 
-/// Three basics, in the welcome itself, on one practice window beside it.
 private struct Play: View {
   @ObservedObject var o: Onboarding
 
@@ -701,7 +678,6 @@ private struct Play: View {
       .padding(.vertical, 6)
       Button(o.done.contains("back") ? "Continue" : "Skip") { o.next() }
         .controlSize(.large).keyboardShortcut(.defaultAction)
-      // the keys were only just chosen: a way back to choose again
       Button {
         o.step = .keys
       } label: {
@@ -722,7 +698,7 @@ private struct Play: View {
   }
 }
 
-/// The optional longer practice, or a tip: a checklist in the corner, over real windows.
+/// The long practice, or a tip.
 private struct Deep: View {
   @ObservedObject var o: Onboarding
 
@@ -762,9 +738,7 @@ private struct Deep: View {
   }
 }
 
-/// One line of a checklist: ticked once that kind of command has run. It shows
-/// the keys that run the command (through service mode if that is where it is
-/// bound), or the command itself to type.
+/// A checklist row. Shows the command's keys, or the command itself if it is meant to be typed.
 private struct Check: View {
   @ObservedObject var o: Onboarding
   let kind: String
@@ -790,7 +764,7 @@ private struct Check: View {
       }
       if !pad.isEmpty { padView }
       if typed {
-        // the practice windows' own ids in place of ID1, ID2: a command that runs as shown
+        // Fill in the ids of the practice windows.
         Text((1...2).reduce(command) { c, n in c.replacingOccurrences(of: "ID\(n)", with: o.numbers[n].map { String($0) } ?? "ID") })
           .font(.system(size: 11, design: .monospaced)).foregroundStyle(.white.opacity(0.75))
           .textSelection(.enabled).padding(.leading, 26)
@@ -798,11 +772,10 @@ private struct Check: View {
     }
   }
 
-  /// The pad: the keys the commands share, once, then a grid of the last key of each,
-  /// lit once its command has run.
+  /// The modifiers shared by all commands, then a grid of their last keys. Each lights up once used.
   private var padView: some View {
     let all = pad.joined().map(path)
-    // the longest run of keys every one starts with, leaving each at least its own last key
+    // The longest common prefix, leaving at least one key each.
     var shared = all.first.map { Array($0.dropLast()) } ?? []
     for p in all { shared = Array(zip(shared, p.dropLast()).prefix { $0 == $1 }.map(\.0)) }
     return HStack(spacing: 6) {
@@ -823,7 +796,7 @@ private struct Check: View {
     .padding(.leading, 26)
   }
 
-  /// The keys to press: in the main mode, or service mode's key then its own.
+  /// The keys for a command, going through service mode if that's where it is bound.
   private func path(_ command: String) -> [String] {
     let modes = manager.config.modes
     let main = modes["main"] ?? [:]
@@ -838,13 +811,11 @@ private struct Check: View {
   }
 }
 
-/// A window with nothing in it to lose: something to move. Each has its own
-/// colour and number; the tour's first one lists what to try on it.
 private struct PracticeView: View {
   @ObservedObject var o: Onboarding
   let n: Int
-  let guide: Bool  // the longer practice's list of things to try
-  var basics = false  // the tutorial's: says what to do next, one step at a time
+  let guide: Bool  // list things to try
+  var basics = false  // show the current step of the basics
   @Environment(\.controlActiveState) private var active
 
   var body: some View {
@@ -949,7 +920,7 @@ private struct Done: View {
 private struct DragApp: NSViewRepresentable {
   func makeNSView(context _: Context) -> DragIcon {
     let image = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
-    image.size = NSSize(width: 112, height: 112)  // it comes at 32 pt and an image view won't scale it up
+    image.size = NSSize(width: 112, height: 112)  // defaults to 32 pt
     let icon = DragIcon(image: image)
     icon.toolTip = Access.added ? nil : "Drag me into the list"
     return icon
@@ -958,7 +929,7 @@ private struct DragApp: NSViewRepresentable {
   func updateNSView(_: DragIcon, context _: Context) {}
 }
 
-/// The app's icon, draggable as the app itself, for dropping into the Settings list.
+/// Dragging this drags the app bundle, for dropping into System Settings.
 private final class DragIcon: NSImageView, NSDraggingSource {
   override var mouseDownCanMoveWindow: Bool { false }
 

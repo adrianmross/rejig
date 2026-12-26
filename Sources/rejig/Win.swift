@@ -1,8 +1,8 @@
 import AppKit
 import TileCore
 
-/// A window, by its Accessibility element. Every read or write below is a round trip to the
-/// window's app, which is what Rejig mostly waits on: hence several attributes to a trip.
+/// A window's Accessibility element. Every read and write is a round trip to its app, so attributes are
+/// batched where possible.
 struct Win: Hashable {
   let el: AXUIElement
   let pid: pid_t
@@ -15,22 +15,21 @@ struct Win: Hashable {
     return AXUIElementCopyAttributeValue(el, name as CFString, &v) == .success ? v as? T : nil
   }
 
-  /// Several attributes in one round trip, in the order asked; one the window has not got comes back as
-  /// an error value, which casts to nothing. Empty when the app did not answer or the window is gone.
+  /// Reads several attributes in one round trip, in order. Missing ones come back as error values. Returns an
+  /// empty array if the app didn't answer or the window is gone.
   func read(_ names: [String]) -> [CFTypeRef?] {
     var out: CFArray?
     let error = AXUIElementCopyMultipleAttributeValues(el, names as CFArray, AXCopyMultipleAttributeOptions(), &out)
     if error == .success, let values = out as? [CFTypeRef], values.count == names.count { return values }
     if error == .cannotComplete || error == .invalidUIElement { return [] }
-    // an app with an Accessibility of its own making may not know the question: one at a time, then
+    // Some custom Accessibility implementations don't support batched reads.
     return names.map { name in
       var v: CFTypeRef?
       return AXUIElementCopyAttributeValue(el, name as CFString, &v) == .success ? v : nil
     }
   }
 
-  // HACK: private API, read-only. _AXUIElementGetWindow is the one direct link from an Accessibility window to the
-  // window server's number for it. Looked up by name at run time; without it windows are matched by their frames.
+  // Private API, read-only: the only direct way from an Accessibility element to a CGWindowID.
   private static let numberOf: ((AXUIElement) -> CGWindowID?)? = {
     typealias Get = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
     guard let get = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else { return nil }  // RTLD_DEFAULT
@@ -40,12 +39,12 @@ struct Win: Hashable {
     }
   }()
 
-  /// The window server's number for it, if macOS will say. Asks nothing of the app.
+  /// Doesn't involve the window's app.
   var number: CGWindowID? { Win.numberOf?(el) }
 
   static let frameNames = [kAXPositionAttribute, kAXSizeAttribute]
 
-  /// A frame from the two values `frameNames` asks for.
+  /// Decodes the values of `frameNames`.
   static func frame(_ values: ArraySlice<CFTypeRef?>) -> CGRect? {
     guard values.count == 2, let p = values.first ?? nil, let s = values.last ?? nil,
       CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID()
@@ -60,7 +59,7 @@ struct Win: Hashable {
 
   static let enhanced = "AXEnhancedUserInterface"
 
-  /// One frame of a move: written and not looked at, since the next is on its way.
+  /// Writes one animation frame without checking the result.
   func step(_ r: CGRect, from now: CGRect) {
     if r.origin != now.origin {
       var origin = r.origin
@@ -72,27 +71,26 @@ struct Win: Hashable {
     }
   }
 
-  /// `now` is where the window is, when the caller has just found out: it saves asking.
+  /// Pass `now` if the current frame is already known, to save a round trip.
   func setFrame(_ r: CGRect, from now: CGRect? = nil) {
     var origin = r.origin
     var size = r.size
     let s = AXValueCreate(.cgSize, &size)!
     let p = AXValueCreate(.cgPoint, &origin)!
-    // Assistive tools (Shortcat, VoiceOver) switch this on, and apps then animate
-    // every resize themselves, slowly. Off while we write.
+    // Shortcat and VoiceOver set this, which makes apps animate every resize. Turn it off while writing.
     let app = Win(el: AXUIElementCreateApplication(pid), pid: pid)
     let enhanced = Win.enhanced
     let wasEnhanced = app.get(enhanced) == true
     if wasEnhanced { AXUIElementSetAttributeValue(app.el, enhanced as CFString, kCFBooleanFalse) }
-    // each write is a visible step, so only the ones that change something
+    // Each write is visible, so skip the ones that change nothing.
     let now = now ?? frame
     if now.map({ abs($0.minX - r.minX) > 1 || abs($0.minY - r.minY) > 1 }) ?? true {
       AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, p)
     }
     if now.map({ !$0.sized(r, 1) }) ?? true {
       AXUIElementSetAttributeValue(el, kAXSizeAttribute as CFString, s)
-      // a window can't outgrow its display, so the size may only have taken once it had moved; and
-      // growing can push it back off the edge
+      // Size is limited by the display the window is on, so it may only apply after the move. Growing can
+      // also push the window off its origin.
       if let got = frame, abs(got.minX - r.minX) > 1 || abs(got.minY - r.minY) > 1 {
         AXUIElementSetAttributeValue(el, kAXPositionAttribute as CFString, p)
         AXUIElementSetAttributeValue(el, kAXSizeAttribute as CFString, s)
@@ -101,7 +99,7 @@ struct Win: Hashable {
     if wasEnhanced { AXUIElementSetAttributeValue(app.el, enhanced as CFString, kCFBooleanTrue) }
   }
 
-  /// The title and frame of each window. One that is gone, or whose app does not answer, is left out.
+  /// Titles and frames. Windows that don't answer are left out.
   static func details(_ windows: [Int: Win]) -> [Int: (title: String, frame: CGRect?)] {
     every(windows) { w in
       let v = w.read([kAXTitleAttribute] + frameNames)
@@ -109,12 +107,11 @@ struct Win: Hashable {
     }
   }
 
-  /// The frame of each window, the same way.
   static func frames(_ windows: [Int: Win]) -> [Int: CGRect] { every(windows) { $0.frame } }
 
-  /// Asks every window at once: the wait is the slowest, not the sum.
+  /// Queries all windows concurrently.
   private static func every<T>(_ windows: [Int: Win], _ ask: (Win) -> T?) -> [Int: T] {
-    // our own app answers on the main thread, which may be the one waiting here: asked apart
+    // Our own app answers on the main thread, which may be this one.
     let mine = windows.filter { $0.value.pid == getpid() }
     let others = windows.filter { $0.value.pid != getpid() }.map { ($0.key, $0.value) }
     var answers = [T?](repeating: nil, count: others.count)
@@ -127,12 +124,12 @@ struct Win: Hashable {
   }
 }
 
-/// A window as the window server lists it: every app's, on every desktop, without asking any app.
+/// A window from the window server's list, which covers all apps and desktops without querying them.
 struct ServerWindow {
   let number: CGWindowID
   let pid: pid_t
   let owner: String
-  let title: String  // empty unless Rejig has Screen Recording permission, which it never asks for here
+  let title: String  // empty without Screen Recording permission
   let layer: Int
   let frame: CGRect
   let onScreen: Bool
@@ -150,31 +147,30 @@ struct ServerWindow {
     alpha = w[kCGWindowAlpha as String] as? Double ?? 1
   }
 
-  /// Front to back.
+  /// Ordered front to back.
   static func list(_ options: CGWindowListOption = .optionAll, _ window: CGWindowID = kCGNullWindowID) -> [ServerWindow] {
     let found = (CGWindowListCopyWindowInfo(options, window) as? [[String: Any]] ?? []).compactMap(ServerWindow.init)
     guard options == .optionAll else { return found }
-    // macOS puts only those on screen in order; in a list of them all they come in any
+    // macOS only orders the on-screen windows.
     let showing = list(.optionOnScreenOnly), there = Set(showing.map(\.number))
     return showing + found.filter { !there.contains($0.number) }
   }
 
-  /// Big enough to be a window someone works in, on the layer those are on.
+  /// Excludes small windows and ones on other layers.
   var ordinary: Bool { layer == 0 && frame.width > 100 && frame.height > 100 }
 }
 
 extension NSScreen {
-  /// Frames in Accessibility coordinates: origin at the primary display's top-left.
+  /// To Accessibility coordinates, with the origin at the primary display's top left.
   func flipped(_ r: CGRect) -> CGRect {
     CGRect(x: r.minX, y: NSScreen.top - r.maxY, width: r.width, height: r.height)
   }
   var axFrame: CGRect { flipped(frame) }
   var axVisibleFrame: CGRect { flipped(visibleFrame) }
 
-  /// The primary display's top edge, which the two coordinate systems are turned about.
   static var top: CGFloat { screens.first?.frame.maxY ?? 0 }
-  /// The pointer, in Accessibility coordinates.
+  /// In Accessibility coordinates.
   static var pointer: CGPoint { CGPoint(x: NSEvent.mouseLocation.x, y: top - NSEvent.mouseLocation.y) }
-  /// The display a window at `r` (in Accessibility coordinates) is on: the one its centre is on.
+  /// The display containing the centre of `r` (in Accessibility coordinates).
   static func holding(_ r: CGRect) -> NSScreen? { screens.first { $0.axFrame.contains(r.centre) } }
 }

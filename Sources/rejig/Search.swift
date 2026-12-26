@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import TileCore
 
-/// Something the search panel can find: a window to go to, or a command to run.
+/// A window or command in the search panel.
 struct SearchItem: Identifiable {
   let id: String
   let title: String
@@ -11,7 +11,7 @@ struct SearchItem: Identifiable {
   var keys: [String] = []
   let text: Searchable
   var isCommand = false
-  /// What `rejig` is given to do the same: nil for a window whose number is not known yet.
+  /// The equivalent `rejig` command. Nil if the window's number isn't known yet.
   var command: String?
   var app: pid_t?
   var isNotice = false
@@ -27,13 +27,13 @@ struct SearchItem: Identifiable {
     text = Searchable(words)
   }
 
-  /// As a launcher is told of it (`rejig items`).
+  /// The JSON for `rejig items`.
   var offer: [String: Any]? {
     guard let command else { return nil }
     var o: [String: Any] = ["kind": isCommand ? "command" : isNotice ? "notice" : "window", "title": title, "subtitle": detail, "command": command]
     if isCommand {
       o["keys"] = keys.joined()
-      // for a launcher to ask first, as it would before anything else that can't be undone
+      // Launchers should confirm these first.
       o["confirm"] = SearchItem.drastic.contains(command)
     }
     if let path = app.flatMap(NSRunningApplication.init(processIdentifier:))?.bundleURL?.path { o["app"] = path }
@@ -50,10 +50,10 @@ final class SearchModel: ObservableObject {
   var windows: [SearchItem] = []
   var commands: [SearchItem] = []
 
-  /// Works the results out again. `keeping` stays selected if it is still among them.
+  /// Keeps the item `keeping` selected if it still matches.
   func find(keeping: String?) {
     let q = FuzzyQuery(query)
-    // with nothing typed, the windows alone: the one before this first, so Return goes back to it
+    // Without a query, list only windows. The previous one comes first, so Return switches back to it.
     found = q.isEmpty ? windows : Array(q.rank(windows + commands) { $0.text }.prefix(60))
     selected = found.contains { $0.id == keeping } ? keeping : found.first?.id
   }
@@ -65,8 +65,8 @@ final class SearchModel: ObservableObject {
   }
 }
 
-/// Type a few letters to go to any window, on any desktop, or to run any command. It takes the
-/// keyboard without coming forward as an app, so a command still acts on the window you were in.
+/// Searches windows and commands. The panel takes the keyboard without activating Rejig, so commands still
+/// apply to the window that was in use.
 final class SearchPanel {
   private final class Panel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -75,9 +75,9 @@ final class SearchPanel {
   private let model = SearchModel()
   private var panel: Panel?
   private var monitor: Any?
-  private var opened = 0  // which showing this is: titles that arrive for an earlier one are dropped
+  private var opened = 0  // identifies each opening, to drop titles that arrive late
 
-  /// Makes the panel and has it drawn once, unseen, ahead of its first opening.
+  /// Renders the panel once off screen, because the first draw is slow.
   func warm() {
     guard panel == nil else { return }
     let p = make()
@@ -90,12 +90,12 @@ final class SearchPanel {
     p.displayIfNeeded()
     DispatchQueue.main.async { [unowned self] in
       p.ignoresMouseEvents = false
-      if opened == 0 { p.orderOut(nil) }  // unless it was asked for meanwhile
+      if opened == 0 { p.orderOut(nil) }
     }
   }
 
   func show(_ query: String = "") {
-    if panel?.isVisible == true, panel?.alphaValue != 0, query.isEmpty { return close() }  // the same key puts it away
+    if panel?.isVisible == true, panel?.alphaValue != 0, query.isEmpty { return close() }  // the same key closes it
     opened += 1
     let mine = opened
     let front = manager.focusedID()
@@ -113,17 +113,16 @@ final class SearchPanel {
     let fresh = !p.isVisible || p.alphaValue == 0, still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     p.alphaValue = fresh && !still ? 0 : 1
     p.makeKeyAndOrderFront(nil)
-    // SwiftUI gives the field the keyboard once, when the panel is made: typing in Settings since has lost it that
+    // SwiftUI only focuses the field when the panel is first created.
     if !(p.firstResponder is NSText), let field = p.contentView.flatMap(textField) { p.makeFirstResponder(field) }
     if fresh, !still {
-      // up into place, as the film's words come: quickly enough not to be waited for
       let at = p.frame
       p.setFrame(at.offsetBy(dx: 0, dy: -14), display: true)
-      // drawn before the clock starts: the first drawing takes about as long as the way up
+      // Draw before animating, as the first draw takes about as long as the animation.
       p.contentView?.layoutSubtreeIfNeeded()
       p.displayIfNeeded()
       CATransaction.flush()
-      // on the next turn: begun in this one, the clock runs while the rest of the opening is still being done
+      // Start on the next turn, or the animation loses frames to the rest of this one.
       DispatchQueue.main.async {
         guard p.isVisible else { return }
         NSAnimationContext.runAnimationGroup { c in
@@ -137,14 +136,14 @@ final class SearchPanel {
     if monitor == nil {
       monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [unowned self] in self.key($0) ? nil : $0 }
     }
-    // the titles are for the apps to say, and a slow one must not hold the panel up: filled in as they come
-    // but not while it is on its way up, which listing them again would hold still
+    // Fetch titles in the background, since apps can be slow. Hold them until the panel has finished
+    // animating.
     let ask = manager.prompt, up = DispatchTime.now() + (fresh && !still ? 0.2 : 0)
     DispatchQueue.global(qos: .userInitiated).async {
       let titles = Win.details(ask).mapValues(\.title)
       DispatchQueue.main.asyncAfter(deadline: max(up, .now())) {
         guard self.opened == mine, self.panel?.isVisible == true else { return }
-        // still on the first row: the first may be another now. Moved off it: that one stays
+        // Keep the selection only if the user moved it.
         let moved = self.model.selected != self.model.found.first?.id
         self.model.windows = self.beside(self.windows(list, titles: titles, front: front))
         self.model.find(keeping: moved ? self.model.selected : nil)
@@ -152,7 +151,7 @@ final class SearchPanel {
     }
   }
 
-  /// What the panel would list, for a launcher to list instead: windows, the last used first, then commands.
+  /// Everything the panel would list: notices, windows by last use, then commands.
   func items() -> [SearchItem] {
     let list = ServerWindow.list(), details = Win.details(manager.prompt)
     for (n, id) in manager.windowNumbers(list, details.compactMapValues(\.frame)) { manager.numbers[id] = n }
@@ -173,17 +172,17 @@ final class SearchPanel {
   private func choose() {
     let item = model.found.first { $0.id == model.selected }
     close()
-    // once the keyboard is back with the window it was taken from
+    // Wait for the previous window to get the keyboard back.
     if let item { DispatchQueue.main.async(execute: item.act) }
   }
 
-  /// The keys that are the panel's, not the text field's. True when taken.
+  /// Returns true if the panel handled the key.
   private func key(_ e: NSEvent) -> Bool {
     guard let panel, e.window === panel, (panel.firstResponder as? NSTextView)?.hasMarkedText() != true else { return false }
     let control = e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .control
     switch Int(e.keyCode) {
     case Hotkeys.keys["esc"]: close()
-    case Hotkeys.keys["enter"], 76: choose()  // 76: the keypad's
+    case Hotkeys.keys["enter"], 76: choose()  // 76 = keypad Enter
     case Hotkeys.keys["down"]: model.step(1)
     case Hotkeys.keys["up"]: model.step(-1)
     case Hotkeys.keys["n"] where control: model.step(1)
@@ -212,9 +211,8 @@ final class SearchPanel {
     return p
   }
 
-  // MARK: what there is to find
+  // MARK: items
 
-  /// What needs its user.
   func notices() -> [SearchItem] {
     manager.notices.all.map { n in
       var it = SearchItem(
@@ -226,13 +224,12 @@ final class SearchPanel {
     }
   }
 
-  /// With what needs its user second: Return with nothing typed still goes back to the window before this one.
+  /// Puts notices second, so that Return still goes to the previous window.
   private func beside(_ windows: [SearchItem]) -> [SearchItem] {
     Array(windows.prefix(1)) + notices() + windows.dropFirst()
   }
 
-  /// Every window Rejig knows of, the last used first, then those on other desktops it has not met,
-  /// and the one in front last.
+  /// Windows by last use, then ones on other desktops we haven't seen, then the current one.
   private func windows(_ list: [ServerWindow], titles: [Int: String], front: Int?) -> [SearchItem] {
     let there = Set(list.map(\.number))
     let rank = Dictionary(manager.recent.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
@@ -243,7 +240,7 @@ final class SearchPanel {
         let (x, y) = (rank[a] ?? .max, rank[b] ?? .max)
         return x != y ? x < y : a < b
       }
-    var last: [SearchItem] = []  // the window you are in: at the very end, after even those not met
+    var last: [SearchItem] = []
     func item(_ id: String, _ app: String, _ title: String, _ pid: pid_t, _ number: CGWindowID?, _ n: Int?, _ act: @escaping () -> Void) -> SearchItem {
       SearchItem(
         id: id, title: title.isEmpty ? app : title,
@@ -261,7 +258,7 @@ final class SearchPanel {
     }
     return met
       + manager.unmet(list, besides: Set(manager.numbers.values)).compactMap { w in
-        // not on a desktop: an app's leftovers, kept but never shown
+        // Not on any desktop, so the app never shows it.
         guard let n = manager.spaces.desktop(of: w.number), !manager.spaces.shown.values.contains(n) else { return nil }
         return item("number \(w.number)", w.owner, w.title, w.pid, w.number, n) { manager.reveal(nil, number: w.number) }
       } + last
@@ -270,7 +267,7 @@ final class SearchPanel {
   func commands() -> [SearchItem] {
     let config = manager.config, desktops = manager.spaces.desktops
     let main = config.commands("main").map { $0[0] }
-    // service mode's do their one thing and leave the mode: from here there is no mode to leave
+    // Without the "mode main" that follows them in service mode.
     let service = config.commands("service").map { $0[0] }
     let settings = ["General", "Appearance", "Keybindings", "Apps", "Tips", "Advanced"].map { "settings \($0)" }
     var met = Set(["search", "mode service", "mode main"])
@@ -284,7 +281,7 @@ final class SearchPanel {
       return SearchItem(
         id: command, title: name, detail: words[0] == "snap" ? "Snap" : "", icon: placeIcon([command]), keys: keys(key),
         isCommand: true,
-        // by its plain name or as it is written in the config
+        // Match the title or the command itself.
         words: name.lowercased() == command ? name : "\(name) \(command)", command: command
       ) { manager.run(command, reply: manager.tell) }
     }
@@ -321,7 +318,6 @@ struct SearchView: View {
       }
     }
     .frame(width: 620, height: 420)
-    // the welcome's night blue, over a little of what is behind
     .background(navy.opacity(0.82))
     .background(.ultraThinMaterial)
     .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -345,7 +341,7 @@ struct SearchView: View {
       Text(item.title).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
       Spacer(minLength: 12)
       Text(item.detail).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary).lineLimit(1).fixedSize()
-      if item.isCommand {  // a column of its own, so what is beside it lines up
+      if item.isCommand {  // keep the column aligned
         Text(item.keys.joined()).font(.callout).foregroundStyle(on ? .white.opacity(0.8) : .secondary)
           .frame(minWidth: 56, alignment: .trailing)
       }
@@ -354,7 +350,7 @@ struct SearchView: View {
     .padding(.horizontal, 10)
     .frame(height: 36)
     .background {
-      if on {  // one highlight, which slides from row to row
+      if on {
         RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.accentColor).matchedGeometryEffect(id: "on", in: rows)
       }
     }

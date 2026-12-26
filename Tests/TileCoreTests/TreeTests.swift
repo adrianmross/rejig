@@ -52,7 +52,7 @@ final class TreeTests: XCTestCase {
     XCTAssertEqual(t.windows, [1, 9, 3])
     XCTAssertEqual(t.focused, 9)
     XCTAssertEqual(t.layout(in: area, gaps: Gaps())[9], was)
-    // one already here moves rather than being in twice
+    // A window that is already in the tree moves.
     t.replace(9, with: 1)
     XCTAssertEqual(t.windows, [1, 3])
   }
@@ -60,14 +60,13 @@ final class TreeTests: XCTestCase {
   func testWhichWindowIsTheNextTab() {
     let a = CGRect(x: 100, y: 100, width: 800, height: 600), b = CGRect(x: 900, y: 100, width: 800, height: 600)
     XCTAssertEqual(tabs([1: [a]], [2: a]), [1: 2])
-    // the tab bar came in and took some of the height
+    // The tab bar appeared and took some of the height.
     XCTAssertEqual(tabs([1: [a]], [2: CGRect(x: 100, y: 128, width: 800, height: 572)]), [1: 2])
-    // a new window, a step down and across; and one elsewhere
+    // Offset like a new window, and somewhere else entirely.
     XCTAssertEqual(tabs([1: [a]], [2: a.offsetBy(dx: 22, dy: 22)]), [:])
     XCTAssertEqual(tabs([1: [a]], [2: b]), [:])
-    // known at an old place and at where it was put since
+    // Matches any of the known frames.
     XCTAssertEqual(tabs([1: [a, b]], [2: b]), [1: 2])
-    // two at once, each to its own, and none to two
     XCTAssertEqual(tabs([1: [a], 2: [b]], [3: b, 4: a]), [1: 4, 2: 3])
     XCTAssertEqual(tabs([1: [a], 2: [a]], [3: a]), [1: 3])
   }

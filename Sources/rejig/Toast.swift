@@ -1,6 +1,6 @@
 import AppKit
 
-/// One line on screen for a moment: why a key did nothing.
+/// A short message on screen, such as why a command failed.
 enum Toast {
   private static var panel: NSPanel?
   private static var turn = 0
@@ -32,11 +32,10 @@ enum Toast {
     }
     p.alphaValue = 1
     p.orderFrontRegardless()
-    // VoiceOver reads it, since the panel never has focus
+    // The panel never has focus, so announce it to VoiceOver.
     NSAccessibility.post(
       element: NSApp as Any, notification: .announcementRequested,
       userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.high.rawValue])
-    // long enough to read, and longer for more words
     DispatchQueue.main.asyncAfter(deadline: .now() + 1.6 + Double(text.count) * 0.025) {
       guard turn == mine else { return }
       NSAnimationContext.runAnimationGroup {
