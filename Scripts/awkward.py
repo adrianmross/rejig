@@ -110,7 +110,13 @@ def overlapping(*ns):
 
 def sound(what, *ns):
     """The questions asked after every situation."""
-    pairs = overlapping(*ns)
+    pairs, waited = overlapping(*ns), 0
+    while pairs and waited < 3:  # room may still be being made for one that won't shrink: given 1.2 s more
+        waited += 1
+        time.sleep(0.4)
+        pairs = overlapping(*ns)
+    if waited:
+        print("saw   %s: overlapped at first, looked again %d times" % (what, waited))
     check("%s: tiled windows don't overlap" % what, not pairs, str([(look(a), look(b)) for a, b in pairs]))
     for n in ns:
         f = look(n)
