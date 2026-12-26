@@ -16,7 +16,7 @@
       "mode": "view"
     }
   ],
-  "dependencies": { "@raycast/api": "^1.100.0" },
+  "dependencies": { "@raycast/api": "^2.18.1" },
   "devDependencies": { "@types/node": "^22", "@types/react": "^19", "typescript": "^5.6" },
   "scripts": { "dev": "ray develop", "build": "ray build", "check": "tsc --noEmit" }
 }
