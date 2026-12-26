@@ -31,7 +31,7 @@ The two `lens` commands need Playwright; `assets/agent.mp4` is not in git.
 - `sound.py`: the effects and the recorded keys on the same times, over one of two
   scores: `score_plucks.py` (plucked strings and sung syllables) or
   `score_beat.py` (drums and keys, the first one), both played on `synth.py`.
-  `python3 sound.py film.wav plucks && ffmpeg -i film.wav -af volume=-1.5dB -b:a 256k assets/film.m4a`
+  `python3 sound.py film.wav plucks && ffmpeg -i film.wav -af volume=-1.5dB,lowpass=18000 -b:a 256k assets/film.m4a`
 - `switches/`: the Cherry MX Brown recordings, one press and one release for each
   key, from [Mechvibes](https://github.com/hainguyents13/mechvibes) (MIT)
 
