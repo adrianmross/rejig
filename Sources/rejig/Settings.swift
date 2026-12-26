@@ -2,9 +2,8 @@ import ServiceManagement
 import SwiftUI
 import TileCore
 
-/// Tabs that fit the window to the page, as Safari's and Mail's settings do.
+/// Resizes the window to fit the selected tab.
 private final class Tabs: NSTabViewController {
-  /// General is short; the rest scroll.
   static func height(_ tab: String?) -> CGFloat { tab == "General" ? 500 : 600 }
 
   override func tabView(_ tabView: NSTabView, didSelect item: NSTabViewItem?) {
@@ -12,20 +11,18 @@ private final class Tabs: NSTabViewController {
     guard let w = view.window, w.isVisible else { return }
     var f = w.frame
     let more = Tabs.height(item?.label) - w.contentLayoutRect.height
-    f.origin.y -= more  // the top edge stays where it is
+    f.origin.y -= more  // keep the top edge in place
     f.size.height += more
     w.setFrame(f, display: true, animate: true)
   }
 }
 
-/// A window over the same config.json: each control writes only the key it
-/// changes and reloads, so the file stays hand-editable.
+/// Edits config.json. Each control writes only its own key, so the file stays hand-editable.
 final class Settings {
   private var window: NSWindow?
 
   func show(_ tab: String = "General") {
     window?.close()
-    // toolbar tabs, the way macOS's own settings windows have them
     let tabs = Tabs()
     tabs.tabStyle = .toolbar
     let names = [
@@ -36,8 +33,8 @@ final class Settings {
       let host =
         name == "Tips"
         ? NSHostingController(rootView: AnyView(TipsView())) : NSHostingController(rootView: AnyView(SettingsView(tab: name)))
-      host.title = name  // the window takes the selected tab's title
-      host.sizingOptions = []  // the window sets the size; otherwise it opens smaller than the form and crops it
+      host.title = name
+      host.sizingOptions = []  // otherwise the window opens too small for the form
       let item = NSTabViewItem(viewController: host)
       item.label = name
       item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: name)
@@ -45,7 +42,7 @@ final class Settings {
     }
     tabs.selectedTabViewItemIndex = names.firstIndex { $0.0 == tab } ?? 0
     let w = NSWindow(contentViewController: tabs)
-    // resizable in height, for the long list of keys; that is also what makes it a window the focus keys reach
+    // Resizing also makes focus commands treat it as a regular window.
     w.styleMask = [.titled, .closable, .resizable]
     w.setContentSize(NSSize(width: 560, height: Tabs.height(names[tabs.selectedTabViewItemIndex].0)))
     w.contentMinSize = NSSize(width: 560, height: 400)
@@ -68,24 +65,24 @@ private let builtIn = [("macos", "macOS  ⌃⌥ arrows"), ("vim", "Vim  ⌥ h j 
 private struct SettingsView: View {
   let tab: String
   @State private var config = Config.load().0
-  @State private var recording: String?  // the row waiting for a key press
+  @State private var recording: String?  // id of the row being recorded
   @State private var monitor: Any?
-  @State private var clash: Clash?  // the keys just pressed already do something else
+  @State private var clash: Clash?
 
-  /// A new shortcut waiting for a yes.
+  /// A new shortcut that is already in use.
   private struct Clash {
     let keys: String
     let mode: String
     let cmds: [String]
-    let taken: [String]  // the commands that would lose it
+    let taken: [String]  // commands that would lose the shortcut
   }
   @State private var wasPaused = false
-  @State private var linked: Bool?  // edge gaps change together; nil until touched: linked when they are equal
-  @State private var display = ""  // whose gaps are being set: "" for every display's
-  @State private var wanted: [String] = []  // app keys being added, not given their keys yet
+  @State private var linked: Bool?  // edit all edges together; nil = only if they are equal
+  @State private var display = ""  // display being edited, "" for all
+  @State private var wanted: [String] = []  // app keys added but not bound yet
   @State private var titlePattern = ""
   @State private var presetName = ""
-  @State private var query = ""  // narrows the list of shortcuts
+  @State private var query = ""
   @State private var login = SMAppService.mainApp.status == .enabled
 
   var body: some View {
@@ -110,13 +107,12 @@ private struct SettingsView: View {
     } message: { c in
       Text("It does “\(title(c.taken))”. Use it for “\(title(c.cmds))” instead, and that is left without a shortcut.")
     }
-    // closing the window is no disappearance, and would leave a recording on and every key paused
+    // onDisappear isn't called when the window closes, which would leave Rejig paused.
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in stop() }
   }
 
   // MARK: General
 
-  /// What most people come for. The rest is in Advanced.
   @ViewBuilder private var general: some View {
     Section {
       Toggle(isOn: setting("menuBarShown", config.menuBarShown)) {
@@ -220,7 +216,6 @@ private struct SettingsView: View {
       Picker(selection: setting("launcher", config.launcher)) {
         Text("⌘Space").tag("cmd-space")
         Text("⌥Space").tag("alt-space")
-        // any other keys, from the file
         if !["cmd-space", "alt-space", "none"].contains(config.launcher) { Text(glyphs(config.launcher)).tag(config.launcher) }
         Text("None").tag("none")
       } label: {
@@ -260,7 +255,7 @@ private struct SettingsView: View {
         Button("Import…") {
           let panel = NSOpenPanel()
           panel.allowedContentTypes = [.json]
-          // only a file that reads as a config; the one it replaces is kept beside it
+          // Only import valid configs, and back up the current one.
           guard panel.runModal() == .OK, let from = panel.url, let data = try? Data(contentsOf: from),
             (try? Config.decode(data)) != nil
           else { return NSSound.beep() }
@@ -315,7 +310,7 @@ private struct SettingsView: View {
       Stepper(
         gaps.solo > 0 ? "A window alone gets at most: \(Int(gaps.solo))" : "A window alone gets at most: the whole width",
         value: solo, in: 0...6000, step: 100)
-      // ponytail: 8 is macOS's tiled-window margin from memory, not measured
+      // A guess at macOS's own tiling margin.
       Button("Match macOS Spacing") {
         linked = nil
         setGaps(["inner": 8, "top": 8, "left": 8, "bottom": 8, "right": 8])
@@ -343,13 +338,12 @@ private struct SettingsView: View {
     }
   }
 
-  /// The displays there are, and any with gaps of its own that is not connected.
+  /// Connected displays, plus others that have their own gaps.
   private var displays: [String] {
     let here = NSScreen.screens.map(\.localizedName).filter { $0 != AgentScreen.name }
     return Array(Set(here)).sorted() + config.displayGaps.keys.filter { !here.contains($0) }.sorted()
   }
 
-  /// The gaps being set: every display's, or one's.
   private var gaps: Gaps { display.isEmpty ? config.gaps : config.gaps(on: display) }
 
   private func setGaps(_ to: [String: CGFloat]?) {
@@ -361,26 +355,25 @@ private struct SettingsView: View {
     }
   }
 
-  /// One gap, or several that change together, for the display being set.
+  /// Binds one gap, or several that change together.
   private func gap(_ names: [String], _ value: CGFloat) -> Binding<CGFloat> {
     guard !display.isEmpty else { return nested("gaps", names, value) }
     return Binding(
       get: { value },
       set: { new in
-        // an entry of the display's whole name says more than any that already fits it: it takes those over
+        // A new entry overrides less specific ones, so copy their values.
         let was = config.displayGaps.filter { display.range(of: $0.key, options: .caseInsensitive) != nil }
           .max { $0.key.count < $1.key.count }?.value ?? [:]
         setGaps(was.merging(names.map { ($0, new) }) { $1 })
       })
   }
 
-  /// From the whole width straight to one a window can be used at, and back.
+  /// Jumps from 0 to a usable width.
   private var solo: Binding<CGFloat> {
     let now = gaps.solo, to = gap(["solo"], now), least: CGFloat = 800
     return Binding(get: { now }, set: { to.wrappedValue = $0 >= least ? $0 : $0 > now ? least : 0 })
   }
 
-  /// The four edge gaps: one number while the lock is closed, four while it is open.
   @ViewBuilder private var edges: some View {
     let g = gaps
     let isLinked = linked ?? (g.top == g.left && g.left == g.bottom && g.bottom == g.right)
@@ -434,7 +427,6 @@ private struct SettingsView: View {
     if wanted.isEmpty { everyShortcut } else { shortcuts(wanted) }
   }
 
-  /// The shortcuts that match, best first, in one list whatever their group or mode.
   @ViewBuilder private func shortcuts(_ wanted: FuzzyQuery) -> some View {
     let all = ["main", "service"].flatMap { mode in
       config.commands(mode).map { (id: "\(mode)/\($0)", mode: mode, cmds: $0) }
@@ -517,7 +509,7 @@ private struct SettingsView: View {
   private func record(_ id: String, _ mode: String, _ cmds: [String]) {
     stop()
     recording = id
-    // paused, so a combination that is already a hotkey reaches this window
+    // Pause, so that existing hotkeys reach this window.
     wasPaused = manager.paused
     manager.recording = true
     manager.paused = true
@@ -526,7 +518,7 @@ private struct SettingsView: View {
       if e.keyCode == 53 { return nil }
       let mods = [(NSEvent.ModifierFlags.control, "ctrl"), (.option, "alt"), (.shift, "shift"), (.command, "cmd")]
         .filter { e.modifierFlags.contains($0.0) }.map(\.1)
-      // a bare key in main mode would be taken from every app
+      // A bare key would be taken from every app.
       guard let name = Hotkeys.keys.first(where: { $0.value == Int(e.keyCode) })?.key,
         mode != "main" || !mods.isEmpty
       else {
@@ -543,7 +535,7 @@ private struct SettingsView: View {
     }
   }
 
-  /// Gives a command its keys, and takes them from whatever had them, however they were written.
+  /// Binds a shortcut and removes it from any other command.
   private func bind(_ new: String, _ mode: String, _ cmds: [String]) {
     save { json in
       var modes = json["modes"] as? [String: [String: [String]]] ?? [:]
@@ -688,7 +680,7 @@ private struct SettingsView: View {
     Binding(get: { value }, set: { new in save { $0[name] = new } })
   }
 
-  /// One value written to several keys of a group, e.g. all four edge gaps.
+  /// Writes one value to several keys of a group.
   private func nested<T>(_ group: String, _ names: [String], _ value: T) -> Binding<T> {
     Binding(
       get: { value },
@@ -720,7 +712,6 @@ private struct SettingsView: View {
   }
 }
 
-/// Two little windows drawn in one of the three styles.
 private struct StyleThumb: View {
   let style: String
   let colour: Color
@@ -740,8 +731,7 @@ private struct StyleThumb: View {
   private var pane: some View { RoundedRectangle(cornerRadius: 4).fill(Color.gray.opacity(0.45)) }
 }
 
-/// One display with two tiled windows. Each space being set is shaded and
-/// outlined in blue, the way a layout inspector shows padding, with its value on it.
+/// A diagram of the gaps, with the size on each.
 private struct Blueprint: View {
   let gaps: Gaps
   let border: CGFloat
@@ -752,14 +742,14 @@ private struct Blueprint: View {
   var body: some View {
     Canvas { ctx, size in
       let blue = Color(red: 0.2, green: 0.55, blue: 1)
-      func px(_ gap: CGFloat) -> CGFloat { 12 + min(gap, 60) * 0.7 }  // larger than life, and never too thin to see
+      func px(_ gap: CGFloat) -> CGFloat { 12 + min(gap, 60) * 0.7 }  // exaggerated for visibility
       let h = size.height - 8, w = min(size.width - 8, h * 1.75)
       let screen = CGRect(x: (size.width - w) / 2, y: 4, width: w, height: h)
       let outline = Path(roundedRect: screen, cornerRadius: 9)
       ctx.fill(outline, with: .color(.black.opacity(0.35)))
       ctx.stroke(outline, with: .color(.secondary.opacity(0.6)), lineWidth: 1)
       ctx.clip(to: outline)
-      let bar: CGFloat = 9  // the menu bar
+      let bar: CGFloat = 9  // menu bar
       ctx.fill(Path(CGRect(x: screen.minX, y: screen.minY, width: w, height: bar)), with: .color(.white.opacity(0.12)))
 
       let work = CGRect(x: screen.minX, y: screen.minY + bar, width: w, height: h - bar)
@@ -824,7 +814,7 @@ private func category(_ cmds: [String]) -> String {
 }
 
 extension Config {
-  /// Commands worth offering that no preset gives a key.
+  /// Commands without a default key.
   static let unbound =
     [
       "almost-maximize", "maximize-height", "maximize-width", "reasonable-size", "left-half", "right-half", "top-half",
@@ -832,7 +822,7 @@ extension Config {
       "top-right-sixth", "bottom-left-sixth", "bottom-center-sixth", "bottom-right-sixth",
     ].map { "snap \($0)" } + ["stack next", "stack prev", "minimize", "pause", "focus recent", "balance"]
 
-  /// Every command any preset or the file binds in a mode, including ones left without a key.
+  /// All commands bound by a preset or the file, plus `unbound`.
   func commands(_ mode: String) -> [[String]] {
     let tables = [Config.defaultModes("macos"), Config.defaultModes(keys, presets), modes]
     let all = tables.flatMap { Array(($0[mode] ?? [:]).values) } + (mode == "main" ? Config.unbound.map { [$0] } : [])
@@ -845,7 +835,7 @@ extension Config {
   }
 }
 
-/// A command in plain words, e.g. "move-node-to-workspace 3" -> "Move window to workspace 3".
+/// "move-node-to-workspace 3" -> "Move window to workspace 3"
 func title(_ cmds: [String]) -> String {
   let a = cmds[0].split(separator: " ").map(String.init)
   let last = a.last ?? ""
@@ -899,10 +889,10 @@ func title(_ cmds: [String]) -> String {
 /// "ctrl-alt-left" -> "⌃⌥←"
 private func glyphs(_ binding: String?) -> String { binding == nil ? "—" : keys(binding).joined() }
 
-/// Service mode's key, drawn as one symbol wherever a key is pressed after it.
+/// Shown before keys that need service mode.
 let serviceGlyph = "✦"
 
-/// "ctrl-alt-left" -> ["⌃", "⌥", "←"], one entry per key
+/// "ctrl-alt-left" -> ["⌃", "⌥", "←"]
 func keys(_ binding: String?) -> [String] {
   let g = [
     "ctrl": "⌃", "alt": "⌥", "shift": "⇧", "cmd": "⌘", "left": "←", "right": "→", "up": "↑", "down": "↓",
@@ -911,18 +901,17 @@ func keys(_ binding: String?) -> [String] {
     "leftSquareBracket": "[", "rightSquareBracket": "]",
   ]
   guard let binding else { return [] }
-  // modifiers in the order macOS writes them
+  // macOS's standard modifier order.
   let parts = binding.split(separator: "-").map(String.init)
   let mods = ["ctrl", "alt", "shift", "cmd"].filter(parts.dropLast().contains)
   return (mods + [parts.last ?? ""]).map { p in
-    // letters and signs as the keyboard in use has them: Y and Z trade places on a German one
+    // Use the current keyboard's labels, since QWERTZ swaps Y and Z.
     mods.contains(p) ? g[p]! : Hotkeys.mark(p) ?? g[p] ?? p.uppercased()
   }
 }
 
-/// A little display showing what a command does to the window: where a snap puts it, which side a
-/// move takes it, the empty half a split leaves. Drawn from the same sums the snap uses. Nil for a
-/// command with nothing to picture.
+/// A small diagram of what a command does, drawn with the same geometry as the real snap. Nil if there's
+/// nothing to show.
 func placeIcon(_ cmds: [String]) -> NSImage? {
   let a = cmds[0].split(separator: " ").map(String.init)
   let name = a.last ?? ""
@@ -935,7 +924,7 @@ func placeIcon(_ cmds: [String]) -> NSImage? {
   }
   let side = ["left": "left", "right": "right", "up": "top", "down": "bottom"]
   let across = ["left": "right", "right": "left", "top": "bottom", "bottom": "top"]
-  // the window itself solid, its neighbours faint, a place waiting to be filled only outlined
+  // The window, its neighbours, and empty space to be filled.
   var solid: [CGRect] = [], faint: [CGRect] = [], empty: [CGRect] = [], lines: [(CGPoint, CGPoint)] = []
   switch a[0] {
   case "attend": return NSImage(systemSymbolName: "bell.badge", accessibilityDescription: nil)
@@ -955,7 +944,6 @@ func placeIcon(_ cmds: [String]) -> NSImage? {
     guard let s = side[name], let o = across[s] else { return nil }
     (solid, empty) = ([at("\(o)-half")], [at("\(s)-half").insetBy(dx: 0.5, dy: 0.5)])
   case "join-with":
-    // the two of them sharing that side, one above the other or side by side
     guard let s = side[name], let o = across[s] else { return nil }
     let pair = s == "left" || s == "right" ? ["top-\(s)", "bottom-\(s)"] : ["\(s)-left", "\(s)-right"]
     (solid, faint) = (pair.map(at), [at("\(o)-half")])

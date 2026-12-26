@@ -32,7 +32,7 @@ final class ConfigTests: XCTestCase {
     XCTAssertTrue(try config(#"{"searchPanel": false, "launcher": "alt-space"}"#).searches)
     XCTAssertFalse(try config(#"{"searchPanel": false, "launcher": "none"}"#).searches)
     XCTAssertTrue(try config(#"{"launcher": "none"}"#).searches)
-    // search's own key, however it is written
+    // The search key itself, with its modifiers in another order.
     XCTAssertFalse(try config(#"{"searchPanel": false, "launcher": "alt-ctrl-p"}"#).searches)
   }
 
@@ -88,7 +88,7 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(c.modes["main"]?["alt-enter"], ["fullscreen"])
     XCTAssertEqual(c.modes["main"]?["alt-tab"], [])
     XCTAssertEqual(c.modes["main"]?["alt-h"], ["focus left"])
-    // the arrows are free in this preset, so they take the halves
+    // This preset doesn't use Control-Option-arrows for focus.
     XCTAssertEqual(c.modes["main"]?["ctrl-alt-left"], ["snap left-half"])
   }
 
@@ -101,7 +101,7 @@ final class ConfigTests: XCTestCase {
   func testOtherWindowsAreOutlinedOnlyWhenAskedFor() throws {
     XCTAssertFalse(try config("{}").border.others)
     XCTAssertFalse(try config(##"{"border": {"active": "#FFFFFF"}}"##).border.others)
-    // a colour chosen before there was a switch
+    // Older config without `others`.
     XCTAssertTrue(try config(##"{"border": {"inactive": "#494D64"}}"##).border.others)
     XCTAssertFalse(try config(##"{"border": {"inactive": "#494D64", "others": false}}"##).border.others)
   }
@@ -145,19 +145,18 @@ final class ConfigTests: XCTestCase {
     XCTAssertThrowsError(try config(#"{"pace": "#)) { XCTAssertFalse(Config.reason($0).isEmpty) }
   }
 
-  /// On a German keyboard these are how brackets, braces and the bar are typed.
+  /// German layout: these type brackets, braces and the bar.
   func testKeysThatTypeCodeAreLeftToTheKeyboard() {
     let german: Set = ["alt-5", "alt-6", "alt-7", "alt-8", "alt-9", "alt-l", "alt-shift-7"]
     for preset in ["macos", "vim"] {
       let main = Config.defaultModes(preset, types: german.contains)["main"]!
       for key in german { XCTAssertNil(main[key], "\(preset) \(key)") }
-      // all nine together, not five here and four there
+      // All nine move together.
       for n in 1...9 {
         XCTAssertEqual(main["ctrl-alt-\(n)"], ["workspace \(n)"], preset)
         XCTAssertEqual(main["ctrl-alt-shift-\(n)"], ["move-node-to-workspace \(n)"], preset)
       }
       XCTAssertEqual(main["alt-d"], ["split right"])
-      // nothing lost on the way
       let before = Config.defaultModes(preset, types: { _ in false })["main"]!
       XCTAssertEqual(Set(main.values), Set(before.values))
     }

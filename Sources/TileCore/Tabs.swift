@@ -1,9 +1,8 @@
 import CoreGraphics
 
-/// macOS makes each tab of a tabbed window a window of its own, with only the chosen one showing: choosing
-/// another, opening one or closing one is one window going and another coming in the same place. Given an app's
-/// windows that have `gone` (each may be known at several places: where it was put, where it was last seen) and
-/// those that `came`, which took over from which.
+/// Matches windows that disappeared with ones that appeared in the same place. macOS makes each tab a
+/// separate window and shows only the selected one, so this is what a tab change looks like. A window in
+/// `gone` can have several known frames.
 public func tabs(_ gone: [Int: [CGRect]], _ came: [Int: CGRect]) -> [Int: Int] {
   var out: [Int: Int] = [:], left = came
   for (old, places) in gone.sorted(by: { $0.key < $1.key }) {
@@ -15,8 +14,8 @@ public func tabs(_ gone: [Int: [CGRect]], _ came: [Int: CGRect]) -> [Int: Int] {
   return out
 }
 
-/// How far from the same place; nil for another place. The tab bar coming or going can move the top or bottom edge,
-/// never the sides: a new window opened a step down and across from the last is not a tab.
+/// Distance between two frames, or nil if they aren't the same window. The tab bar can change the height but
+/// never the sides, unlike a new window that opens offset from the last.
 private func apart(_ a: CGRect, _ b: CGRect) -> CGFloat? {
   let across = max(abs(a.minX - b.minX), abs(a.width - b.width))
   let down = max(abs(a.minY - b.minY), abs(a.height - b.height))

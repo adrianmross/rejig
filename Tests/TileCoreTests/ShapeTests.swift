@@ -7,7 +7,7 @@ import XCTest
 final class ShapeTests: XCTestCase {
   private let area = CGRect(x: 0, y: 0, width: 1200, height: 800)
 
-  /// Three windows, the last two stacked, the first made wider.
+  /// [1 | (2 over 3)], with 1 wider
   private func tree() -> Tree {
     let t = Tree(orientation: .h)
     [1, 2].forEach(t.insert)
@@ -19,7 +19,7 @@ final class ShapeTests: XCTestCase {
 
   func testALayoutComesBackAsItWas() throws {
     let old = tree()
-    // written down and read again, with other ids for the same windows
+    // Round trip with new ids for the same windows.
     let data = try JSONEncoder().encode(old.shape { $0 + 100 })
     let shape = try JSONDecoder().decode(Shape.self, from: data)
     XCTAssertEqual(shape.windows, [101, 102, 103])

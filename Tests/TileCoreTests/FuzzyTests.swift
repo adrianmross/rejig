@@ -27,7 +27,7 @@ final class FuzzyTests: XCTestCase {
   }
 
   func testTheBestPlacementIsFoundNotTheFirst() {
-    // the first "m" and "a" are scattered; "Mail" at the end is what was meant
+    // Should match "Mail" rather than the scattered "m" and "a" before it.
     let text = Searchable("my calendar Mail")
     XCTAssertGreaterThan(FuzzyQuery("mail").score(text)!, FuzzyQuery("mail").score(Searchable("my calendar il"))!)
   }
@@ -49,7 +49,7 @@ final class FuzzyTests: XCTestCase {
     XCTAssertEqual(rank("a", ["", "a"]), ["a"])
   }
 
-  /// 500 long titles, far more than anyone has open: about 3 ms optimised, 65 ms in a debug build.
+  /// About 3 ms optimised, 65 ms in a debug build.
   func testSpeed() {
     let titles = (0..<500).map { Searchable("Safari Issue \($0): the window manager forgets where a window was · GitHub") }
     let query = FuzzyQuery("gh window forg")

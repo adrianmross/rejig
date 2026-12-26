@@ -1,13 +1,12 @@
 import AppKit
 import Sparkle
 
-// `rejig focus left`: hand a command to the running app over its socket, like
-// the `rex` CLI, and wait for the answer: output on stdout, or the reason on
-// stderr and exit 1.
+// Command-line use: send the command to the running app and print its reply. Errors go to stderr, with exit
+// status 1.
 if CommandLine.arguments.count > 1 {
   let words = Array(CommandLine.arguments.dropFirst())
-  // "rejig snap --help" explains the command; it must never run it
-  let whole = words[0].split(separator: " ").map(String.init) + words.dropFirst()  // the first may be all of it, in quotes
+  // `rejig snap --help` explains the command and must not run it.
+  let whole = words[0].split(separator: " ").map(String.init) + words.dropFirst()  // allows the whole command in quotes
   if whole.dropFirst().contains(where: { $0 == "--help" || $0 == "-h" }) {
     print(help(whole[0]))
     exit(0)
@@ -30,7 +29,7 @@ if CommandLine.arguments.count > 1 {
     fputs("usage: rejig skill show|install\n", stderr)
     exit(1)
   case "skill" where words.last == "install":
-    // where Claude Code looks for a user's skills
+    // Claude Code's directory for user skills
     let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/skills/rejig")
     do {
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -43,8 +42,8 @@ if CommandLine.arguments.count > 1 {
   case "skill":
     print(skill)
   default:
-    // a command is words with spaces between: one inside an argument ("--by 'my agent'") goes as a no-break space
-    // but not in the first, which may be a whole command in quotes
+    // Commands are split on spaces, so spaces inside an argument are sent as no-break spaces. The first word
+    // may be a whole quoted command and is left as is.
     let rest = words.dropFirst().map { $0.replacingOccurrences(of: " ", with: "\u{A0}") }
     Socket.call(([words[0]] + rest).joined(separator: " "))
   }
@@ -53,10 +52,10 @@ if CommandLine.arguments.count > 1 {
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-  private var summoned = false  // shown for its menu alone, being off in Settings
-  private var opened = false  // the menu has opened since it was last asked to
-  private var drawn = ""  // the readout as last drawn, so an unchanged one isn't redrawn
-  private var boxed: CGFloat = 0  // the focused number's square: 0 none (the window floats), 1 filled (tiled)
+  private var summoned = false  // temporarily visible because its menu was opened
+  private var opened = false  // the menu has opened since `openMenu`
+  private var drawn = ""  // what the item currently shows, to skip redundant redraws
+  private var boxed: CGFloat = 0  // how filled the focused number's square is, 0 (floating) to 1 (tiled)
   private var boxTo: CGFloat = 0
   private var boxTimer: Timer?
   private lazy var onboarding = Onboarding(manager.spaces, granted: { manager.start() }) { [unowned self] in
@@ -106,36 +105,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     Intents.items = { [unowned self] in self.search.items() }
     Intents.commands = { [unowned self] in self.search.commands() }
-    RejigShortcuts.updateAppShortcutParameters()  // the phrase that names a command has to be told which there are
+    RejigShortcuts.updateAppShortcutParameters()  // refresh the commands Siri knows
     refresh()
     spotlight.refresh()
     rex.listen(manager.config.rex)
     onboarding.check()
-    // once the start is over: the panel's first drawing is slow, and would be seen in place of its way up
+    // Pre-render the search panel after launch, since its first draw is slow.
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [unowned self] in self.search.warm() }
     let failure = server.start { [unowned self] command, caller, reply in
-      // "settings", or "settings Keybindings" to open on a tab; "welcome" replays
-      // the first-run welcome; "onboarding" shows its setup step
+      // Commands that need the app delegate are handled here, the rest in `Manager.run`.
       if let why = Grammar.fault(command) { return reply(false, why) }
       let words = command.split(separator: " ").map(String.init)
       switch words.first {
       case "welcome":
-        // "welcome play" opens it at one step
         let steps: [String: Onboarding.Step] = ["setup": .setup, "keys": .keys, "play": .play, "done": .done, "deep": .deep]
         self.onboarding.show(words.count > 1 ? steps[words[1]] ?? .hello : .hello)
-        if words.last == "presets" {  // the keys step, with its full list open
+        if words.last == "presets" {  // the keys step with all presets listed
           self.onboarding.show(.keys)
           self.onboarding.allPresets = true
         }
       case "onboarding": self.onboarding.show()
       case "tip":
-        // "tip snap" plays that tip; "tip" alone lists them
+        // Without a name, lists the tips.
         guard words.count > 1 else { return reply(true, Tips.all.map(\.id).joined(separator: "\n")) }
         guard let tip = Tips.all.first(where: { $0.id == words[1] }) else { return reply(false, "no tip \(words[1])") }
         Tips.start(tip)
       case "practice":
-        // a spare window to try things on; prints its window number. "--agent-screen" opens it there,
-        // "--tile" puts it in the layout, "close" closes them all
+        // Opens a practice window and prints its number.
         if words.last == "close" {
           self.onboarding.endPractice()
           break
@@ -154,21 +150,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             manager.run("layout floating tiling --window-id \(number)") { ok, out in reply(ok, ok ? "\(number)" : out) }
           }
           DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-            // macOS opens an app's new window on the display in use, wherever it was asked for: moved after
+            // macOS opens new windows on the active display, so move it afterwards.
             guard away, let area = manager.agentScreen.screen?.axFrame else { return tile() }
-            // each a step further in, so no two share a frame, which is how windows are told apart
+            // Offset each one, because windows can be matched by frame.
             let step = (Int(w.title.split(separator: " ").last ?? "1") ?? 1) * 40
             manager.run(
               "move --frame \(Int(area.minX) + 40 + step),\(Int(area.minY) + 40 + step),460,300 --window-id \(number)"
             ) { ok, out in
-              // the window server's own record of the frame trails the move by a moment
+              // The window server's frame lags behind the move.
               ok ? DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: tile) : reply(false, out)
             }
           }
         }
         return open(10)
       case "items":
-        // what the search panel lists, for a launcher to list itself
         if manager.locked { return reply(false, "the screen is locked: windows can't be found until it is unlocked") }
         return reply(true, manager.json(self.search.items().compactMap(\.offer)))
       case "menu": self.openMenu()
@@ -179,7 +174,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     if let failure { manager.note("the command socket could not be opened: \(failure)") }
 
-    // `kill -USR1` writes the same report the menu copies, for use from a terminal
+    // `kill -USR1` writes the diagnostics to a file.
     Darwin.signal(SIGUSR1, SIG_IGN)
     let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
     source.setEventHandler { [unowned self] in
@@ -189,26 +184,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     signal = source
   }
 
-  /// One of ours chosen in Spotlight.
+  /// Opens a command file from Spotlight.
   func application(_: NSApplication, open files: [URL]) {
     guard let command = files.lazy.compactMap({ Spotlight.command($0) }).first else { return }
-    // Spotlight brought Rejig forward to say so: the window that was in use gets the keyboard back,
-    // and the command, which is about that window, runs once it has it
+    // Spotlight activated Rejig. Refocus the previous window, since the command applies to it.
     if let id = manager.frontmostKnown() { manager.activate(id) }
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { manager.run(command, reply: manager.tell) }
   }
 
-  /// Rejig chosen in a launcher, or opened from the Finder, while it runs: its menu, as from the menu bar.
+  /// Launching Rejig again opens its menu.
   func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
     openMenu()
     return false
   }
 
   private func openMenu() {
-    // being opened brought Rejig forward: the menu is about the window that was in use, which gets the keyboard back
+    // The menu refers to the window that was in use, so refocus it.
     if NSApp.isActive, let id = manager.frontmostKnown() { manager.activate(id) }
-    // by a timer: the menu is open for as long as this runs, and from a block of the main queue no other would run meanwhile
-    // out of the menu bar, the item comes back for as long as its menu is open, and needs a moment to find its place
+    // Use a timer, because performClick blocks while the menu is open and would stall the main queue. If the
+    // menu bar item is hidden, show it temporarily.
     summoned = !manager.config.menuBarShown
     opened = false
     refresh()
@@ -217,12 +211,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       guard summoned else { return }
       summoned = false
       refresh()
-      // no room for it, or macOS keeps it out: never leave someone with no way in
+      // No room in the menu bar, so open Settings instead.
       if !opened { settings.show() }
     }
   }
 
-  /// A menu nobody sees: what gives Settings Command-W, and its fields copy and paste.
+  /// Never shown. Provides Command-W and the editing shortcuts in Settings.
   private func standardKeys() -> NSMenu {
     let keys = NSMenu(), main = NSMenu(), holder = NSMenuItem()
     keys.addItem(withTitle: "Close", action: #selector(NSWindow.performClose), keyEquivalent: "w")
@@ -241,19 +235,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     rex.listen(false)
   }
 
-  /// Draws the menu bar item, if it reads differently. `asking` off keeps what was last heard of the
-  /// focused window: an animation's frames must not each wait on its app.
+  /// Updates the menu bar item. With `asking` false it reuses the last known tiled state, so that animation
+  /// frames don't query the app.
   private func refresh(asking: Bool = true) {
     let visible = manager.config.menuBarShown || summoned
     if item.isVisible != visible { item.isVisible = visible }
     guard visible else { return }
-    // each display's workspace, left to right, the focused display starred: "3|2*|5"
+    // Workspace per display from left to right, with the focused one starred: "3|2*|5".
     let spaces = manager.spaces
-    // the agent screen has no monitor to be at: it is not in the readout
     let screens = NSScreen.screens.filter { $0.localizedName != AgentScreen.name }.sorted { $0.frame.minX < $1.frame.minX }
     let focused = manager.lastScreen ?? screens.first
     let c = manager.config
-    // a switch, not nested ternaries: Swift 6.3 gives up type-checking those in reasonable time
+    // Swift 6.3 can't type-check this as nested ternaries in reasonable time.
     func shown(_ s: NSScreen) -> String { spaces.shown[s].map(String.init) ?? "?" }
     let numbers: String
     switch c.menuBar {
@@ -267,7 +260,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     let mode = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? serviceGlyph : manager.mode
     let state = [manager.calling, mode].filter { !$0.isEmpty }.joined(separator: " ")
-    // the focused display's number is cut out of a filled square while its window is tiled, plain while it floats
     if c.menuBarTiled, !numbers.isEmpty {
       let to: CGFloat = asking ? (manager.focusedTiled == true ? 1 : 0) : boxTo
       if to != boxTo {
@@ -286,10 +278,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       }
       return
     }
-    // a template glyph, so it follows the menu bar's colour like every other item
-    // only when it reads differently: every change redraws the item, and a redraw mid-drag makes it stutter
+    // Only when it changed: redrawing during a drag stutters.
     let (icon, title) = (c.menuBarIcon || numbers.isEmpty, [numbers, state].filter { !$0.isEmpty }.joined(separator: " "))
-    // a space between the mark and the numbers, as between any menu bar icon and its text
     let shown = icon && !title.isEmpty ? " " + title : title
     let key = "\(icon) \(shown)"
     if key != drawn {
@@ -300,7 +290,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  /// Eases the box's fill in or out over a fifth of a second, redrawing the readout each frame.
   private func animateBox() {
     boxTimer?.invalidate()
     let from = boxed, start = Date()
@@ -313,14 +302,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  /// The readout as one template image: the mark if wanted, each display's number, the focused
-  /// one cut out of a filled square that fades in as `box` goes to 1 (tiled), then the mode.
+  /// Draws the menu bar item as a template image: icon, workspace numbers, mode. The focused number is cut
+  /// out of a square with opacity `box`.
   private func readout(_ parts: [String], focus: Int, box: CGFloat, mark: Bool, tail: String) -> NSImage {
     let font = NSFont.menuBarFont(ofSize: 0)
     let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.black]
     let sep = parts.count > 1 ? "|" : ""
     let pad: CGFloat = 4
-    let side: CGFloat = 16  // the fill: one square whatever the number, two digits included
+    let side: CGFloat = 16  // same size for one and two digits
     let widths = parts.enumerated().map { i, p in
       max((p as NSString).size(withAttributes: attrs).width + pad * 2, i == focus ? side + 2 : 0)
     }
@@ -339,7 +328,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let size = (part as NSString).size(withAttributes: attrs)
         let cell = CGRect(x: x, y: 0, width: widths[i], height: h)
         if i == focus {
-          // a filled square, the number cut out of it, while the window is tiled; nothing while it floats
           let path = NSBezierPath(
             roundedRect: CGRect(x: cell.midX - side / 2, y: (h - side) / 2, width: side, height: side), xRadius: 4, yRadius: 4)
           NSColor.black.withAlphaComponent(box).setFill()
@@ -373,7 +361,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
-    // `key` is a binding in the config's spelling, e.g. "cmd-q" or "ctrl-alt-t"
+    // `key` uses the config's syntax, such as "cmd-q".
     @discardableResult
     func add(_ title: String, _ action: Selector?, on: Bool = false, key: String? = nil, to menu: NSMenu = menu) -> NSMenuItem {
       let i = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
@@ -414,7 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tiled ? "Float This Window" : "Tile This Window", #selector(floating),
         key: main.first { $0.value == ["layout floating tiling"] }?.key)
     }
-    // a submenu of commands, each with a picture of what it does and its key; a nil is a dividing line
+    // nil in `list` adds a separator.
     func submenu(_ name: String, _ list: [String?], keys table: [String: [String]], note: String? = nil) {
       let sub = NSMenu()
       if let note { add(note, nil, to: sub) }
@@ -447,7 +435,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             "layout tiles horizontal vertical", "layout accordion horizontal vertical", nil, "resize smart +50",
             "resize smart -50", "fullscreen",
           ], keys: main)
-        // joining is a key pressed in service mode: say how to get there
+        // These shortcuts only work in service mode, so show how to get there.
         let service = main.first { $0.value == ["mode service"] }?.key
         submenu(
           "Join With", ["join-with left", "join-with right", "join-with up", "join-with down"],
@@ -455,7 +443,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       }
     }
     add("Pause", #selector(pause), on: manager.paused, key: main.first { $0.value == ["pause"] }?.key)
-    // windows an agent has taken over, and the way to take them back
     let held = manager.held
     if !held.isEmpty {
       let who = Set(held).sorted().joined(separator: ", ")
@@ -483,8 +470,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   func practice() { onboarding.addPractice() }
   @objc private func quit() { NSApp.terminate(nil) }
 
-  // Sparkle looks daily, downloads a newer release, checks its signature against SUPublicEDKey and swaps
-  // the app. "updates": false in the config stops the looking; the menu item still works.
+  // Sparkle checks daily unless "updates" is false in the config.
   private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
   @objc private func checkForUpdates() {
@@ -499,7 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 extension NSMenuItem {
-  /// A picture that says what the item does: macOS 27 hides those of a menu unless told.
+  /// macOS 27 hides menu item images by default.
   fileprivate func show(_ picture: NSImage?) {
     image = picture
     #if compiler(>=6.4)
@@ -508,12 +494,10 @@ extension NSMenuItem {
   }
 }
 
-/// The logo's mark for the menu bar: the stem, the arm and the tile under it, at the sizes and gaps
-/// Scripts/icon.swift draws the app icon with.
+/// The app icon's three tiles as a template image. Proportions match Scripts/icon.swift.
 func logoGlyph(_ size: CGFloat) -> NSImage {
   let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
-    // the icon's tile area is 524 by 544 in its canvas; the same figure scaled to fit here
-    // the figure at the height of the menu bar's other icons, not the whole box
+    // The tiles span 524 x 544 in the icon's canvas. Scaled to match the height of other menu bar icons.
     let s = min(rect.width / 524, rect.height / 544) * 0.72
     let area = CGRect(x: rect.midX - 262 * s, y: rect.midY - 272 * s, width: 524 * s, height: 544 * s)
     let gap = 36 * s, stem = area.width * 0.42, arm = area.height * 0.42

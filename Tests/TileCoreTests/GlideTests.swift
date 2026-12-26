@@ -7,7 +7,7 @@ final class GlideTests: XCTestCase {
 
   func testStartsWhereItWasAndEndsExactlyThere() {
     let g = Glide(from: a, to: b, start: 10, length: 0.3)
-    XCTAssertEqual(g.frame(at: 9), a)  // still waiting its turn
+    XCTAssertEqual(g.frame(at: 9), a)  // not started
     XCTAssertEqual(g.frame(at: 10), a)
     XCTAssertEqual(g.frame(at: 10.3), b)
     XCTAssertEqual(g.frame(at: 99), b)
@@ -23,7 +23,6 @@ final class GlideTests: XCTestCase {
   }
 
   func testNeighboursKeepTheirGapOnTheWay() {
-    // a tile grows, the one beside it gives way
     let l = Glide(from: CGRect(x: 5, y: 7, width: 492, height: 588), to: CGRect(x: 5, y: 7, width: 591, height: 588), start: 0, length: 1)
     let r = Glide(from: CGRect(x: 502, y: 7, width: 493, height: 588), to: CGRect(x: 601, y: 7, width: 394, height: 588), start: 0, length: 1)
     for t in stride(from: 0.0, through: 1, by: 0.01) {

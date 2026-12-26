@@ -5,7 +5,7 @@ import XCTest
 final class GrammarTests: XCTestCase {
   private func fault(_ c: String) -> String? { Grammar.fault(c) }
 
-  /// Dropping these would run the command on the window in use, or on every one.
+  /// Ignoring these would run the command on the wrong window, or on all of them.
   func testWhatIsNotUnderstoodStopsTheCommand() {
     for c in [
       "minimize --help", "close-all-windows-but-current --help", "release --windowid 812", "resize smart -50 --windowid 812", "minimize --window 5",

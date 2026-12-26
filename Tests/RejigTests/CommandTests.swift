@@ -4,7 +4,6 @@ import XCTest
 @testable import rejig
 
 final class CommandTests: XCTestCase {
-  /// What the menus, Settings and the search panel offer reads as words, not as a command.
   func testEveryOfferedCommandHasAPlainName() {
     for preset in ["macos", "vim", "rex"] {
       var c = Config()
@@ -18,7 +17,7 @@ final class CommandTests: XCTestCase {
 
   func testEveryOfferedSnapPlaceExists() {
     let area = CGRect(x: 0, y: 0, width: 1200, height: 800)
-    // measured from where the window stands, by the command itself
+    // Handled by the command itself, relative to the window.
     let own = ["maximize-height", "maximize-width"]
     for command in Config.unbound where command.hasPrefix("snap ") {
       let name = String(command.dropFirst(5))
@@ -56,7 +55,7 @@ final class CommandTests: XCTestCase {
     XCTAssertEqual(m.selected, "b")
     m.query = "zzz"
     XCTAssertNil(m.selected)
-    m.step(1)  // nothing to step through
+    m.step(1)
   }
 
   func testCommandsAreOfferedOnlyOnceSomethingIsTyped() {
@@ -74,7 +73,7 @@ final class CommandTests: XCTestCase {
     XCTAssertEqual(window.offer?["kind"] as? String, "window")
     XCTAssertEqual(window.offer?["command"] as? String, "reveal --window-id 42")
     XCTAssertNil(window.offer?["confirm"])
-    // no number yet: nothing a launcher could open it by
+    // Without a number, a launcher couldn't open it.
     XCTAssertNil(item("a").offer)
     let close = SearchItem(id: "c", title: "Close", isCommand: true, words: "", command: "close-all-windows-but-current") {}
     XCTAssertEqual(close.offer?["confirm"] as? Bool, true)
@@ -95,7 +94,7 @@ final class CommandTests: XCTestCase {
     XCTAssertEqual(try there(), ["Left third.rejigcommand", "a-b.rejigcommand", "a-b 2.rejigcommand"])
     let left = folder.appendingPathComponent("Left third.rejigcommand")
     XCTAssertEqual(Spotlight.command(left, in: folder), "left-third")
-    // the same file anywhere else runs nothing
+    // Files outside the folder are ignored.
     XCTAssertNil(Spotlight.command(left, in: folder.appendingPathComponent("other")))
     Spotlight.write(Spotlight.files([item("Left third", "left-third")]), to: folder)
     XCTAssertEqual(try there(), ["Left third.rejigcommand"])

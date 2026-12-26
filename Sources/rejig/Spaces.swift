@@ -1,38 +1,35 @@
 import AppKit
 
-/// Native Spaces, through public API only. macOS has no public call to list,
-/// identify, switch or populate Spaces, so:
+/// macOS has no public API to list, identify, switch or populate Spaces. This uses:
 ///
-/// - identity: an invisible 1pt marker window of ours sits on each Space we have
-///   seen; `NSWindow.isOnActiveSpace` says which one is showing.
-/// - switching: we press the "Switch to Desktop N" shortcut the user enabled in
-///   System Settings, reading the key combination from their preferences.
-/// - numbers: a marker learns its desktop number when we switch to it by number.
-///   The Spaces showing at launch take theirs from macOS's Spaces preferences.
-///   Only the menu bar and back-and-forth depend on numbers.
+/// - Identity: the window server's Space ids (private, read-only). If those are unavailable, an invisible
+///   marker window on each Space, checked with `NSWindow.isOnActiveSpace`.
+/// - Switching: the user's own "Switch to Desktop N" shortcuts, or `Swipe` if configured.
+/// - Numbers: the window server's list. The fallback is macOS's Spaces preferences at launch, then learning a
+///   Space's number whenever we switch to it.
 final class Spaces {
   private var markers: [Int: NSWindow] = [:]
   private var release: (() -> Void)?
   private(set) var shown: [NSScreen: Int] = [:]  // desktop number showing on each display
   private(set) var desktops = 0
-  private var learned: [Int: Int] = [:]  // marker -> desktop number
-  private var lastActive: [NSScreen: Int] = [:]  // marker showing on each display
+  private var learned: [Int: Int] = [:]  // Space key -> desktop number
+  private var lastActive: [NSScreen: Int] = [:]  // Space key showing on each display
   private var asked: (n: Int, at: Date)?
-  private(set) var ranges: [NSScreen: Range<Int>] = [:]  // the desktop numbers each display holds
+  private(set) var ranges: [NSScreen: Range<Int>] = [:]  // desktop numbers on each display
   var current: Int?
   var previous: Int?
-  // callers waiting to hear that a switch or a carry has finished; the counters retire stale timeouts
+  // Callbacks for a switch or carry in progress. The counters invalidate old timeouts.
   private var awaited: (n: Int, then: (Bool) -> Void)?
   private var carried: ((Bool) -> Void)?
   private var moved = false
   private var waits = 0
   private var carries = 0
-  /// "short" and "instant" go by `Swipe`, where that can be done; "slide" by the shortcuts.
+  /// "slide" presses the shortcuts, "short" and "instant" use `Swipe`.
   var switching = "slide" { didSet { if switching != oldValue { missed = 0 } } }
-  private var missed = 0  // swipes in a row that did not arrive: one can get lost when they come thick and fast
-  /// macOS does not take our swipes: the shortcuts are used until Rejig starts again, or another style is chosen.
+  private var missed = 0  // consecutive swipes that went nowhere
+  /// After three failures, use the shortcuts until relaunch or until the style changes.
   private var balked: Bool { missed >= 3 }
-  private var swiped: (display: String, to: Int, n: Int, at: Date)?  // the last, which macOS may still be acting on
+  private var swiped: (display: String, to: Int, n: Int, at: Date)?  // the last swipe, possibly still in progress
   private var swiping: Bool { swiped.map { Date().timeIntervalSince($0.at) < 0.5 } ?? false }
 
   init() {
@@ -44,10 +41,7 @@ final class Spaces {
     current = NSScreen.screens.first.flatMap { shown[$0] }
   }
 
-  // HACK: private API, read-only. CGSCopyManagedDisplaySpaces is the window
-  // server's own list of each display's Spaces and which one is showing; nothing
-  // public says that. Looked up by name at run time, so if a macOS update removes
-  // it this returns nil and numbers fall back to the preferences file and learning.
+  // Private API, read-only. Returns nil if a macOS update removes it.
   private let liveSpaces: () -> [[String: Any]]? = {
     typealias Connection = @convention(c) () -> Int32
     typealias Copy = @convention(c) (Int32) -> Unmanaged<CFArray>?
@@ -60,15 +54,14 @@ final class Spaces {
         .takeRetainedValue() as? [[String: Any]]
     }
   }()
-  private var exact = false  // the last numbers came from the window server, not the preferences file
-  private var numberOf: [Int: Int] = [:]  // the window server's Space id -> desktop number
-  private var macNumber: [Int: Int] = [:]  // our desktop number -> the N in macOS's "Switch to Desktop N"
-  /// The UUID of a display whose desktops are not numbered: the agent screen.
+  private var exact = false  // whether the numbers came from the window server
+  private var numberOf: [Int: Int] = [:]  // Space id -> desktop number
+  private var macNumber: [Int: Int] = [:]  // our desktop number -> the N in "Switch to Desktop N"
+  /// UUID of the agent screen, whose desktop isn't numbered.
   var hiddenDisplay: String? { didSet { spaceChanged() } }
 
-  // HACK: private API, read-only. CGSCopySpacesForWindows is the only way to ask
-  // which Space a window is on when that Space is not showing: Accessibility
-  // lists nothing there. Looked up by name at run time; nil if macOS drops it.
+  // Private API, read-only. Accessibility doesn't list windows on hidden Spaces, so this is the only way to
+  // find their desktop.
   private let spacesOf: (CGWindowID) -> [Int]? = {
     typealias Connection = @convention(c) () -> Int32
     typealias Copy = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
@@ -76,31 +69,30 @@ final class Spaces {
     guard let connection = dlsym(anywhere, "CGSMainConnectionID"), let copy = dlsym(anywhere, "CGSCopySpacesForWindows")
     else { return { _ in nil } }
     return { window in
-      // 7: every kind of Space, showing or not
+      // 7 = all Spaces, visible or not
       unsafeBitCast(copy, to: Copy.self)(unsafeBitCast(connection, to: Connection.self)(), 7, [window] as CFArray)?
         .takeRetainedValue() as? [Int]
     }
   }()
 
-  /// Counts the desktops again: some may have been added or removed since a Space last changed.
+  /// Recounts the desktops.
   func refresh() { _ = savedNumbers() }
 
-  /// Whether macOS has a desktop `n`, counted afresh: one may have just been added in Mission Control.
+  /// Recounts first, since a desktop may just have been added in Mission Control.
   func exists(_ n: Int) -> Bool {
     refresh()
     return desktops == 0 || (1...desktops).contains(n)
   }
 
-  /// Whether this Space, by the window server's id, still exists; taken to when it won't say.
+  /// Whether a Space id still exists. True if we can't tell.
   func has(_ space: Int) -> Bool { !exact || numberOf[space] != nil }
 
-  /// The desktop a window is on, showing or not; nil for one on a full-screen Space, or when unknown.
-  /// As desktops stood at the last `refresh`.
+  /// The desktop a window is on, as of the last `refresh`. Nil on a full-screen Space or if unknown.
   func desktop(of window: CGWindowID) -> Int? {
     spacesOf(window)?.lazy.compactMap { self.numberOf[$0] }.first
   }
 
-  /// What macOS last saved of its Spaces, for when the window server won't say.
+  /// macOS's saved Spaces, used when the window server isn't available.
   private func filedSpaces() -> [[String: Any]] {
     let domain = "com.apple.spaces" as CFString
     CFPreferencesAppSynchronize(domain)
@@ -108,11 +100,8 @@ final class Spaces {
     return (conf?["Management Data"] as? [String: Any])?["Monitors"] as? [[String: Any]] ?? []
   }
 
-  /// Desktop numbers as Mission Control counts them: across displays in its
-  /// order, full-screen Spaces not counted.
-  // ponytail: the fallback is an undocumented preferences file, read with a public
-  // call. macOS saves it lazily (it was still stale 8 s after a switch), so it is
-  // trusted for the desktop count and once at launch, never for what is showing now.
+  /// Desktop numbers as Mission Control counts them, across displays and without full-screen Spaces.
+  /// The preferences fallback can be several seconds stale. Only its desktop count is trusted after launch.
   private func savedNumbers() -> [NSScreen: Int] {
     var out: [NSScreen: Int] = [:]
     desktops = 0
@@ -123,11 +112,11 @@ final class Spaces {
     let live = liveSpaces()
     exact = live != nil
     for monitor in live ?? filedSpaces() {
-      guard let spaces = monitor["Spaces"] as? [[String: Any]] else { continue }  // a display not connected
-      let ordinary = spaces.filter { $0["type"] as? Int == 0 }  // not the full-screen ones
+      guard let spaces = monitor["Spaces"] as? [[String: Any]] else { continue }  // display not connected
+      let ordinary = spaces.filter { $0["type"] as? Int == 0 }  // skip full-screen Spaces
       let uuids = ordinary.compactMap { $0["uuid"] as? String }
       let display = monitor["Display Identifier"] as? String
-      // macOS counts the agent screen's desktop among its "Desktop N"; our numbers leave it out
+      // macOS numbers the agent screen's desktop too, ours skip it.
       defer { counted += uuids.count }
       if display != nil, display == hiddenDisplay { continue }
       for (i, space) in ordinary.enumerated() {
@@ -146,8 +135,7 @@ final class Spaces {
     return out
   }
 
-  /// Numbers that need no learning: a display's only desktop, and the one
-  /// desktop of a display whose others are all known.
+  /// Works out numbers that have only one possible value.
   private func infer(_ now: [NSScreen: Int]) {
     for (screen, key) in now {
       guard let range = ranges[screen] else { continue }
@@ -166,10 +154,8 @@ final class Spaces {
     current = n
   }
 
-  /// The Space showing on each screen, as a key that stays the same for that
-  /// Space: the window server's own id when it tells us, otherwise one of our
-  /// markers (negative, so the two never collide), created where a Space is new.
-  /// Screens showing a full-screen Space are left out: nothing is managed there.
+  /// A stable key for the Space showing on each screen: its window server id, or a negative marker id. Skips
+  /// screens showing a full-screen Space.
   func active() -> [(NSScreen, Int)] {
     if let live = liveSpaces() {
       return live.compactMap { monitor in
@@ -194,7 +180,7 @@ final class Spaces {
       w.alphaValue = 0
       w.ignoresMouseEvents = true
       w.hasShadow = false
-      w.collectionBehavior = [.stationary, .ignoresCycle]  // out of Mission Control and Cmd-`
+      w.collectionBehavior = [.stationary, .ignoresCycle]  // hide from Mission Control and Command-`
       w.orderFrontRegardless()
       guard w.isOnActiveSpace else {
         w.close()
@@ -207,7 +193,7 @@ final class Spaces {
     return out
   }
 
-  /// The user's "Switch to Desktop N" shortcut, or nil while it is switched off.
+  /// The user's "Switch to Desktop N" shortcut, nil if disabled.
   func shortcut(_ n: Int) -> (key: CGKeyCode, flags: CGEventFlags)? {
     let all = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, hotkeys) as? [String: Any]
     guard let entry = all?["\(117 + (macNumber[n] ?? n))"] as? [String: Any], (entry["enabled"] as? NSNumber)?.boolValue == true,
@@ -218,8 +204,7 @@ final class Spaces {
 
   private let hotkeys = "com.apple.symbolichotkeys" as CFString
 
-  /// Turns on "Switch to Desktop 1" to "9", keeping whatever keys are assigned
-  /// (Control-number when none are), exactly as ticking them in System Settings does.
+  /// Enables "Switch to Desktop 1" to "9", keeping any custom keys.
   func enableShortcuts() {
     var all = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, hotkeys) as? [String: Any] ?? [:]
     for (i, digit) in [18, 19, 20, 21, 23, 22, 26, 28, 25].enumerated() {
@@ -231,7 +216,7 @@ final class Spaces {
     }
     CFPreferencesSetAppValue("AppleSymbolicHotKeys" as CFString, all as CFDictionary, hotkeys)
     CFPreferencesAppSynchronize(hotkeys)
-    // macOS rereads its shortcuts at login, or when this system tool tells it to
+    // macOS only rereads its shortcuts at login or when this tool runs.
     let p = Process()
     p.executableURL = URL(
       fileURLWithPath: "/System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings")
@@ -239,17 +224,17 @@ final class Spaces {
     try? p.run()
   }
 
-  /// False when the shortcut is off. `then` hears whether the Space changed, once its slide is over.
+  /// Returns false if the shortcut is disabled. `then` gets whether the switch succeeded.
   func switchTo(_ n: Int, then: ((Bool) -> Void)? = nil) -> Bool {
     let s = shortcut(n)
-    // mid-swipe, what is said to be showing is what is being left
+    // `shown` is out of date during a swipe.
     let showing = shown.values.contains(n) && !swiping
     if showing || !swipe(to: n) {
       guard let s else { return false }
       press(s, n)
     }
     guard let then else { return true }
-    if showing {  // no Space changes: only the focus moves to its display
+    if showing {  // only focus moves
       after(0.2) { then(true) }
       return true
     }
@@ -261,18 +246,18 @@ final class Spaces {
     return true
   }
 
-  /// Goes to desktop `n` by a swipe of ours. False where that can't be done: a swipe is for the display the pointer is on.
+  /// Swipes act on the display under the pointer, so this returns false for desktops elsewhere.
   private func swipe(to n: Int) -> Bool {
     guard switching != "slide", !balked, NSEvent.pressedMouseButtons == 0, let w = way(to: n), w.screen.frame.contains(NSEvent.mouseLocation)
     else { return false }
     let from = swiped.flatMap { swiping && $0.display == w.display ? $0.to : nil } ?? w.now
-    guard from != w.to else { return swiping }  // on its way there already
+    guard from != w.to else { return swiping }  // already on its way there
     guard Swipe.go(w.to - from, over: switching == "short" ? 0.08 : 0) else { return false }
     let at = Date()
     swiped = (w.display, w.to, n, at)
     expect(n)
     after(0.6) {
-      // nothing newer asked for, and still not there
+      // Still the latest swipe, and it hasn't arrived.
       guard self.swiped?.at == at, let now = self.way(to: n) else { return }
       guard now.now != now.to else { return self.missed = 0 }
       self.missed += 1
@@ -282,8 +267,8 @@ final class Spaces {
     return true
   }
 
-  /// Where the Space showing, and desktop `n`, stand in the row of their display: full-screen Spaces count, since a
-  /// swipe stops at each.
+  /// Positions of the current Space and desktop `n` in their display's row. Full-screen Spaces count, because
+  /// a swipe stops at them.
   private func way(to n: Int) -> (screen: NSScreen, display: String, now: Int, to: Int)? {
     refresh()
     for monitor in liveSpaces() ?? [] {
@@ -304,19 +289,17 @@ final class Spaces {
     f?.then(ok)
   }
 
-  /// Takes a window along to desktop `n` the way a person would: hold its title
-  /// bar, press the desktop shortcut, let go once the Space has changed.
-  // ponytail: a window with no bare title bar (a video window that hides it) won't
-  // come along; make the grab point a per-app setting if that matters.
-  /// `then` hears whether the Space changed under the held window.
+  /// Drags a window to desktop `n`: hold its title bar, press the shortcut, release after the switch.
+  /// Windows without a bare title bar, like some video players, stay behind.
+  /// `then` gets whether the desktop changed.
   func carry(_ frame: CGRect, to n: Int, then: ((Bool) -> Void)? = nil) -> Bool {
     guard let s = shortcut(n), release == nil else { return false }
     carried = then
     moved = false
-    carries += 1  // counted apart from switches: one starting must not call off letting go of the mouse
+    carries += 1  // separate from `waits`, so that a switch can't cancel the mouse-up
     let mine = carries
     let home = CGEvent(source: nil)?.location ?? .zero
-    // along the top edge, the spot nearest the middle that is bare title bar, not a tab, button or field
+    // Find bare title bar near the middle of the top edge, avoiding tabs, buttons and fields.
     let bare = ["AXWindow", "AXToolbar", "AXGroup", "AXStaticText", "AXSplitGroup"]
     let spots = stride(from: frame.minX + 90, to: frame.maxX - 40, by: 50).map { CGPoint(x: $0, y: frame.minY + 8) }
     let grab =
@@ -331,12 +314,12 @@ final class Spaces {
       self.mouse(.leftMouseUp, held)
       CGWarpMouseCursorPosition(home)
     }
-    // far enough that macOS takes it for a drag rather than a click
+    // Move far enough to register as a drag.
     for step in 1...4 {
       after(0.03 * Double(step)) { self.mouse(.leftMouseDragged, CGPoint(x: grab.x, y: grab.y + CGFloat(step) * 10)) }
     }
     after(0.3) { self.press(s, n) }
-    after(1.5) { if self.carries == mine { self.letGo() } }  // the Space never changed (already there): let go anyway
+    after(1.5) { if self.carries == mine { self.letGo() } }  // the Space never changed
     return true
   }
 
@@ -345,28 +328,28 @@ final class Spaces {
     let now = Dictionary(active(), uniquingKeysWith: { a, _ in a })
     let arrived = now.filter { lastActive[$0.key] != $0.value }
     lastActive = now
-    let numbers = savedNumbers()  // desktops may have been added or removed
-    // when two displays change at once, only the one that holds desktop n arrived at it
+    let numbers = savedNumbers()
+    // If two displays changed at once, pick the one that holds this desktop.
     let key = asked.flatMap { a in
       !exact && Date().timeIntervalSince(a.at) < 1.5
         ? arrived.first { ranges[$0.key]?.contains(a.n) ?? true }?.value : nil
     }
     if let key, let a = asked {
-      learned = learned.filter { $0.value != a.n }  // a number belongs to one Space
+      learned = learned.filter { $0.value != a.n }
       learned[key] = a.n
     }
     if exact { for (screen, key) in now { learned[key] = numbers[screen] } } else { infer(now) }
-    // a swipe over several is told of at each: those between are not where anyone went
+    // A swipe across several Spaces reports each one. Ignore those in between.
     if key == nil, let n = arrived.values.compactMap({ learned[$0] }).first, !swiping || swiped?.n == n {
-      arrive(n)  // switched by swipe or Mission Control
+      arrive(n)  // switched by trackpad or Mission Control
     }
     asked = nil
     shown = exact ? numbers : now.compactMapValues { learned[$0] }
     if release != nil {
       moved = true
-      after(0.3) { self.letGo() }  // let the slide animation finish
+      after(0.3) { self.letGo() }  // let the slide finish
     }
-    if let n = awaited?.n, shown.values.contains(n) { after(swiping ? 0.1 : 0.4) { self.finish(true) } }  // not some other change
+    if let n = awaited?.n, shown.values.contains(n) { after(swiping ? 0.1 : 0.4) { self.finish(true) } }
   }
 
   func describe() -> String {
@@ -401,12 +384,12 @@ final class Spaces {
     r()
     let (c, went) = (carried, moved)
     carried = nil
-    after(0.1) { c?(went) }  // once the mouse-up has landed
+    after(0.1) { c?(went) }  // after the mouse-up
   }
 
   private func mouse(_ type: CGEventType, _ at: CGPoint) {
     let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
-    e?.flags = []  // never a Control-click, whatever modifiers the last shortcut left behind
+    e?.flags = []  // ignore modifiers left over from the shortcut
     e?.post(tap: .cghidEventTap)
   }
 
@@ -416,7 +399,7 @@ final class Spaces {
 }
 
 extension NSScreen {
-  /// The display's UUID, as the Spaces preferences name it.
+  /// As used in the Spaces lists.
   var uuid: String? {
     guard let id = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID,
       let u = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue()

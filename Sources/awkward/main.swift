@@ -1,19 +1,18 @@
 import AppKit
 
-// A window that misbehaves on purpose, the way real apps do, for `make awkward`.
-// It is its own app because Rejig treats its own windows specially: a practice
-// window never takes the paths a slow, stubborn or silent app does.
+// A test window that misbehaves the way some real apps do, for `make awkward`.
+// It is a separate app because Rejig treats its own windows differently.
 //
 //   awkward --frame x,y,w,h [--title t] [--min w,h] [--fixed] [--late s] [--grow]
 //
-//   --min    won't go below this size (an App Store page)
-//   --fixed  can't be resized at all (System Settings)
-//   --late   arrives s seconds after being sent somewhere (an app that animates)
-//   --grow   resizes itself just after opening
-//   SIGUSR1  the window goes without the app saying so (Safari)
-//   SIGUSR2  the app stops answering for three seconds
+//   --min    minimum size
+//   --fixed  not resizable
+//   --late   applies moves after s seconds
+//   --grow   resizes itself after opening
+//   SIGUSR1  hides the window without notifying Accessibility
+//   SIGUSR2  hangs for three seconds
 //
-// Frames are in points from the main display's top-left. Prints its window number.
+// Frames use a top-left origin. Prints the window number.
 
 let args = CommandLine.arguments
 func value(_ flag: String) -> String? {
@@ -22,10 +21,10 @@ func value(_ flag: String) -> String? {
 func numbers(_ flag: String) -> [Double] { (value(flag) ?? "").split(separator: ",").compactMap { Double($0) } }
 
 let top = NSScreen.screens[0].frame.maxY
-/// Top-left origin, as Accessibility has it, to AppKit's bottom-left and back.
+/// Converts between top-left and bottom-left origins.
 func flip(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: top - r.maxY, width: r.width, height: r.height) }
 
-/// Puts the window back where it was whenever it is sent somewhere, and goes there after a delay.
+/// Reverts every move and applies it after a delay.
 final class Late: NSObject, NSWindowDelegate {
   let delay: Double
   var settled = CGRect.zero  // top-left origin
@@ -37,7 +36,7 @@ final class Late: NSObject, NSWindowDelegate {
   func changed(_ w: NSWindow) {
     let now = flip(w.frame)
     guard !ours, now != settled else { return }
-    // position and size are sent separately, each landing on the frame we put back: collected into one target
+    // Position and size arrive separately, so collect them into one target.
     var to = target ?? settled
     if now.origin != settled.origin { to.origin = now.origin }
     if now.size != settled.size { to.size = now.size }
@@ -64,8 +63,8 @@ final class Late: NSObject, NSWindowDelegate {
 }
 
 let app = NSApplication.shared
-app.setActivationPolicy(.regular)  // a menu-bar-only app is never tiled unasked: not what is being tested
-app.finishLaunching()  // as real apps do: launched first, then a window
+app.setActivationPolicy(.regular)  // menu bar apps aren't tiled by default
+app.finishLaunching()
 
 let f = numbers("--frame")
 let frame = f.count == 4 ? CGRect(x: f[0], y: f[1], width: f[2], height: f[3]) : CGRect(x: 100, y: 100, width: 500, height: 400)
@@ -84,7 +83,7 @@ window.setFrame(flip(frame), display: true)
 let late = value("--late").flatMap(Double.init).map(Late.init)
 late?.settled = frame
 window.delegate = late
-window.orderFrontRegardless()  // never activated: the keyboard stays with whoever is typing
+window.orderFrontRegardless()  // don't take focus
 
 if args.contains("--grow") {
   DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
