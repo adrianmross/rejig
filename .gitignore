@@ -4,3 +4,7 @@ reel/clips/
 reel/.reel/
 node_modules/
 extras/raycast/raycast-env.d.ts
+reel/launch.hf/.hyperframes/
+reel/launch.hf/.thumbnails/
+reel/launch.hf/renders/
+__pycache__/
