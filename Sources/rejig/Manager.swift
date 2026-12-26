@@ -127,6 +127,7 @@ final class Manager {
   var wrote: [Int: CGRect] = [:]  // frames asked for, awaiting a check
   var doubted = Set<Int>()  // the wrong size at the first check: looked at once more before being called stubborn
   var cameFrom: [Int: CGRect] = [:]  // where a window stood when it was last sent off, until its size is judged
+  var resent: [Int: (to: CGRect, times: Int)] = [:]  // how often in a row a window was sent to the same tile
   var nudged = Set<Int>()  // sent their frame a second time after landing in the wrong place
   var roomy: [Int: Int] = [:]  // the layout made room for these, when the workspace held this many windows
   var settled: [Int: (asked: CGRect, got: CGRect)] = [:]  // fixed-size windows kept in the layout
@@ -553,6 +554,7 @@ final class Manager {
     settled[id] = nil
     doubted.remove(id)
     cameFrom[id] = nil
+    resent[id] = nil
     nudged.remove(id)
     roomy[id] = nil
     titled[id] = nil
@@ -883,6 +885,7 @@ final class Manager {
       guard let w = wins[id], motion.target(w) == nil, let now = w.frame else { continue }
       guard !now.sized(r, 10) else {
         doubted.remove(id)
+        resent[id] = nil
         // the right size in the wrong place: a write the app dropped (busy, or mid-animation). Sent once more
         if abs(now.minX - r.minX) > 10 || abs(now.minY - r.minY) > 10, rects[id] == r, nudged.insert(id).inserted {
           motion.place(w, r)
@@ -894,8 +897,9 @@ final class Manager {
         continue
       }
       // a slow app is still on its way at the first look: only one that is wrong twice has refused. One that has not
-      // budged gets a third: taken at the size it is about to leave, it would be given nearly the whole workspace
-      if doubted.insert(id).inserted || cameFrom.removeValue(forKey: id)?.sized(now, 2) == true {
+      // budged gets a third: taken at the size it is about to leave, it would be given nearly the whole workspace.
+      // Not one that room was made for before: that it won't shrink is known, and its neighbours lie under it meanwhile
+      if doubted.insert(id).inserted || (roomy[id] == nil && cameFrom.removeValue(forKey: id)?.sized(now, 2) == true) {
         wrote[id] = r
         again = true
         continue
@@ -1071,7 +1075,16 @@ final class Manager {
     let little = going.allSatisfy { $0.from.near($0.to, 80) }
     let length = (many ? 0.42 : little ? 0.25 : 0.34) * config.stretch
     for (i, g) in going.enumerated() {
-      if motion.at(g.w) == nil { cameFrom[g.id] = g.from }
+      if motion.at(g.w) == nil {
+        // sent again, a slow app starts again, so it is looked at afresh; but not for ever, or one that refuses
+        // its size, and says so each time, would never be judged
+        let times = resent[g.id].map { $0.to == g.to ? $0.times + 1 : 1 } ?? 1
+        resent[g.id] = (g.to, times)
+        if times <= 3 {
+          cameFrom[g.id] = g.from
+          doubted.remove(g.id)
+        }
+      }
       if gliding, !g.from.near(g.to, 4) || motion.target(g.w) != nil {
         motion.go(g.w, from: g.from, to: g.to, length: length, delay: many ? Double(min(i, 8)) * 0.02 : 0) {
           self.landed(g.id, g.to, $0)
