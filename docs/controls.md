@@ -46,7 +46,21 @@ opens the launcher (`launcher`, Command-Space by default); whatever window opens
 next, or whichever open window you pick from the Dock or Cmd-Tab within 30
 seconds, takes the new half. `Option-[` and `Option-]` step through workspaces.
 
-Floating windows: the focus keys reach them like any other window. The move keys
+### App keys
+
+A key can go to an app: Settings › Apps › App Keys, or in the config
+`"ctrl-alt-cmd-t": ["open com.mitchellh.ghostty"]`. It goes to the app's window last used, on any workspace; pressed
+again, to its next window; and it opens the app if it is not running. With `--toggle` a second press hides the app instead, which
+makes any floating window one to call up and put away. From a terminal: `rejig open Safari`.
+
+`focus recent` goes back and forth between the last two windows used of those showing, and `balance` (`B` in service
+mode) makes the workspace's tiles the same size again. `focus recent` has no key until you give it one.
+
+A window with tabs, in Finder, Safari or a terminal, is one tile, whichever tab is chosen.
+
+### Floating windows
+
+The focus keys reach them like any other window. The move keys
 step a floating window around its display: each press moves
 it one step along that axis through near half, full span, far half. So left then
 up is the top-left quarter, right from there is the top half, right again the
