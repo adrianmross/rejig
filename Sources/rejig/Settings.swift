@@ -330,6 +330,8 @@ private struct SettingsView: View {
         Stepper(
           "Accordion peek: \(Int(config.gaps.accordion))", value: nested("gaps", ["accordion"], config.gaps.accordion),
           in: 0...120, step: 5)
+        Toggle("Keep the highlight on windows while they move", isOn: nested("border", ["moving"], config.border.moving))
+          .disabled(config.style == "plain")
         Button("Restore Default Borders") { save { $0["border"] = nil } }
       }
     }

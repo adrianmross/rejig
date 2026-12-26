@@ -106,6 +106,11 @@ final class ConfigTests: XCTestCase {
     XCTAssertFalse(try config(##"{"border": {"inactive": "#494D64", "others": false}}"##).border.others)
   }
 
+  func testMovingWindowsAreMarkedOnlyWhenAskedFor() throws {
+    XCTAssertFalse(try config("{}").border.moving)
+    XCTAssertTrue(try config(#"{"border": {"moving": true}}"#).border.moving)
+  }
+
   func testEveryDefaultKeyCanBeRegistered() {
     for preset in ["macos", "vim", "rex"] {
       for (mode, keys) in Config.defaultModes(preset) {

@@ -40,6 +40,12 @@ extension Manager {
     reconcileSoon()
   }
 
+  func markGrabbed(_ id: Int?) {
+    if config.border.moving { return borders.dim() }
+    currentMarks.marks.removeAll { $0.active || $0.id == id }
+    showMarks()
+  }
+
   func follow(_ w: Win) {
     guard !redrawQueued, NSEvent.pressedMouseButtons == 0, let id = ids[w], id == focusedMarkID || id == lastAnnouncedFocus, tileFrames[id] == nil,
       motion.target(w) == nil
@@ -58,8 +64,10 @@ extension Manager {
     if dragged, NSEvent.pressedMouseButtons != 0 { return }
     let sweep = focusedMarkID.flatMap { wins[$0] }.flatMap { w in motion.target(w).flatMap { to in motion.at(w)?.union(to) } }
     if sweep == nil { sweepRect = nil } else if let sweep { sweepRect = sweepRect.map { $0.contains(sweep) ? $0 : $0.union(sweep) } ?? sweep }
+    var marks = config.style == "plain" ? [] : currentMarks.marks
+    if !config.border.moving { marks.removeAll { wins[$0.id].flatMap(motion.target) != nil } }
     borders.update(
-      config.style == "plain" ? [] : currentMarks.marks, config.border, glow: config.style == "shadow", covers: currentMarks.covers, sweep: sweepRect)
+      marks, config.border, glow: config.style == "shadow", covers: currentMarks.covers, sweep: sweepRect)
   }
 
   func stepped() {

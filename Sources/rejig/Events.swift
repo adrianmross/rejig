@@ -88,7 +88,7 @@ extension Manager {
           if c.w.frame?.near(c.at, 2) == true { return }
           grabbedMidGlide = nil
         }
-        if !dragged { borders.dim() }
+        if !dragged { markGrabbed(ids[Win(el: el, pid: pid)]) }
         dragged = true
         if name == kAXWindowMovedNotification, draggedID == nil {
           draggedID = ids[Win(el: el, pid: pid)]

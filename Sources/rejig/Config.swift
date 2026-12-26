@@ -99,9 +99,11 @@ struct Config: Decodable {
     var inactive = "#494D64"
     var others = false
     var width: CGFloat = 5
+    /// Keep marking a window while it moves.
+    var moving = false
 
     init() {}
-    private enum Key: String, CodingKey { case active, inactive, others, width }
+    private enum Key: String, CodingKey { case active, inactive, others, width, moving }
     init(from decoder: Decoder) throws {
       let c = try decoder.container(keyedBy: Key.self)
       active = try c.decodeIfPresent(String.self, forKey: .active) ?? active
@@ -109,6 +111,7 @@ struct Config: Decodable {
       // Older configs set `inactive` before `others` existed.
       others = try c.decodeIfPresent(Bool.self, forKey: .others) ?? c.contains(.inactive)
       width = try c.decodeIfPresent(CGFloat.self, forKey: .width) ?? width
+      moving = try c.decodeIfPresent(Bool.self, forKey: .moving) ?? moving
     }
 
     var activeColor: NSColor { Border.color(active) }

@@ -46,7 +46,7 @@ final class Borders {
       let covering = box.map { $0.width >= area.width - 8 && $0.height >= area.height - 8 } ?? false
       if o.view.above {
         guard let mark, !covering else {
-          o.window.orderOut(nil)
+          if o.window.isVisible { o.window.orderOut(nil) }
           o.view.show(nil)
           continue
         }
