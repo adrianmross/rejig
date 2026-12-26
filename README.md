@@ -9,6 +9,8 @@ scripts and agents. It needs no scripting addition, and SIP stays on.
 
 ## Install
 
+Rejig needs a Mac with Apple silicon and macOS 13 or later.
+
 ```sh
 brew install --cask adrianmross/tap/rejig
 ```
@@ -22,8 +24,8 @@ make install
 
 A notarized `Rejig.zip` is also attached to each
 [GitHub release](https://github.com/adrianmross/rejig/releases);
-unzip it and move it to `~/Applications`. Requires macOS 13 or later. Either
-way Rejig then looks daily for a newer release and installs it.
+unzip it and move it to `~/Applications`. Either way Rejig then looks daily for
+a newer release and installs it.
 
 ## First run
 
