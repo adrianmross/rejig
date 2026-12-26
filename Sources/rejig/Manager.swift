@@ -126,6 +126,7 @@ final class Manager {
   var stubborn = Set<Int>()  // refused their tile (fixed or minimum size): floated
   var wrote: [Int: CGRect] = [:]  // frames asked for, awaiting a check
   var doubted = Set<Int>()  // the wrong size at the first check: looked at once more before being called stubborn
+  var cameFrom: [Int: CGRect] = [:]  // where a window stood when it was last sent off, until its size is judged
   var nudged = Set<Int>()  // sent their frame a second time after landing in the wrong place
   var roomy: [Int: Int] = [:]  // the layout made room for these, when the workspace held this many windows
   var settled: [Int: (asked: CGRect, got: CGRect)] = [:]  // fixed-size windows kept in the layout
@@ -551,6 +552,7 @@ final class Manager {
     stubborn.remove(id)
     settled[id] = nil
     doubted.remove(id)
+    cameFrom[id] = nil
     nudged.remove(id)
     roomy[id] = nil
     titled[id] = nil
@@ -891,8 +893,9 @@ final class Manager {
         }
         continue
       }
-      // a slow app is still on its way at the first look: only one that is wrong twice has refused
-      if doubted.insert(id).inserted {
+      // a slow app is still on its way at the first look: only one that is wrong twice has refused. One that has not
+      // budged gets a third: taken at the size it is about to leave, it would be given nearly the whole workspace
+      if doubted.insert(id).inserted || cameFrom.removeValue(forKey: id)?.sized(now, 2) == true {
         wrote[id] = r
         again = true
         continue
@@ -1068,6 +1071,7 @@ final class Manager {
     let little = going.allSatisfy { $0.from.near($0.to, 80) }
     let length = (many ? 0.42 : little ? 0.25 : 0.34) * config.stretch
     for (i, g) in going.enumerated() {
+      if motion.at(g.w) == nil { cameFrom[g.id] = g.from }
       if gliding, !g.from.near(g.to, 4) || motion.target(g.w) != nil {
         motion.go(g.w, from: g.from, to: g.to, length: length, delay: many ? Double(min(i, 8)) * 0.02 : 0) {
           self.landed(g.id, g.to, $0)
