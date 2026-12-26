@@ -1,7 +1,6 @@
 import AppKit
 import TileCore
 
-/// Puts windows where the layout says, and checks that they went.
 extension Manager {
   func relayout() {
     remember()
@@ -26,28 +25,27 @@ extension Manager {
     var going: [(id: Int, w: Win, from: CGRect, to: CGRect)] = []
     for (id, w, r) in tiles {
       guard let now = motion.at(w) ?? frames[id] else {
-        // No answer: `probe` triggers another layout when the app responds.
+        // `probe` triggers another layout when the app responds.
         if let app = NSRunningApplication(processIdentifier: w.pid), !app.isTerminated {
           unresponsive.insert(w.pid)
           probe(app)
         }
         continue
       }
-      if let s = fixedSizeFrames[id], s.asked == r, s.got == now {  // as close as it gets
+      if let s = fixedSizeFrames[id], s.asked == r, s.got == now {
         tileFrames[id] = now
         continue
       }
       if motion.target(w) != nil || !now.near(r, 1) { going.append((id, w, now, r)) }
     }
-    // Stagger large layouts left to right. Keep small steps short, since the resize key repeats.
+    // The resize key repeats, so keep small steps short.
     going.sort { ($0.to.minX, $0.to.minY) < ($1.to.minX, $1.to.minY) }
     let many = going.count > 3
     let little = going.allSatisfy { $0.from.near($0.to, 80) }
     let length = (many ? 0.42 : little ? 0.25 : 0.34) * config.stretch
     for (i, g) in going.enumerated() {
       if motion.at(g.w) == nil {
-        // Give a slow app a fresh check when it is sent to the same tile again, but at most three times, so
-        // that a window which keeps refusing is eventually judged.
+        // Give a slow app a fresh check when it is sent to the same tile again, but judge it eventually.
         let times = resendCounts[g.id].map { $0.to == g.to ? $0.times + 1 : 1 } ?? 1
         resendCounts[g.id] = (g.to, times)
         if times <= 3 {
@@ -58,7 +56,6 @@ extension Manager {
       if gliding, !g.from.near(g.to, 4) || motion.target(g.w) != nil {
         motion.go(g.w, from: g.from, to: g.to, length: length, delay: many ? Double(min(i, 8)) * 0.02 : 0) {
           self.landed(g.id, g.to, $0)
-          // Recompute the marks once the last window lands.
           if !self.motion.moving || self.actualFrames[g.id] != nil {
             self.drawBorders()
           } else if let i = self.currentMarks.marks.firstIndex(where: { $0.id == g.id }) {
@@ -74,7 +71,7 @@ extension Manager {
     drawBorders()
   }
 
-  /// Called when a window has taken its frame. `got` is nil if the app didn't answer.
+  /// `got` is nil if the app didn't answer.
   func landed(_ id: Int, _ r: CGRect, _ got: CGRect?) {
     guard tileFrames[id] == r else { return }
     // Windows with a minimum size stop short, and slow apps lag, so draw the mark at the actual frame.
@@ -83,8 +80,8 @@ extension Manager {
     pendingWrites[id] = r
   }
 
-  /// Verifies frames written earlier. A window that refused its size floats, or with `fixedSize: tile` stays
-  /// in the layout at the size it took.
+  /// A window that refused its size floats, or with `fixedSize: tile` stays in the layout at the size it
+  /// took.
   func checkWrites() {
     let asked = pendingWrites
     pendingWrites = [:]
@@ -119,8 +116,8 @@ extension Manager {
       }
       suspectedRefusals.remove(id)
       if config.fixedSize == "tile" || userTile.contains(id) {
-        // Make room for the window once per window count. Two windows that can't both fit would otherwise
-        // keep taking space from each other.
+        // Only once per window count, or two windows that can't both fit would keep taking space from each
+        // other.
         if let tree = trees.values.first(where: { $0.contains(id) }), madeRoomFor[id] != tree.windows.count {
           madeRoomFor[id] = tree.windows.count
           if abs(now.width - r.width) > 10 { tree.resize(id, by: now.width - r.width, inner: gaps(of: tree).inner, axis: .h) }
@@ -136,12 +133,10 @@ extension Manager {
     if again { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.checkWrites() } }
   }
 
-  /// Whether a window is out of place because of us rather than the user.
   func inFlight(_ id: Int) -> Bool {
     pendingWrites[id] != nil || suspectedRefusals.contains(id) || actualFrames[id] != nil || wins[id].flatMap(motion.target) != nil
   }
 
-  /// Applies a manual resize to the neighbours, and swaps a window dropped on another.
   func adoptManualChanges() {
     if config.drag == "float" {
       for (_, tree) in active where tree.enabled {
@@ -172,7 +167,7 @@ extension Manager {
 
   // MARK: geometry
 
-  /// The workspace of the focused window, or else of the pointer.
+  /// Falls back to the workspace under the pointer.
   func currentTree() -> Tree? {
     let point = focusedID().flatMap { wins[$0] }.flatMap(targetFrame)?.centre ?? NSScreen.pointer
     return (active.first { $0.screen.axFrame.contains(point) } ?? active.first)?.tree
@@ -185,10 +180,9 @@ extension Manager {
 
   var gliding: Bool { config.animate && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-  /// A window's frame, or its target while gliding.
   func targetFrame(_ w: Win) -> CGRect? { motion.target(w) ?? w.frame }
 
-  /// The visible frame, minus Stage Manager's strip if configured.
+  /// Leaves out Stage Manager's strip.
   func workArea(_ screen: NSScreen) -> CGRect {
     let r = screen.axVisibleFrame, strip = config.stageStrip
     guard strip > 0, windowManager?.bool(forKey: "GloballyEnabled") == true, windowManager?.bool(forKey: "AutoHide") != true
@@ -202,7 +196,7 @@ extension Manager {
 
   func gaps(of tree: Tree) -> Gaps { active.first { $0.tree === tree }.map { gaps($0.screen) } ?? config.gaps }
 
-  /// The work area inside the outer gaps.
+  /// Inside the outer gaps.
   func usable(_ screen: NSScreen) -> CGRect {
     let g = gaps(screen), r = workArea(screen)
     return CGRect(

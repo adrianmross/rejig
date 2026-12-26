@@ -1,7 +1,6 @@
 import AppKit
 import TileCore
 
-/// Commands that focus, move, resize or arrange one window.
 extension Manager {
   // MARK: focus
 
@@ -25,7 +24,7 @@ extension Manager {
     return .done()
   }
 
-  /// Prefers windows on the same display. Past its edge, goes to the last used window on the next one.
+  /// Past the display's edge, goes to the last used window on the next one.
   private func neighbour(of id: Int, at from: CGRect, _ dir: Direction) -> Int? {
     let screens = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
     func on(_ area: CGRect?) -> [Int: CGRect] {
@@ -39,7 +38,6 @@ extension Manager {
     return last.flatMap { there[$0] == nil ? nil : $0 } ?? nearest(from: from, dir, in: there) ?? there.keys.min()
   }
 
-  /// Cycles through overlapping windows, which have no direction.
   private func nextOverlapping(_ id: Int, _ frame: CGRect) -> Int? {
     let over = visibleFrames.filter { $0.key != id && $0.value.intersects(frame) }.keys.sorted()
     return over.first { $0 > id } ?? over.first
@@ -73,14 +71,12 @@ extension Manager {
     let area = usable(screen)
     func at(_ name: String) -> CGRect? { TileCore.place(name, in: area, inner: gaps(screen).inner, size: f.size) }
     var name = call.last
-    // Maximize toggles.
     if name == "maximize", let was = frameBeforeSnap[id], let full = at("maximize"), full.sized(f, 20) {
       snapFrames[id] = nil
       frameBeforeSnap[id] = nil
       glide(w, from: f, to: was)
       return .done()
     }
-    // Repeating a half cycles through two thirds and a third.
     if config.cycle, name == "left-half" || name == "right-half" {
       let sizes = [name, name.replacingOccurrences(of: "half", with: "two-thirds"), name.replacingOccurrences(of: "half", with: "third")]
       let here = sizes.firstIndex { at($0).map { abs($0.minX - f.minX) < 20 && $0.sized(f, 20) } ?? false }
@@ -110,8 +106,6 @@ extension Manager {
     let screens = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
     let next = nearest(from: screen.axFrame, dir, in: screens).map { usable(NSScreen.screens[$0]) }
     if frameBeforeSnap[id] == nil { frameBeforeSnap[id] = f }
-    // Swap with a floating window right beside this one. If several share that spot, any of them may be
-    // picked.
     let beside = visibleFrames.keys.filter { $0 != id && tileFrames[$0] == nil && !unresponsive.contains(wins[$0]?.pid ?? 0) }
     let floating = Dictionary(uniqueKeysWithValues: beside.compactMap { k in wins[k].flatMap(targetFrame).map { (k, $0) } })
     if let t = trade(f, dir, with: floating, gap: gaps(screen).inner), let other = wins[t.id], let from = floating[t.id] {
@@ -134,7 +128,6 @@ extension Manager {
     return .done()
   }
 
-  /// Fills the screen with a floating window, or puts it back.
   func fillScreen(_ call: Call) -> Outcome {
     guard let id = call.id, let w = wins[id], let f = targetFrame(w), let screen = NSScreen.holding(f) else { return .failed(Manager.notAnswering) }
     let full = usable(screen)
@@ -191,7 +184,6 @@ extension Manager {
       relayout()
       r = tileFrames[id] ?? f
     } else {
-      // Same relative position and size on the other display.
       let from = usable(screens[i]), into = usable(to)
       let (sx, sy) = (into.width / from.width, into.height / from.height)
       r = CGRect(
@@ -204,14 +196,13 @@ extension Manager {
     return .done()
   }
 
-  /// Moves a floating window, animated if enabled.
   func glide(_ w: Win, from: CGRect, to: CGRect) {
     guard gliding else {
       motion.place(w, to)
       return drawBorders()
     }
     motion.go(w, from: from, to: to, length: 0.34 * config.stretch) { got in
-      if let id = self.ids[w] { self.landed(id, to, got) }  // it may have been tiled in the meantime
+      if let id = self.ids[w] { self.landed(id, to, got) }
       self.drawBorders()
     }
     drawBorders()
@@ -240,7 +231,6 @@ extension Manager {
     cancelSplit()
     let at = Date(), axis: Orientation = call.last == "down" ? .v : .h
     pendingSplit = (id, tree, axis, at)
-    // Make room right away, so the empty half shows where the window will go.
     tree.split(id, with: Manager.placeholder, axis)
     relayout()
     DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.pendingSplit?.at == at { self.cancelSplit() } }
@@ -255,7 +245,6 @@ extension Manager {
     relayout()
   }
 
-  /// Commands that change the layout around a tiled window.
   func editLayout(_ call: Call) -> Outcome {
     let tiled = ["move", "join-with", "resize", "layout", "fullscreen", "flatten-workspace-tree", "balance", "close-all-windows-but-current"]
     guard let id = call.id, let tree = call.tree else {
@@ -265,7 +254,6 @@ extension Manager {
     defer { relayout() }
     switch call.name {
     case "move":
-      // Stops at the edge. `move-to-display` crosses it.
       if let dir = call.direction, !tree.move(id, dir) { return .failed(Manager.nothingThere) }
     case "join-with":
       if let dir = call.direction, !tree.join(id, dir) { return .failed(Manager.nothingThere) }

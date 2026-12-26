@@ -1,11 +1,10 @@
 import AppKit
 import TileCore
 
-/// Which windows exist, and which of them to tile.
 extension Manager {
   typealias Raw = (el: AXUIElement, frame: CGRect, fullscreen: Bool, resizable: Bool, standard: Bool)
 
-  /// Queries an app's windows. `patience` overrides the default 0.25 s timeout.
+  /// `patience` overrides the default 0.25 s timeout.
   static func ask(_ pid: pid_t, patience: Float? = nil) -> (error: AXError, windows: [Raw], ms: Double) {
     let asked = Date()
     let app = AXUIElementCreateApplication(pid)
@@ -14,7 +13,7 @@ extension Manager {
     var error = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &list)
     let windows: [Raw] = (list as? [AXUIElement] ?? []).compactMap { el in
       if let patience { AXUIElementSetMessagingTimeout(el, patience) }
-      defer { if patience != nil { AXUIElementSetMessagingTimeout(el, 0) } }  // 0 restores the default
+      defer { if patience != nil { AXUIElementSetMessagingTimeout(el, 0) } }
       let v = Win(el: el, pid: pid).read(Win.frameNames + [kAXMinimizedAttribute, "AXFullScreen", kAXSubroleAttribute])
       if v.count == 5, v[2] as? Bool == true { return nil }
       guard let f = Win.frame(v.prefix(2)) else {
@@ -28,7 +27,6 @@ extension Manager {
     return (error, windows, Date().timeIntervalSince(asked) * 1000)
   }
 
-  /// Queries a slow app in the background. It rejoins the layout once it answers in time.
   func probe(_ app: NSRunningApplication) {
     let pid = app.processIdentifier
     guard probing.insert(pid).inserted else { return }
@@ -51,12 +49,10 @@ extension Manager {
     }
   }
 
-  /// Whether one of our own resizable windows is open.
   var ownWindows: Bool { NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.resizable) } }
 
   func adopt(_ windows: [Raw], _ app: NSRunningApplication) -> [Seen] {
     let pid = app.processIdentifier
-    // For our own app, only Settings and the practice windows.
     return windows.filter { pid != getpid() || $0.resizable && $0.standard }.map { raw -> Seen in
       let w = Win(el: raw.el, pid: pid), id = identify(w, app)
       if !config.floatTitles.isEmpty, matchesTitleRule[id] == nil, let title: String = w.get(kAXTitleAttribute), !title.isEmpty {
@@ -82,13 +78,11 @@ extension Manager {
     return id
   }
 
-  /// With `newWindows: float`, new windows stay out of the layout until asked in.
   func floatIfNew(_ id: Int, _ pid: pid_t) {
     let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
     if splitting {
       userTile.insert(id)
     } else if pid != getpid(), let n = tilesToRestore[bundle] {
-      // Counted rather than matched, so a dialog shown at relaunch can use one up.
       tilesToRestore[bundle] = n > 1 ? n - 1 : nil
     } else if pid == getpid() || config.newWindows == "float" && !config.tile.contains(bundle) && !userTile.contains(id) {
       userFloat.insert(id)
@@ -101,7 +95,7 @@ extension Manager {
     closedWindows[id] = standing(id)
     ids[w] = nil
     onEvent("window-closed", ["id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? ""])
-    // Needs the window number, so it has to come before that is cleared. Rex sessions outlive their window.
+    // Needs the window number, so it comes before that is cleared.
     settle { $0.window == id && $0.session == nil }
     numbers[id] = nil
     if heldBy.removeValue(forKey: id) != nil { onChange() }
@@ -132,7 +126,6 @@ extension Manager {
     if w.fullscreen { return false }
     if userFloat.contains(id) { return false }
     if userTile.contains(id) { return true }
-    // Menu bar apps are only tiled by hand.
     if app.activationPolicy != .regular, app.processIdentifier != getpid() { return false }
     if refusedTile.contains(id) || matchesTitleRule[id] == true { return false }
     guard w.resizable else { return false }
@@ -146,8 +139,7 @@ extension Manager {
     !w.standard && !w.fullscreen && displays.contains { w.frame.near($0, 2) }
   }
 
-  /// Matches the file name as well as the localized name, so "messages" works when the app is called
-  /// "Nachrichten".
+  /// Also matches the file name, so "messages" works when the app is called "Nachrichten".
   private func named(_ app: NSRunningApplication) -> Bool {
     let name = app.localizedName ?? "", file = app.bundleURL?.deletingPathExtension().lastPathComponent ?? ""
     if let known = floatRuleCache["\(name)/\(file)"] { return known }

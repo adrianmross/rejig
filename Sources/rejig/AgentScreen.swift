@@ -2,8 +2,7 @@ import AppKit
 import CVirtualDisplay
 import ScreenCaptureKit
 
-/// A virtual display for windows used by agents and scripts, so they don't get in the user's way. It can be
-/// watched in a viewer window. Created on demand and removed when Rejig quits.
+/// A virtual display for windows used by agents and scripts, so they stay out of the user's way.
 final class AgentScreen: NSObject, SCStreamOutput, NSWindowDelegate {
   static let name = "Rejig Agents"
   static let size = CGSize(width: 1920, height: 1200)
@@ -14,7 +13,6 @@ final class AgentScreen: NSObject, SCStreamOutput, NSWindowDelegate {
   var onShown: () -> Void = {}
 
   var exists: Bool { display != nil }
-  /// As used in the Spaces lists.
   var uuid: String? {
     (display?.displayID).flatMap { CGDisplayCreateUUIDFromDisplayID($0)?.takeRetainedValue() }.map { CFUUIDCreateString(nil, $0) as String }
   }
@@ -63,7 +61,6 @@ final class AgentScreen: NSObject, SCStreamOutput, NSWindowDelegate {
     display = nil  // macOS moves its windows to another display
   }
 
-  /// Opens the live viewer, which needs Screen Recording permission.
   func show() {
     if let viewer {
       NSApp.activate(ignoringOtherApps: true)

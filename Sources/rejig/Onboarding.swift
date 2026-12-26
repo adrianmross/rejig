@@ -3,18 +3,17 @@ import Combine
 import SwiftUI
 import TileCore
 
-/// The first-run welcome: permissions and desktop shortcuts, a choice of keys, then a short practice. It
-/// reopens at the setup step if a permission or shortcut goes missing, and closes when both are back.
+/// Reopens at the setup step if a permission or shortcut goes missing.
 final class Onboarding: ObservableObject {
   enum Step: Int { case hello, setup, keys, play, done, deep }
   @Published var step = Step.hello { didSet { if step != oldValue { arrange() } } }
-  @Published var seen = Set<String>()  // commands run during the current tip
-  @Published var done = Set<String>()  // kinds of command tried so far
+  @Published var seen = Set<String>()
+  @Published var done = Set<String>()
   private var practice: [NSWindow] = []
-  @Published var numbers: [Int: Int] = [:]  // practice window -> window number
+  @Published var numbers: [Int: Int] = [:]
   @Published var trusted = Access.granted
   @Published var shortcutsOn = true
-  @Published var nudging = false  // System Settings is open, so animate the icon
+  @Published var nudging = false
   @Published var keys = manager.config.keys
   @Published var allPresets = false
   @Published var tip: Tip?
@@ -84,7 +83,6 @@ final class Onboarding: ObservableObject {
     show(.deep)
   }
 
-  /// `.hello` runs the whole welcome, `.setup` just the setup step.
   func show(_ at: Step = .setup) {
     if at != .deep { tip = nil }
     touring = at == .hello
@@ -95,15 +93,15 @@ final class Onboarding: ObservableObject {
     step = at
     if window == nil {
       let host = NSHostingController(rootView: WelcomeView(o: self))
-      host.sizingOptions = []  // `arrange` sizes the window
+      host.sizingOptions = []
       let w = NSWindow(contentViewController: host)
       w.styleMask = [.titled, .closable, .fullSizeContentView]
       w.titlebarAppearsTransparent = true
       w.titleVisibility = .hidden
       w.isMovableByWindowBackground = true
       w.isReleasedWhenClosed = false
-      w.level = .floating  // stay above System Settings
-      w.collectionBehavior = [.canJoinAllSpaces]  // follow workspace switches
+      w.level = .floating
+      w.collectionBehavior = [.canJoinAllSpaces]
       w.setContentSize(NSSize(width: 680, height: 480))
       w.center()
       NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) {
@@ -129,21 +127,18 @@ final class Onboarding: ObservableObject {
 
   func close() { window?.close() }
 
-  /// Sizes the window for the current step. The long practice uses a small checklist in the corner.
+  /// The long practice uses a small checklist in the corner.
   private func arrange() {
     guard let w = window, let v = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
     if step != .play || !practice.isEmpty { endPractice() }
     if step == .deep {
-      // header, one line per step, one row per pad, buttons
       let h = CGFloat(tip.map { 230 + $0.steps.reduce(0) { $0 + 39 + $1.pad.count * 34 } } ?? 400)
       w.setFrame(CGRect(x: v.maxX - 360, y: v.maxY - h - 20, width: 340, height: h), display: true, animate: !reducedMotion)
       done = []
       seen = []
-      // Fill splits with a practice window instead of the launcher.
       manager.onSplit = { [unowned self] in self.fillSplit() }
       let windows = (0..<(tip?.windows ?? 1)).compactMap { _ in addPractice() }
       if tip?.tiled == true {
-        // Tile them one at a time.
         settingUp = true
         func tile(_ rest: ArraySlice<NSWindow>) {
           guard let w = rest.first else {
@@ -173,7 +168,7 @@ final class Onboarding: ObservableObject {
     guard practice.count < 6, let v = (screen ?? window?.screen ?? NSScreen.main)?.visibleFrame else { return nil }
     // Reuse the lowest free number, so that no two windows open in the same place.
     let n = (0..<6).first { i in !practice.contains { $0.title == "Practice \(i + 1)" } } ?? 0
-    let guide = step == .deep && window != nil && n == 0 && tip == nil  // the first one lists things to try
+    let guide = step == .deep && window != nil && n == 0 && tip == nil
     let w = NSWindow(
       // Keep it clear of the full-size welcome window.
       contentRect: CGRect(
@@ -202,7 +197,6 @@ final class Onboarding: ObservableObject {
     return w
   }
 
-  /// Offers the spare practice windows for the empty half of a split. Escape cancels the split.
   private func fillSplit() {
     guard let s = manager.pendingSplit else { return }
     let tiled = Set(s.tree.windows.compactMap { manager.numbers[$0].map { Int($0) } })
@@ -284,12 +278,11 @@ final class Onboarding: ObservableObject {
     return false  // run it on the practice window
   }
 
-  /// Ticks off steps as commands run.
   func ran(_ command: String) {
     guard step == .deep, window != nil, !settingUp, let word = command.split(separator: " ").first else { return }
     if let tip {
       seen.insert(command)
-      // A pad needs all of its keys. Other steps are ticked by the first matching command.
+      // A pad needs all of its keys.
       let pads = tip.steps.indices.filter { !tip.steps[$0].pad.isEmpty && Set(tip.steps[$0].pad.joined()).isSubset(of: seen) }
       if let i = tip.steps.indices.first(where: {
         !done.contains("\($0)") && tip.steps[$0].pad.isEmpty && command.hasPrefix(tip.steps[$0].match ?? tip.steps[$0].command)

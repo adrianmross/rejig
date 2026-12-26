@@ -8,7 +8,7 @@ final class Rex {
     let block: String
   }
 
-  /// The Rex events we use. All others are dropped by name without reading their content.
+  /// All others are dropped by name without reading their content.
   struct Event: Equatable {
     static let wanted: Set = [
       "program_status_changed", "program_status_removed", "child_exited", "bell", "block_closed", "session_created",
@@ -23,7 +23,6 @@ final class Rex {
     var gone: [String] = []  // ids of the reports removed
   }
 
-  /// A program's status report (OSC 7501).
   struct Status: Equatable {
     let id: String
     let state: String
@@ -40,7 +39,7 @@ final class Rex {
   private var leaving: [String: Notice] = [:]  // exited programs whose terminal may still close
   private var turn = 0  // odd while listening; also invalidates callbacks from earlier connections
 
-  /// Never starts a Rex server, only connects to a running one.
+  /// Never starts a Rex server.
   func listen(_ on: Bool) {
     guard on != (turn % 2 == 1) else { return }
     turn += 1
@@ -53,7 +52,7 @@ final class Rex {
       let shell = ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh"
       let said = Rex.output(shell, ["-lc", "command -v rex"]).split(separator: "\n").last.map(String.init)
       DispatchQueue.main.async {
-        guard self.turn == mine, let said, said.hasPrefix("/") else { return }  // not installed
+        guard self.turn == mine, let said, said.hasPrefix("/") else { return }
         Rex.path = said
         self.connect(mine)
       }
@@ -213,7 +212,7 @@ final class Rex {
       pass(
         "terminal-status",
         ["state": s.state, "kind": s.kind ?? "", "title": s.title, "message": s.message, "program": s.app, "progress": s.progress.map { $0 as Any } ?? NSNull()])
-      guard let state = Notice.State(rawValue: s.state) else { return manager.settle { $0.source == source(s.id) } }  // working again
+      guard let state = Notice.State(rawValue: s.state) else { return manager.settle { $0.source == source(s.id) } }
       manager.raise(
         Notice(
           source: source(s.id), state: state, kind: s.kind, title: [s.title, s.app, session, "Terminal"].first { !$0.isEmpty }!,

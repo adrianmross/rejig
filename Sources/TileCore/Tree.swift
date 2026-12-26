@@ -26,7 +26,7 @@ public struct Gaps {
 }
 
 public final class Node {
-  public internal(set) var window: Int?  // nil on containers
+  public internal(set) var window: Int?
   public var layout = Layout.tiles
   public var orientation: Orientation
   public var children: [Node] = []
@@ -56,13 +56,12 @@ public final class Node {
   var index: Int? { parent?.children.firstIndex { $0 === self } }
 }
 
-/// The layout tree of one workspace. The origin is top left, as in the Accessibility API.
+/// The origin is top left, as in the Accessibility API.
 public final class Tree {
   public private(set) var root: Node
   public var defaultOrientation: Orientation
   public var focused: Int?
   public var zoomed: Int?
-  /// Whether tiling is on for this workspace.
   public var enabled = true
 
   public init(orientation: Orientation) {
@@ -74,7 +73,6 @@ public final class Tree {
   public func contains(_ id: Int) -> Bool { leaf(id) != nil }
   func leaf(_ id: Int) -> Node? { root.leaf(id) }
 
-  /// Inserts after the focused window.
   public func insert(_ id: Int) {
     guard leaf(id) == nil else { return }
     let node = Node(window: id)
@@ -155,7 +153,6 @@ public final class Tree {
     return true
   }
 
-  /// Groups a window with its neighbour in a new container.
   public func join(_ id: Int, _ dir: Direction) -> Bool {
     guard let n = leaf(id), let (_, sib) = adjacent(n, dir), let p = sib.parent else { return false }
     detach(n)
@@ -172,7 +169,7 @@ public final class Tree {
     return true
   }
 
-  /// Swaps two windows. Each slot keeps its size.
+  /// Each slot keeps its size.
   public func swap(_ a: Int, _ b: Int) {
     guard let x = leaf(a), let y = leaf(b), let px = x.parent, let py = y.parent, let i = x.index, let j = y.index
     else { return }
@@ -223,7 +220,6 @@ public final class Tree {
     normalize()
   }
 
-  /// Makes all tiles in each container the same size.
   public func balance() {
     func even(_ n: Node) {
       n.weight = 1
@@ -232,7 +228,6 @@ public final class Tree {
     even(root)
   }
 
-  /// Gives `old`'s tile, focus and zoom to `id`.
   public func replace(_ old: Int, with id: Int) {
     guard let n = leaf(old), old != id else { return }
     if leaf(id) != nil { remove(id) }
@@ -271,7 +266,6 @@ public final class Tree {
     n.parent = nil
   }
 
-  /// The neighbour in `dir`, and the ancestor of `n` that is its sibling.
   private func adjacent(_ n: Node, _ dir: Direction) -> (anchor: Node, sibling: Node)? {
     var a = n
     while let p = a.parent, let i = a.index {

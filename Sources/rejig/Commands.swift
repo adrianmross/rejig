@@ -1,13 +1,12 @@
 import AppKit
 import TileCore
 
-/// One command, parsed, with the window it applies to.
 struct Call {
   let command: String
   let words: [String], flags: [String: String]
   let caller: pid_t
   let id: Int?
-  let tree: Tree?  // the layout the window is in, nil if it floats
+  let tree: Tree?  // nil if the window floats
   let reply: (Bool, String) -> Void
 
   var name: String { words.first ?? "" }
@@ -16,10 +15,8 @@ struct Call {
   var number: Int? { Int(last) }
   /// Everything after the command's name.
   var text: String { words.dropFirst().joined(separator: " ").replacingOccurrences(of: "\u{A0}", with: " ") }
-  /// Whether a window was given, rather than taken from the focus.
   var named: Bool { flags["--window-id"] != nil || flags["--rex-session"] != nil }
 
-  /// Replies with an error, or with success if there is none.
   func finish(_ error: String?) { reply(error == nil, error ?? "") }
 }
 
@@ -29,7 +26,6 @@ enum Outcome {
   case later  // the command calls `reply` itself
 }
 
-/// Runs commands. Hotkeys, the menu and the socket all go through `run`.
 extension Manager {
   /// Commands that don't act on the focused window, or look it up themselves.
   static let windowless: Set = [
@@ -38,7 +34,6 @@ extension Manager {
     "move-workspace-to-monitor", "reveal", "attend", "pause", "status", "diagnostics", "open",
   ]
 
-  /// Commands that fail early without a window. The rest have their own message.
   static let needsWindow: Set = ["split", "minimize", "resize", "move", "move-to-display", "stack", "snap", "fullscreen"]
 
   /// Not shown on screen, since it is obvious to the user.
@@ -46,9 +41,8 @@ extension Manager {
   static let notInLayout = "this window is not in the layout"
   static let notAnswering = "the window's app is not answering"
 
-  /// Shows why a command failed. For keys, menus and search, which have nowhere else to report it.
   func showFailure(_ ok: Bool, _ why: String) {
-    // Not worth reporting when workspace keys are pressed in quick succession.
+    // Happens when workspace keys are pressed in quick succession.
     guard !ok, !why.isEmpty, why != Manager.nothingThere, !why.hasSuffix("did not appear") else { return }
     let key = config.key("main", ["layout floating tiling"]).map { keys($0).joined() }
     Toast.show(why == Manager.notInLayout ? "This window is floating." + (key.map { " \($0) puts it in the layout." } ?? "") : why)
@@ -61,9 +55,7 @@ extension Manager {
     ]
   }
 
-  /// Runs one command, such as "focus left" or "resize smart -50".
-  /// `reply` gets the output on success or the reason on failure. `--window-id <CGWindowID>` picks a window
-  /// other than the focused one.
+  /// `reply` gets the output on success or the reason on failure.
   func run(_ command: String, caller: pid_t = 0, reply: @escaping (Bool, String) -> Void = { _, _ in }) {
     let words: [String], flags: [String: String]
     do { (words, flags) = try Grammar.read(command) } catch { return reply(false, (error as? Grammar.Refusal)?.why ?? "\(error)") }
@@ -87,7 +79,7 @@ extension Manager {
       id = rexWindow(session, fresh: true)
       if id == nil { return reply(false, "no Rex window showing session \(session) that Rejig has seen") }
     } else if !Manager.windowless.contains(name) {
-      // Only query the front app if the command needs its window. Switching desktop shouldn't wait on it.
+      // Switching desktop shouldn't wait on the front app.
       id = focusedID() ?? frontmostKnown()
     }
     if id == nil, Manager.needsWindow.contains(name) { return reply(false, "no window to act on") }
@@ -100,8 +92,8 @@ extension Manager {
     }
   }
 
-  /// Looks up a window by number. If it is unknown its app may have just opened it, so this asks the app,
-  /// which blocks for up to 3 s if the app is slow.
+  /// Asks the window's app if the number is unknown, since the window may be new. Blocks for up to 3 s if the
+  /// app is slow.
   private func findWindow(_ number: CGWindowID) -> Int? {
     if let id = window(number) { return id }
     guard let owner = ServerWindow.list(.optionIncludingWindow, number).first?.pid else { return nil }
@@ -183,7 +175,6 @@ extension Manager {
     return .done()
   }
 
-  /// Lasts until the config is reloaded.
   private func setStyle(_ call: Call) -> Outcome {
     guard ["highlight", "shadow", "plain"].contains(call.last) else { return .failed("usage: style highlight|shadow|plain") }
     config.style = call.last
@@ -205,11 +196,11 @@ extension Manager {
   func bind() {
     var table = config.modes[mode] ?? [:]
     if paused {
-      // Only the pause key still works, and not while Settings is recording a shortcut.
+      // Only the pause key still works.
       table = recording ? [:] : (config.modes["main"] ?? [:]).filter { $0.value.first?.hasPrefix("pause") == true }
     }
     if !paused, mode != "main" {
-      // The key that opened a mode also closes it. Command-comma shows its shortcuts.
+      // The key that opened a mode also closes it.
       for (key, commands) in config.modes["main"] ?? [:] where commands == ["mode \(mode)"] && table[key] == nil {
         table[key] = ["mode main"]
       }

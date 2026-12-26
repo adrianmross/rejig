@@ -1,12 +1,12 @@
 import AppKit
 import TileCore
 
-/// Animates windows. Each write is a round trip to the window's app, so every app has its own queue and gets
-/// a new frame only after finishing the last one. Slow apps drop frames without holding up the others.
+/// Every app has its own queue and gets a new frame only after finishing the last one, so slow apps drop
+/// frames without holding up the others.
 final class Motion {
   private struct Move {
     var glide: Glide
-    var at: CGRect  // last frame written
+    var at: CGRect
     let turn: Int
     let done: (CGRect?) -> Void
   }
@@ -28,8 +28,7 @@ final class Motion {
   func target(_ w: Win) -> CGRect? { moves[w]?.glide.to }
   func at(_ w: Win) -> CGRect? { moves[w]?.at }
 
-  /// Starts a glide, or redirects one from its current position. `done` gets the final frame on the main
-  /// thread, and isn't called if the glide is interrupted.
+  /// `done` isn't called if the glide is interrupted.
   func go(_ w: Win, from: CGRect, to: CGRect, length: Double, delay: Double = 0, done: @escaping (CGRect?) -> Void) {
     turn += 1
     let from = moves[w]?.at ?? from
@@ -48,7 +47,6 @@ final class Motion {
     rest(w.pid)
   }
 
-  /// Moves a window immediately, waiting for any frame still being written.
   func place(_ w: Win, _ r: CGRect, from now: CGRect? = nil) {
     stop(w)
     // Our own app answers on the main thread, so waiting on its queue would deadlock.

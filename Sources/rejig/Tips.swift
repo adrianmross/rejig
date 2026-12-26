@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A short tutorial on one feature. It runs as a checklist in the corner with its own practice windows.
 struct Tip: Identifiable {
   struct Step {
     let title: String
@@ -19,9 +18,9 @@ struct Tip: Identifiable {
   let title: String
   let symbol: String
   let blurb: String
-  var windows = 0  // practice windows to open
+  var windows = 0
   var tiled = false
-  var displays = 1  // minimum number of displays
+  var displays = 1
   let steps: [Step]
 }
 

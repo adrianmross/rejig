@@ -6,7 +6,6 @@ private func axCallback(_: AXObserver, _ el: AXUIElement, _ name: CFString, _: U
   manager.axEvent(el, name as String)
 }
 
-/// Everything the manager reacts to: Accessibility, the workspace, the mouse and a few keys.
 extension Manager {
   func observeSystem() {
     let ws = NSWorkspace.shared.notificationCenter
@@ -58,7 +57,7 @@ extension Manager {
     for name in [
       kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXWindowMovedNotification,
       kAXWindowResizedNotification, kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
-      kAXMainWindowChangedNotification,  // the only notification TextEdit sends for a tab change
+      kAXMainWindowChangedNotification,  // TextEdit sends only this for a tab change
     ] {
       AXObserverAddNotification(observer, el, name as CFString, nil)
     }
@@ -106,7 +105,6 @@ extension Manager {
       } else if Date().timeIntervalSince(lastLayout) > 0.5 {  // ignore the echo of our own writes
         schedule()
       } else if let id = ids[Win(el: el, pid: pid)], actualFrames[id] != nil, let now = wins[id]?.frame {
-        // A slow window has caught up.
         actualFrames[id] = tileFrames[id]?.near(now, 2) == true ? nil : now
         drawBorders()
       }
@@ -152,8 +150,7 @@ extension Manager {
       createdWindows = createdWindows.filter { $0.pid != pid }
       ids.keys.filter { $0.pid == pid }.forEach(forget)
       motion.forget(pid)
-      // An app that quits with tiled windows, to update itself for example, gets as many tiles back on
-      // relaunch.
+      // An app may quit to update itself.
       let tiled = recentlyClosedTiles.removeValue(forKey: pid)?.filter { Date().timeIntervalSince($0) < 5 }.count ?? 0
       if let bundle = app?.bundleIdentifier { tilesToRestore[bundle] = tiled > 0 ? tiled : nil }
     case NSWorkspace.didActivateApplicationNotification:
@@ -182,7 +179,6 @@ extension Manager {
 
   // MARK: mouse and keys
 
-  /// Previews the snap target while a window is dragged to a screen edge.
   private func mouseDragged() {
     guard config.edgeSnap, !paused, draggedID != nil else { return }
     let p = NSEvent.mouseLocation
@@ -224,7 +220,6 @@ extension Manager {
     if dragged {
       dragged = false
       adoptDrag = true
-      // Redraw the mark on a floating window right away. A tiled one gets it back as it returns to its tile.
       if !snapping, let id = focusedID(), tileFrames[id] == nil { drawBorders() }
       schedule()
     }
@@ -237,8 +232,8 @@ extension Manager {
         self.schedule()
       }
     }
-    // Clicking where the close and minimize buttons are hides the mark before the window animates away. This
-    // goes by position only, so other clicks there make the mark blink.
+    // Hide the mark before the window animates away. This goes by position only, so other clicks there make
+    // the mark blink.
     let at = NSScreen.pointer
     if let mark = focusedMark, titleButtons(mark).contains(at) {
       unmark()
@@ -263,7 +258,7 @@ extension Manager {
       if let id = ids[w] { pendingWrites[id] = nil }
       schedule()
     }
-    // Dim the mark for a click on the window's edge, which may start a resize, or on its buttons.
+    // A click on the edge may start a resize.
     guard let mark = focusedMark, mark.insetBy(dx: -8, dy: -8).contains(at),
       titleButtons(mark).contains(at) || !mark.insetBy(dx: 8, dy: 8).contains(at)
     else { return }
@@ -271,7 +266,6 @@ extension Manager {
     borders.dim()
   }
 
-  /// Where a window's close and minimize buttons are.
   private func titleButtons(_ frame: CGRect) -> CGRect { CGRect(x: frame.minX, y: frame.minY, width: 64, height: 34) }
 
   private func keyDown(_ e: NSEvent) {

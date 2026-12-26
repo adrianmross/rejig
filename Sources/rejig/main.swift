@@ -1,7 +1,5 @@
 import AppKit
 
-// Command-line use: send the command to the running app and print its reply. Errors go to stderr, with exit
-// status 1.
 if CommandLine.arguments.count > 1 {
   let words = Array(CommandLine.arguments.dropFirst())
   // `rejig snap --help` explains the command and must not run it.
@@ -28,7 +26,6 @@ if CommandLine.arguments.count > 1 {
     fputs("usage: rejig skill show|install\n", stderr)
     exit(1)
   case "skill" where words.last == "install":
-    // Claude Code's directory for user skills
     let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/skills/rejig")
     do {
       try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

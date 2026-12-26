@@ -2,7 +2,6 @@ import ServiceManagement
 import SwiftUI
 import TileCore
 
-/// Resizes the window to fit the selected tab.
 private final class Tabs: NSTabViewController {
   static func height(_ tab: String?) -> CGFloat { tab == "General" ? 500 : 600 }
 
@@ -11,13 +10,13 @@ private final class Tabs: NSTabViewController {
     guard let w = view.window, w.isVisible else { return }
     var f = w.frame
     let more = Tabs.height(item?.label) - w.contentLayoutRect.height
-    f.origin.y -= more  // keep the top edge in place
+    f.origin.y -= more
     f.size.height += more
     w.setFrame(f, display: true, animate: true)
   }
 }
 
-/// Edits config.json. Each control writes only its own key, so the file stays hand-editable.
+/// Each control writes only its own key, so the file stays hand-editable.
 final class Settings {
   private var window: NSWindow?
 
@@ -65,21 +64,20 @@ private let builtIn = [("macos", "macOS  ⌃⌥ arrows"), ("vim", "Vim  ⌥ h j 
 private struct SettingsView: View {
   let tab: String
   @State private var config = Config.load().0
-  @State private var recording: String?  // id of the row being recorded
+  @State private var recording: String?
   @State private var monitor: Any?
   @State private var clash: Clash?
 
-  /// A new shortcut that is already in use.
   private struct Clash {
     let keys: String
     let mode: String
     let cmds: [String]
-    let taken: [String]  // commands that would lose the shortcut
+    let loses: [String]
   }
   @State private var wasPaused = false
   @State private var linked: Bool?  // edit all edges together; nil = only if they are equal
-  @State private var display = ""  // display being edited, "" for all
-  @State private var wanted: [String] = []  // app keys added but not bound yet
+  @State private var display = ""
+  @State private var unboundApps: [String] = []
   @State private var titlePattern = ""
   @State private var presetName = ""
   @State private var query = ""
@@ -97,7 +95,7 @@ private struct SettingsView: View {
     }
     .formStyle(.grouped)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
-    .onAppear { config = Config.load().0 }  // another tab may have changed it
+    .onAppear { config = Config.load().0 }
     .onDisappear(perform: stop)
     .alert(
       "\(glyphs(clash?.keys)) is already used", isPresented: Binding(get: { clash != nil }, set: { if !$0 { clash = nil } }), presenting: clash
@@ -105,7 +103,7 @@ private struct SettingsView: View {
       Button("Use It Here") { bind(c.keys, c.mode, c.cmds) }
       Button("Cancel", role: .cancel) {}
     } message: { c in
-      Text("It does “\(title(c.taken))”. Use it for “\(title(c.cmds))” instead, and that is left without a shortcut.")
+      Text("It does “\(title(c.loses))”. Use it for “\(title(c.cmds))” instead, and that is left without a shortcut.")
     }
     // onDisappear isn't called when the window closes, which would leave Rejig paused.
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in stop() }
@@ -255,7 +253,6 @@ private struct SettingsView: View {
         Button("Import…") {
           let panel = NSOpenPanel()
           panel.allowedContentTypes = [.json]
-          // Only import valid configs, and back up the current one.
           guard panel.runModal() == .OK, let from = panel.url, let data = try? Data(contentsOf: from),
             (try? Config.decode(data)) != nil
           else { return NSSound.beep() }
@@ -338,7 +335,6 @@ private struct SettingsView: View {
     }
   }
 
-  /// Connected displays, plus others that have their own gaps.
   private var displays: [String] {
     let here = NSScreen.screens.map(\.localizedName).filter { $0 != AgentScreen.name }
     return Array(Set(here)).sorted() + config.displayGaps.keys.filter { !here.contains($0) }.sorted()
@@ -355,7 +351,6 @@ private struct SettingsView: View {
     }
   }
 
-  /// Binds one gap, or several that change together.
   private func gap(_ names: [String], _ value: CGFloat) -> Binding<CGFloat> {
     guard !display.isEmpty else { return nested("gaps", names, value) }
     return Binding(
@@ -368,7 +363,6 @@ private struct SettingsView: View {
       })
   }
 
-  /// Jumps from 0 to a usable width.
   private var solo: Binding<CGFloat> {
     let now = gaps.solo, to = gap(["solo"], now), least: CGFloat = 800
     return Binding(get: { now }, set: { to.wrappedValue = $0 >= least ? $0 : $0 > now ? least : 0 })
@@ -509,7 +503,7 @@ private struct SettingsView: View {
   private func record(_ id: String, _ mode: String, _ cmds: [String]) {
     stop()
     recording = id
-    // Pause, so that existing hotkeys reach this window.
+    // Existing hotkeys have to reach this window.
     wasPaused = manager.paused
     manager.recording = true
     manager.paused = true
@@ -526,8 +520,8 @@ private struct SettingsView: View {
         return nil
       }
       let new = (mods + [name]).joined(separator: "-")
-      if let taken = (config.modes[mode] ?? [:]).first(where: { Hotkeys.same($0.key, new) && !$0.value.isEmpty && $0.value != cmds })?.value {
-        clash = Clash(keys: new, mode: mode, cmds: cmds, taken: taken)
+      if let loses = (config.modes[mode] ?? [:]).first(where: { Hotkeys.same($0.key, new) && !$0.value.isEmpty && $0.value != cmds })?.value {
+        clash = Clash(keys: new, mode: mode, cmds: cmds, loses: loses)
       } else {
         bind(new, mode, cmds)
       }
@@ -535,7 +529,6 @@ private struct SettingsView: View {
     }
   }
 
-  /// Binds a shortcut and removes it from any other command.
   private func bind(_ new: String, _ mode: String, _ cmds: [String]) {
     save { json in
       var modes = json["modes"] as? [String: [String: [String]]] ?? [:]
@@ -603,12 +596,12 @@ private struct SettingsView: View {
     }
     let bound = config.commands("main").map { $0[0] }.filter { $0.hasPrefix("open ") }
     Section {
-      ForEach(bound + wanted.filter { !bound.contains($0) }, id: \.self) { row("main", [$0]) }
+      ForEach(bound + unboundApps.filter { !bound.contains($0) }, id: \.self) { row("main", [$0]) }
       Menu("Add a Key for an Open App") {
         ForEach(running.filter { $0.bundleIdentifier != nil }, id: \.processIdentifier) { app in
           Menu(app.localizedName ?? "?") {
-            Button("Go to It") { wanted.append("open \(app.bundleIdentifier!)") }
-            Button("Show or Hide It") { wanted.append("open \(app.bundleIdentifier!) --toggle") }
+            Button("Go to It") { unboundApps.append("open \(app.bundleIdentifier!)") }
+            Button("Show or Hide It") { unboundApps.append("open \(app.bundleIdentifier!) --toggle") }
           }
         }
       }
@@ -680,7 +673,6 @@ private struct SettingsView: View {
     Binding(get: { value }, set: { new in save { $0[name] = new } })
   }
 
-  /// Writes one value to several keys of a group.
   private func nested<T>(_ group: String, _ names: [String], _ value: T) -> Binding<T> {
     Binding(
       get: { value },

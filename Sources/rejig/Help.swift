@@ -1,6 +1,5 @@
 import Foundation
 
-/// Used for `--help` and `rejig api`.
 let commands: [(usage: String, does: String)] = [
   ("focus left|down|up|right", "focus the window on that side; with a window flag and no direction, that window"),
   ("focus recent", "back to the window used before this one, of those showing"),
@@ -61,20 +60,18 @@ let usage =
 
   """ + commands.map { "  \($0.usage)\n      \($0.does)" }.joined(separator: "\n")
 
-/// Help for one command, or the full usage if it doesn't exist.
 func help(_ command: String) -> String {
   let found = commands.filter { c in c.usage.components(separatedBy: " | ").contains { $0.split(separator: " ").first.map(String.init) == command } }
   return found.isEmpty ? usage : found.map { "rejig \($0.usage)\n    \($0.does)" }.joined(separator: "\n")
 }
 
-/// Read from Info.plist, because the executable may have been run through a symlink.
+/// The executable may have been run through a symlink, so read Info.plist.
 let version: String = {
   let app = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
   let info = NSDictionary(contentsOf: app.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Info.plist"))
   return info?["CFBundleShortVersionString"] as? String ?? "development build"
 }()
 
-/// The guide printed by `rejig skill show`.
 let skill = """
   ---
   name: rejig

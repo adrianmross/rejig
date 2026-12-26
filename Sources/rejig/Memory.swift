@@ -10,7 +10,7 @@ struct Memory: Codable, Equatable {
   }
   var desks: [Int: Desk] = [:]
   var owners: [Int: Int32] = [:]  // window number -> pid
-  var forced: Set<Int> = []  // tiled by hand, regardless of rules
+  var forced: Set<Int> = []  // regardless of rules
 
   private static let key = "layouts"
 
@@ -29,7 +29,7 @@ struct Memory: Codable, Equatable {
 }
 
 extension Manager {
-  /// Restores a Space's state when it is first seen after launch. Its layout follows in `restore`.
+  /// The layout follows in `restore`.
   func recall(_ tree: Tree, _ space: Int) {
     guard let desk = remembered.desks.removeValue(forKey: space) else { return }
     tree.enabled = desk.enabled
@@ -56,7 +56,7 @@ extension Manager {
     pendingRestores.removeAll { $0.met == $0.windows.count || $0.until < Date() }
   }
 
-  /// Debounced. Saved on change because an update can kill us without notice.
+  /// An update can kill us without notice.
   func remember() {
     guard started, !saveScheduled else { return }
     saveScheduled = true
@@ -67,7 +67,6 @@ extension Manager {
   }
 
   func writeDown() {
-    // Don't overwrite a layout that is still being restored.
     pendingRestores.removeAll { $0.until < Date() }
     guard started, pendingRestores.isEmpty else { return remember() }
     var now = remembered  // keep Spaces not visited since launch

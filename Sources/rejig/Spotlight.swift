@@ -1,20 +1,17 @@
 import Foundation
 
-/// Makes commands and windows searchable in Spotlight by writing a small file for each, which opens with
-/// Rejig. CoreSpotlight isn't an option, because macOS 27 silently ignores entries from apps outside the App
-/// Store.
+/// CoreSpotlight isn't an option: macOS 27 silently ignores entries from apps outside the App Store.
 final class Spotlight {
   static let folder = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent("Library/Application Support/rejig/Spotlight", isDirectory: true)
   private static let kind = "rejigcommand"  // must match Info.plist
   private let search: SearchPanel
   private let disk = DispatchQueue(label: "rejig.spotlight", qos: .utility)
-  private var there: [String: String]?  // file name -> content, nil before the first update
+  private var writtenFiles: [String: String]?
   private var due = false
 
   init(_ search: SearchPanel) { self.search = search }
 
-  /// Debounced, since events come in bursts.
   func refresh() {
     guard !due else { return }
     due = true
@@ -25,7 +22,7 @@ final class Spotlight {
   }
 
   func clear() {
-    there = nil
+    writtenFiles = nil
     disk.sync { try? FileManager.default.removeItem(at: Spotlight.folder) }
   }
 
@@ -57,7 +54,6 @@ final class Spotlight {
     return files
   }
 
-  /// Syncs the folder with `files`, leaving unchanged ones alone.
   static func write(_ files: [String: String], to folder: URL) {
     let fm = FileManager.default
     // Private, since file names can be window titles.
@@ -74,14 +70,14 @@ final class Spotlight {
   private func update() {
     let wanted = manager.config.spotlight
     if wanted == "off" {
-      if there != [:] { clear() }
-      return there = [:]
+      if writtenFiles != [:] { clear() }
+      return writtenFiles = [:]
     }
     // Windows can't be listed while locked.
     if wanted == "windows", manager.locked { return }
     let files = Spotlight.files(wanted == "windows" ? search.items() : search.commands())
-    guard files != there else { return }
-    there = files
+    guard files != writtenFiles else { return }
+    writtenFiles = files
     disk.async {
       Spotlight.write(files, to: Spotlight.folder)
       // Spotlight doesn't index ~/Library on its own.

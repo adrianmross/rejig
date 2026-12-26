@@ -1,14 +1,13 @@
 import Foundation
 import TileCore
 
-/// Parses and validates commands. Unknown words and flags are errors, because ignoring a mistyped
-/// `--window-id` would act on the wrong window.
+/// Unknown words and flags are errors, because ignoring a mistyped `--window-id` would act on the wrong
+/// window.
 enum Grammar {
   typealias Read = (words: [String], flags: [String: String])
 
   struct Refusal: Error, Equatable { let why: String }
 
-  /// Flags that take a value, and flags that don't.
   private static let valued: Set = ["--window-id", "--rex-session", "--frame", "--workspace", "--by", "--owner-pid"]
   private static let bare: Set = ["--stay", "--agent-screen", "--tile", "--wrap-around", "--toggle"]
   /// Accepted by every command, even those that don't use a window.
@@ -49,7 +48,6 @@ enum Grammar {
     return (words, flags)
   }
 
-  /// The error for an invalid command, nil if it is valid.
   static func fault(_ command: String) -> String? {
     do { _ = try read(command) } catch { return (error as? Refusal)?.why ?? "\(error)" }
     return nil
@@ -106,14 +104,13 @@ enum Grammar {
     case "attend": guard rest.isEmpty || rest.count == 1 && Int(last) != nil else { throw usage("[n]") }
     case "mode", "tip", "settings", "welcome": guard rest.count < 2 else { throw usage("[name]") }
     case "resize":
-      // "smart" is optional.
       guard Int(last) != nil, rest.count == 1 || rest.count == 2 && rest[0] == "smart" else { throw usage("smart <n>") }
     case "layout":
       let all = ["tiles", "accordion", "floating", "tiling", "horizontal", "vertical"]
       guard let first = rest.first, all.prefix(4).contains(first), rest.allSatisfy(all.contains) else {
         throw usage("floating|tiling, or tiles|accordion horizontal vertical")
       }
-    default: break  // free-form arguments
+    default: break
     }
   }
 }

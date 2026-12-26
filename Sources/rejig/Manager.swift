@@ -3,10 +3,8 @@ import TileCore
 
 let manager = Manager()
 
-/// Owns the window state and keeps it in line with the screen. Main thread only, driven entirely by events:
-/// hotkeys, Accessibility notifications and workspace notifications.
+/// Owns the window state. Main thread only.
 final class Manager {
-  /// What an app last reported about a window.
   typealias Seen = (id: Int, frame: CGRect, fullscreen: Bool, resizable: Bool, standard: Bool)
 
   let spaces = Spaces()
@@ -28,7 +26,7 @@ final class Manager {
       schedule()
     }
   }
-  var recording = false  // Settings is waiting for a key press
+  var recording = false
   // While the screen is locked, Accessibility lists windows but not their frames, so nothing can be laid out.
   var locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
 
@@ -60,10 +58,10 @@ final class Manager {
   var wins: [Int: Win] = [:]
   var names: [Int: String] = [:]
   var numbers: [Int: CGWindowID] = [:]
-  var desktop: [Int: Int] = [:]  // last known desktop of each window
-  var visibleFrames: [Int: CGRect] = [:]  // every window on the visible Spaces, tiled or not
-  var createdWindows = Set<Win>()  // not yet identified
-  var newlyOpened: [Int] = []  // announced at the end of the reconcile
+  var desktop: [Int: Int] = [:]
+  var visibleFrames: [Int: CGRect] = [:]
+  var createdWindows = Set<Win>()
+  var newlyOpened: [Int] = []
   var numberRetries = 0
   /// Closed windows stay in the layout until the next reconcile, because a closed tab hands its tile to the
   /// next one.
@@ -72,10 +70,10 @@ final class Manager {
   // MARK: apps
 
   var observers: [pid_t: AXObserver] = [:]
-  var cache: [pid_t: [Seen]] = [:]  // only apps that raised an event are asked again
-  var spacesAtLastQuery: [pid_t: Set<Int>] = [:]  // Spaces visible when each app was last queried
-  var launchedApps = Set<pid_t>()  // apps started after Rejig
-  // Apps too slow to query on the main thread. They are polled in the background and left out of the layout.
+  var cache: [pid_t: [Seen]] = [:]
+  var spacesAtLastQuery: [pid_t: Set<Int>] = [:]
+  var launchedApps = Set<pid_t>()
+  // Polled in the background and left out of the layout.
   var unresponsive = Set<pid_t>()
   var probing = Set<pid_t>()
   var appMs: [String: Double] = [:]
@@ -85,7 +83,7 @@ final class Manager {
   var pending = false
   var needsFullRefresh = true
   var dirtyApps = Set<pid_t>()
-  var lastServerWindows: [pid_t: Set<CGWindowID>] = [:]  // from the window server, at the last reconcile
+  var lastServerWindows: [pid_t: Set<CGWindowID>] = [:]
   var lastVisibleSpaces = Set<Int>()
   var reconcileDeferred = false
   var stats = (count: 0, lastMs: 0.0, maxMs: 0.0)
@@ -94,20 +92,20 @@ final class Manager {
 
   var userFloat = Set<Int>()
   var userTile = Set<Int>()
-  var refusedTile = Set<Int>()  // won't take their tile's size, so floated
-  var floatRuleCache: [String: Bool] = [:]  // app name -> matches a float rule
-  var matchesTitleRule: [Int: Bool] = [:]  // matches a title rule, judged by its first title
+  var refusedTile = Set<Int>()
+  var floatRuleCache: [String: Bool] = [:]
+  var matchesTitleRule: [Int: Bool] = [:]
 
   // MARK: the layout
 
   var trees: [Int: Tree] = [:]  // by Space id
   var active: [(screen: NSScreen, tree: Tree)] = []
   var tileFrames: [Int: CGRect] = [:]
-  var actualFrames: [Int: CGRect] = [:]  // frames of windows that aren't where their tile is
+  var actualFrames: [Int: CGRect] = [:]
   var lastLayout = Date.distantPast
-  let windowManager = UserDefaults(suiteName: "com.apple.WindowManager")  // Stage Manager settings
+  let windowManager = UserDefaults(suiteName: "com.apple.WindowManager")
 
-  static let placeholder = -1  // stands in for the window a split is waiting for
+  static let placeholder = -1  // stands in for the window that will fill a split
   // Set by `split`: the next window to open or be picked goes beside this one.
   var pendingSplit: (beside: Int, tree: Tree, axis: Orientation, at: Date)?
   var splitting: Bool { pendingSplit.map { Date().timeIntervalSince($0.at) < 30 } ?? false }
@@ -115,26 +113,25 @@ final class Manager {
 
   // MARK: checking that windows took their frames
 
-  var pendingWrites: [Int: CGRect] = [:]  // frames to verify
-  var suspectedRefusals = Set<Int>()  // had the wrong size once, checked again before floating
+  var pendingWrites: [Int: CGRect] = [:]
+  var suspectedRefusals = Set<Int>()
   var frameBeforeWrite: [Int: CGRect] = [:]
   var resendCounts: [Int: (to: CGRect, times: Int)] = [:]
   var repositioned = Set<Int>()
-  var madeRoomFor: [Int: Int] = [:]  // window -> window count when the layout last made room for it
+  var madeRoomFor: [Int: Int] = [:]  // window count when the layout last made room for each
   var fixedSizeFrames: [Int: (asked: CGRect, got: CGRect)] = [:]
 
   // MARK: focus and its mark
 
-  var recent: [Int] = []  // most recently focused first
-  var cachedFocus: Win??  // cached for the current event only
+  var recent: [Int] = []
+  var cachedFocus: Win??
   var lastAnnouncedFocus: Int?
   var lastScreen: NSScreen?  // the display with keyboard focus
-  // The last regular app in front, ignoring menu bar apps.
   var lastApp = NSWorkspace.shared.frontmostApplication.flatMap { $0.activationPolicy == .regular ? $0.processIdentifier : nil }
   var focusedMark: CGRect?
   var focusedMarkID: Int?
   var currentMarks: (marks: [Borders.Mark], covers: [CGRect]) = ([], [])
-  var sweepRect: CGRect?  // area covered by the focused window's glide
+  var sweepRect: CGRect?
   var redrawQueued = false
   var dimmedForClick = false
   var closingID: Int?
@@ -144,28 +141,28 @@ final class Manager {
 
   var dragged = false
   var draggedID: Int?
-  var grabbedMidGlide: (w: Win, at: CGRect)?  // a window grabbed mid-glide, and where it was put
+  var grabbedMidGlide: (w: Win, at: CGRect)?
   var adoptDrag = false
   var focusFollowsDrop = false
-  var snapTarget: String?  // place a drag would snap to if released now
+  var snapTarget: String?
   var snapFrames: [Int: CGRect] = [:]
-  var frameBeforeSnap: [Int: CGRect] = [:]  // for "snap restore"
+  var frameBeforeSnap: [Int: CGRect] = [:]
 
   // MARK: held windows and the agent screen
 
-  // Windows taken with `hold`, and who holds them. Never tiled, resized or focused.
+  // Held windows are never tiled, resized or focused.
   var heldBy: [Int: String] = [:] {
     didSet {
       for id in rexWaits.keys where heldBy[id] == nil { rexWaits.removeValue(forKey: id)?.terminate() }
       for id in holdTokens.keys where heldBy[id] == nil { holdTokens[id] = nil }
     }
   }
-  var holdTokens: [Int: Int] = [:]  // identifies each hold, so a replaced one can't release its successor
+  var holdTokens: [Int: Int] = [:]  // so that a replaced hold can't release its successor
   var lastHoldToken = 0
-  var rexWaits: [Int: Process] = [:]  // `rex wait` processes, for windows held by a Rex session
+  var rexWaits: [Int: Process] = [:]
   var held: [String] { heldBy.values.sorted() }
   var agentTiling = false  // also tile the agent screen
-  var parked: [Int: CGRect] = [:]  // windows on the agent screen -> their frame before
+  var parked: [Int: CGRect] = [:]  // their frames before
 
   // MARK: notices
 
@@ -178,8 +175,7 @@ final class Manager {
   var lastSavedMemory = Memory()
   var saveScheduled = false
   var pendingRestores: [(tree: Tree, shape: Shape, windows: [Int], met: Int, until: Date)] = []
-  /// Windows that were floating when Rejig last ran, as window number -> pid. The pid guards against reused
-  /// numbers.
+  /// Window number -> pid, which guards against reused numbers.
   var savedFloats: [Int: Int] = {
     let saved = UserDefaults.standard.dictionary(forKey: "floating") as? [String: Int] ?? [:]
     var out: [Int: Int] = [:]
@@ -188,7 +184,7 @@ final class Manager {
   }()
   var savedFloating: [String: Int] = [:]
   var recentlyClosedTiles: [pid_t: [Date]] = [:]
-  var tilesToRestore: [String: Int] = [:]  // bundle ID -> tiles to give back when the app relaunches
+  var tilesToRestore: [String: Int] = [:]
 
   func start() {
     guard !started else { return }
@@ -208,7 +204,7 @@ final class Manager {
     }
   }
 
-  /// `changedOnly` applies just what differs. Settings uses it because it saves on every click.
+  /// `changedOnly` applies just what differs.
   func reload(changedOnly: Bool = false) {
     let old = config
     let (loaded, error) = Config.load()
@@ -226,7 +222,7 @@ final class Manager {
     if !changedOnly || old.modes != config.modes || old.searches != config.searches { bind() }
     if !changedOnly || layout(old) != layout(config) {
       needsFullRefresh = true
-      refusedTile = []  // fixedSize may have changed
+      refusedTile = []
       fixedSizeFrames = [:]
       schedule()
     } else {
@@ -242,7 +238,6 @@ final class Manager {
     schedule()
   }
 
-  /// Coalesces a burst of events into one reconcile.
   func schedule() {
     guard started, !pending else { return }
     pending = true

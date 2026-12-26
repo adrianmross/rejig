@@ -1,6 +1,5 @@
 import AppKit
 
-/// A short message on screen, such as why a command failed.
 enum Toast {
   private static var panel: NSPanel?
   private static var turn = 0
