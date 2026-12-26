@@ -1,9 +1,9 @@
 # Rejig
 
-A small Swift/AppKit tiling window manager for macOS that uses real Spaces, so
-desktops, Mission Control and Cmd-Tab keep working as macOS intends. Tiles and
-accordions, focus and move keys, snap places, fuzzy search for any window or command, borders, workspaces by number, and
-a CLI with JSON for scripts and agents. No scripting addition, SIP stays on.
+A tiling window manager for macOS that uses real Spaces, so desktops, Mission
+Control and Cmd-Tab keep working. It has tiles and accordions, snapping, a
+search panel for windows and commands, numbered workspaces, and a CLI for
+scripts and agents. It needs no scripting addition, and SIP stays on.
 
 ![Four windows tiled on one desktop: an editor on the left, a terminal with the focus border top right, an issue list and a music player under it](docs/images/rejig-tiles.webp)
 
@@ -31,12 +31,12 @@ The first launch opens a welcome with the setup and a checklist to try the keys
 on your own windows (replay: `rejig welcome`; spare window: `rejig practice`).
 
 1. **Permission to move windows.** Click "Grant Access". On macOS 27.3 and later,
-   click +, pick Rejig, choose "Override System Protections" and confirm; before that, drag
-   the icon into the list and switch it on. The only permission needed (Screen Recording only for the
-   agent screen's live view).
-2. **Desktop shortcuts.** "Turn On" ticks macOS's "Switch to Desktop 1" to "9";
-   that is how workspaces are switched. Add desktops in Mission Control for more
-   workspaces.
+   click +, pick Rejig, choose "Override System Protections" and confirm. On
+   earlier versions, drag the icon into the list and switch it on. The agent
+   screen's live view also needs Screen Recording.
+2. **Desktop shortcuts.** "Turn On" enables macOS's "Switch to Desktop 1" to "9"
+   shortcuts, which Rejig uses to switch workspaces. For more workspaces, add
+   desktops in Mission Control.
 3. **Start at login** is in Settings > General.
 
 Details and recommended System Settings: [docs/setup.md](docs/setup.md).
@@ -61,9 +61,9 @@ Search finds any window, on any desktop, and any command:
 
 ![The search panel](docs/images/rejig-search.webp)
 
-`"keys": "vim"` uses Option-h/j/k/l. On a keyboard that types brackets or braces with
-Option, as a German one does, the keys in the way get Control as well. Any command also runs from a terminal:
-`rejig focus left`. Everything else: [docs/controls.md](docs/controls.md).
+`"keys": "vim"` uses Option-h/j/k/l. On keyboards that type brackets or braces
+with Option, such as German ones, the keys in the way get Control as well. The
+full list is in [docs/controls.md](docs/controls.md).
 
 ## Configuration
 
@@ -73,25 +73,32 @@ defaults. Full reference and key presets: [docs/configuration.md](docs/configura
 
 ## Scripting and agents
 
-`rejig <command>` talks to the running app over a Unix socket and prints output
-or the reason on stderr (exit 1). `rejig --help` lists commands, `rejig snap --help` explains one, `rejig api`
-gives them as JSON, `list-windows` and `list-workspaces` print JSON, `rejig
-events` streams events, `rejig hold` hands a window to an agent, and the agent
-screen is a monitor-less display where windows can work without moving anyone's
-desktop. `rejig skill show` prints a guide for agents. See
+Every command also runs from a terminal. Errors go to stderr with exit status 1.
+
+```sh
+rejig focus left
+rejig list-windows   # JSON
+rejig events         # one JSON event per line
+rejig hold           # keep Rejig's hands off a window while a script uses it
+rejig agent-screen   # a display with no monitor, for windows an agent works in
+rejig --help
+```
+
+`rejig skill show` prints a guide for agents. See
 [docs/scripting.md](docs/scripting.md).
 
 ## Public API
 
-Rejig uses public APIs (Accessibility, Carbon hotkeys, `NSWorkspace`), SIP stays
-on, and there are three read-only private calls, for desktop numbers and window numbers, each with a
-fallback. The agent screen uses a private API (`CGVirtualDisplay`), and switching workspaces
-without the slide an undocumented event, each only when asked for. The complete table is in [docs/public-api.md](docs/public-api.md).
+Rejig mostly uses public APIs: Accessibility, Carbon hotkeys and `NSWorkspace`.
+Three read-only private calls look up desktop and window numbers, each with a
+fallback. Two optional features go further: the agent screen uses a private API
+(`CGVirtualDisplay`), and switching workspaces without the slide posts an
+undocumented event. [docs/public-api.md](docs/public-api.md) lists them all.
 
 ## More
 
-- [Status: what is working and what is only built](docs/status.md)
-- [Diagnostics, troubleshooting, rollback](docs/diagnostics.md) (`make uninstall` removes it)
+- [Limitations](docs/limitations.md)
+- [Diagnostics, troubleshooting and removal](docs/diagnostics.md)
 - [The launch film](docs/launch-film.md)
 - [Development](docs/development.md)
 
