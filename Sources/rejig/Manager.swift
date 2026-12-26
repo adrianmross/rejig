@@ -1076,13 +1076,13 @@ final class Manager {
     let length = (many ? 0.42 : little ? 0.25 : 0.34) * config.stretch
     for (i, g) in going.enumerated() {
       if motion.at(g.w) == nil {
-        // sent again, a slow app starts again, so it is looked at afresh; but not for ever, or one that refuses
+        // sent to the same tile again, a slow app starts again, so it is looked at afresh; but not for ever, or one that refuses
         // its size, and says so each time, would never be judged
         let times = resent[g.id].map { $0.to == g.to ? $0.times + 1 : 1 } ?? 1
         resent[g.id] = (g.to, times)
         if times <= 3 {
           cameFrom[g.id] = g.from
-          doubted.remove(g.id)
+          if times > 1 { doubted.remove(g.id) }
         }
       }
       if gliding, !g.from.near(g.to, 4) || motion.target(g.w) != nil {
