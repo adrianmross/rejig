@@ -73,7 +73,7 @@ extension Manager {
   func rexWindow(_ label: String, fresh: Bool = false) -> Int? {
     guard !label.isEmpty else { return nil }
     if fresh || Date().timeIntervalSince(rexTitles.at) > 1 {
-      let rex = wins.filter { id, w in names[id] == "Rex" && !silent.contains(w.pid) }
+      let rex = wins.filter { id, w in names[id] == "Rex" && !unresponsive.contains(w.pid) }
       rexTitles = (Date(), rex.compactMapValues { $0.get(kAXTitleAttribute) as String? })
     }
     return rexTitles.of.first { wins[$0.key] != nil && $0.value.hasSuffix(" - \(label)") }?.key

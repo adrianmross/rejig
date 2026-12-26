@@ -72,11 +72,11 @@ extension Manager {
     // Unselected tabs are windows too, but aren't on any desktop.
     let list = ServerWindow.list(), there = Set(list.map(\.number))
     var windows = wins.keys.filter { id in
-      guard wins[id]?.pid == pid, ignored[id] == nil else { return false }
+      guard wins[id]?.pid == pid, heldBy[id] == nil else { return false }
       if cache[pid]?.contains(where: { $0.id == id }) == true { return true }
       return numbers[id].map { there.contains($0) && spaces.desktop(of: $0) != nil } ?? false
     }.map { (id: Int?.some($0), number: numbers[$0]) }
-    windows += unmet(list, besides: Set(numbers.values)).filter { $0.pid == pid && spaces.desktop(of: $0.number) != nil }
+    windows += unseenWindows(list, besides: Set(numbers.values)).filter { $0.pid == pid && spaces.desktop(of: $0.number) != nil }
       .map { (id: nil, number: $0.number) }
     windows.sort { ($0.id ?? .max, $0.number ?? 0) < ($1.id ?? .max, $1.number ?? 0) }
     let to: (id: Int?, number: CGWindowID?)?
@@ -101,8 +101,8 @@ extension Manager {
   /// Launches the apps assigned to the current workspace, if the user stays on it for a moment.
   func openWhatBelongs() {
     guard !config.workspaces.isEmpty, !paused, !locked else { return }
-    let showing = Set(spaces.shown.values).subtracting(lastShowing)
-    lastShowing = Set(spaces.shown.values)
+    let showing = Set(spaces.shown.values).subtracting(lastVisibleSpaces)
+    lastVisibleSpaces = Set(spaces.shown.values)
     for n in showing {
       guard let apps = config.workspaces["\(n)"] else { continue }
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {

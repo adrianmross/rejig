@@ -159,7 +159,7 @@ final class Onboarding: ObservableObject {
         self.window = nil
         self.tip = nil
         self.endPractice()
-        manager.giveBack()
+        manager.returnFocus()
       }
       window = w
     }
@@ -238,7 +238,7 @@ final class Onboarding: ObservableObject {
     // Our windows outlive their closing, so Accessibility never reports them destroyed.
     NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in
       DispatchQueue.main.async {
-        manager.dirty.insert(getpid())
+        manager.dirtyApps.insert(getpid())
         manager.schedule()
       }
     }
@@ -250,11 +250,11 @@ final class Onboarding: ObservableObject {
 
   /// Offers the spare practice windows for the empty half of a split. Escape cancels the split.
   private func fillSplit() {
-    guard let s = manager.armed else { return }
+    guard let s = manager.pendingSplit else { return }
     let tiled = Set(s.tree.windows.compactMap { manager.numbers[$0].map { Int($0) } })
     let spare = practice.filter { $0.isVisible && !tiled.contains($0.windowNumber) }
-    manager.picking = true  // opening the menu focuses one of our windows, which isn't the user's choice
-    resume = { manager.armed = (s.beside, s.tree, s.axis, Date()) }
+    manager.pickingForSplit = true  // opening the menu focuses one of our windows, which isn't the user's choice
+    resume = { manager.pendingSplit = (s.beside, s.tree, s.axis, Date()) }
     let menu = NSMenu()
     for w in spare + [nil] {
       let item = NSMenuItem(
@@ -271,7 +271,7 @@ final class Onboarding: ObservableObject {
     DispatchQueue.main.async {
       NSApp.activate(ignoringOtherApps: true)
       let picked = menu.popUp(positioning: nil, at: at, in: nil)
-      manager.picking = false
+      manager.pickingForSplit = false
       if !picked { manager.cancelSplit() }
     }
   }

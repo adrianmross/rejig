@@ -6,11 +6,11 @@ extension Manager {
   /// Known windows by CGWindowID. Windows that don't report a number are matched by app and frame, which
   /// can't distinguish two windows in the same place.
   func windowNumbers() -> [CGWindowID: Int] {
-    windowNumbers(ServerWindow.list(), Win.details(prompt).compactMapValues(\.frame))
+    windowNumbers(ServerWindow.list(), Win.details(responsiveWindows).compactMapValues(\.frame))
   }
 
   /// Windows of apps that respond in time.
-  var prompt: [Int: Win] { wins.filter { !silent.contains($0.value.pid) } }
+  var responsiveWindows: [Int: Win] { wins.filter { !unresponsive.contains($0.value.pid) } }
 
   func windowNumbers(_ list: [ServerWindow], _ asked: [Int: CGRect]) -> [CGWindowID: Int] {
     var out: [CGWindowID: Int] = [:]
@@ -40,8 +40,8 @@ extension Manager {
 
   /// Looks up a window by number, checking known ones before matching them all.
   func window(_ number: CGWindowID) -> Int? {
-    if let id = wins.first(where: { $0.value.number == number })?.key, let w = wins[id], !silent.contains(w.pid) { return id }
-    if let id = numbers.first(where: { $0.value == number })?.key, let w = wins[id], !silent.contains(w.pid),
+    if let id = wins.first(where: { $0.value.number == number })?.key, let w = wins[id], !unresponsive.contains(w.pid) { return id }
+    if let id = numbers.first(where: { $0.value == number })?.key, let w = wins[id], !unresponsive.contains(w.pid),
       let there = ServerWindow.list(.optionIncludingWindow, number).first, there.pid == w.pid,
       motion.target(w) != nil || w.frame?.near(there.frame, 2) == true
     {
@@ -53,7 +53,7 @@ extension Manager {
   /// The frontmost window we manage. Skips launchers and HUDs, so commands act on the window underneath.
   func frontmostKnown(besides pid: pid_t? = nil) -> Int? {
     let list = ServerWindow.list()
-    let known = windowNumbers(list, Win.details(prompt).compactMapValues(\.frame))
+    let known = windowNumbers(list, Win.details(responsiveWindows).compactMapValues(\.frame))
     return list.lazy.filter { $0.layer == 0 && $0.onScreen && $0.pid != pid }.compactMap { known[$0.number] }.first
   }
 
@@ -65,7 +65,7 @@ extension Manager {
   func describe(_ id: Int) -> [String: Any] {
     learnNumber(id)
     let w = wins[id]
-    let title: String? = w.flatMap { silent.contains($0.pid) ? nil : $0.get(kAXTitleAttribute) }
+    let title: String? = w.flatMap { unresponsive.contains($0.pid) ? nil : $0.get(kAXTitleAttribute) }
     return [
       "id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w?.pid ?? 0), "app": names[id] ?? "",
       "title": title ?? "",
@@ -78,7 +78,7 @@ extension Manager {
   }
 
   /// Windows we have never seen, because Accessibility doesn't list other desktops.
-  func unmet(_ list: [ServerWindow], besides met: Set<CGWindowID>) -> [ServerWindow] {
+  func unseenWindows(_ list: [ServerWindow], besides met: Set<CGWindowID>) -> [ServerWindow] {
     let regular = Set(
       NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.map(\.processIdentifier))
     return list.filter {
@@ -103,7 +103,7 @@ extension Manager {
     }
     let went = spaces.switchTo(n) { _ in
       // The desktop is visible now, so Accessibility lists its windows.
-      self.everything = true
+      self.needsFullRefresh = true
       self.reconcile()
       show(id ?? number.flatMap(self.window))
     }
@@ -115,7 +115,7 @@ extension Manager {
 
   /// Moves a window to desktop `n`. `then` gets an error or nil.
   func carry(_ id: Int, to n: Int, then: @escaping (String?) -> Void) {
-    guard let w = wins[id], let f = bound(w) else { return then("no such window") }
+    guard let w = wins[id], let f = targetFrame(w) else { return then("no such window") }
     let here = NSScreen.holding(f)
     if let here, spaces.shown[here] == n { return then(nil) }
     if let there = spaces.shown.first(where: { $0.value == n })?.key {
@@ -124,7 +124,7 @@ extension Manager {
       let size = CGSize(width: min(f.width, u.width), height: min(f.height, u.height))
       motion.place(w, CGRect(x: u.midX - size.width / 2, y: u.midY - size.height / 2, width: size.width, height: size.height))
       desktop[id] = n
-      everything = true
+      needsFullRefresh = true
       schedule()
       return then(nil)
     }
@@ -191,7 +191,7 @@ extension Manager {
   static let mute = "the window's app is not answering"
 
   /// Shows why a command failed. For keys, menus and search, which have nowhere else to report it.
-  func tell(_ ok: Bool, _ why: String) {
+  func showFailure(_ ok: Bool, _ why: String) {
     // Not worth reporting when workspace keys are pressed in quick succession.
     guard !ok, !why.isEmpty, why != Manager.nothingThere, !why.hasSuffix("did not appear") else { return }
     let key = config.key("main", ["layout floating tiling"]).map { keys($0).joined() }
@@ -273,15 +273,15 @@ extension Manager {
       result = (
         true,
         json(
-          rects.compactMap { id, r -> [String: Any]? in
+          tileFrames.compactMap { id, r -> [String: Any]? in
             guard let n = fresh[id] ?? numbers[id] else { return nil }
-            let m = wins[id].flatMap(motion.at) ?? markAt[id] ?? r
+            let m = wins[id].flatMap(motion.at) ?? actualFrames[id] ?? r
             return ["id": Int(n), "x": m.minX, "y": m.minY, "w": m.width, "h": m.height]
           }
             + wins.keys.sorted().map { id in
               [
                 "known": id, "pid": Int(wins[id]!.pid), "number": numbers[id].map { Int($0) as Any } ?? NSNull(),
-                "laidOut": rects[id] != nil, "trees": trees.values.filter { $0.contains(id) }.count,
+                "laidOut": tileFrames[id] != nil, "trees": trees.values.filter { $0.contains(id) }.count,
                 "alive": wins[id]!.frame != nil,
               ]
             })
@@ -322,8 +322,8 @@ extension Manager {
       if spaces.switchTo(to, then: { reply($0, $0 ? "" : "workspace \(to) did not appear") }) {
         result = nil
         // Hide the marks before the slide starts.
-        rects = [:]
-        seen = [:]
+        tileFrames = [:]
+        visibleFrames = [:]
         drawBorders()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { self.schedule() }  // in case nothing changed
       } else {
@@ -338,11 +338,11 @@ extension Manager {
       }
       cancelSplit()
       let at = Date()
-      armed = (id, tree, a.last == "down" ? .v : .h, at)
+      pendingSplit = (id, tree, a.last == "down" ? .v : .h, at)
       // Make room right away, so the empty half shows where the window will go.
-      tree.split(id, with: Manager.hole, a.last == "down" ? .v : .h)
+      tree.split(id, with: Manager.placeholder, a.last == "down" ? .v : .h)
       relayout()
-      DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.armed?.at == at { self.cancelSplit() } }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.pendingSplit?.at == at { self.cancelSplit() } }
       if let onSplit { onSplit() } else { Hotkeys.press(config.launcher) }
     case "move-node-to-workspace":
       // --stay returns to the current desktop afterwards.
@@ -386,7 +386,7 @@ extension Manager {
       let back = bookmark()
       let went = spaces.switchTo(from) { _ in
         // The desktop is visible now, so Accessibility lists its windows.
-        self.everything = true
+        self.needsFullRefresh = true
         self.reconcile()
         guard let id = self.windowNumbers()[wanted] else {
           return back { _ in reply(false, "no window \(wanted) on workspace \(from)") }
@@ -414,19 +414,19 @@ extension Manager {
         break
       }
       if let w = wins[id] { motion.stop(w) }
-      waiting.removeValue(forKey: id)?.terminate()
-      holdTurn += 1
-      let mine = holdTurn
-      holds[id] = mine
-      ignored[id] = flags["--by"] ?? flags["--rex-session"].map { "Rex session \($0)" } ?? process
+      rexWaits.removeValue(forKey: id)?.terminate()
+      lastHoldToken += 1
+      let mine = lastHoldToken
+      holdTokens[id] = mine
+      heldBy[id] = flags["--by"] ?? flags["--rex-session"].map { "Rex session \($0)" } ?? process
       // Release when the owning process or Rex session ends.
       let letGo = { [unowned self] in
-        guard self.holds[id] == mine else { return }
-        self.free(id)
-        self.everything = true
+        guard self.holdTokens[id] == mine else { return }
+        self.endHold(id)
+        self.needsFullRefresh = true
         self.schedule()
         self.onChange()
-        self.onEvent("held-changed", ["held": self.ignored.count])
+        self.onEvent("held-changed", ["held": self.heldBy.count])
       }
       if let owner {
         let exit = DispatchSource.makeProcessSource(identifier: owner, eventMask: .exit, queue: .main)
@@ -441,12 +441,12 @@ extension Manager {
         wait.executableURL = URL(fileURLWithPath: ProcessInfo.processInfo.environment["SHELL"] ?? "/bin/zsh")
         wait.arguments = ["-lc", "rex wait '\(label.replacingOccurrences(of: "'", with: "'\\''"))'"]
         wait.terminationHandler = { p in if p.terminationStatus == 0 { DispatchQueue.main.async(execute: letGo) } }
-        if (try? wait.run()) != nil { waiting[id] = wait }  // terminate() crashes on a process that never launched
+        if (try? wait.run()) != nil { rexWaits[id] = wait }  // terminate() crashes on a process that never launched
       }
-      everything = true
+      needsFullRefresh = true
       schedule()
       onChange()
-      onEvent("held-changed", ["held": ignored.count])
+      onEvent("held-changed", ["held": heldBy.count])
       if flags["--agent-screen"] != nil {
         guard agentScreen.create() else {
           result = (false, "macOS would not make the agent screen")
@@ -479,15 +479,15 @@ extension Manager {
         carry(id, to: n) { error in back { reply(error ?? $0 == nil, error ?? $0 ?? "") } }
       }
     case "release", "unignore":
-      if named, let id { free(id) } else { ignored.keys.forEach(free) }
-      everything = true
+      if named, let id { endHold(id) } else { heldBy.keys.forEach(endHold) }
+      needsFullRefresh = true
       schedule()
       onChange()
-      onEvent("held-changed", ["held": ignored.count])
+      onEvent("held-changed", ["held": heldBy.count])
     case "agent-screen":
       switch a.last {
       case "off":
-        parked.keys.forEach(free)
+        parked.keys.forEach(endHold)
         agentTiling = false
         agentScreen.remove()
         onChange()
@@ -497,7 +497,7 @@ extension Manager {
           break
         }
         agentTiling = true
-        everything = true
+        needsFullRefresh = true
         schedule()
         onChange()
       case "show":
@@ -535,28 +535,28 @@ extension Manager {
       config.style = style
       relayout()
     case "list-windows":
-      let details = Win.details(prompt), list = ServerWindow.list()
+      let details = Win.details(responsiveWindows), list = ServerWindow.list()
       let numbers = Dictionary(
         windowNumbers(list, details.compactMapValues(\.frame)).map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
       let visible = Set(cache.values.joined().map(\.id))
       let front = focusedID()
       spaces.refresh()
-      let known = wins.keys.sorted().filter { numbers[$0] != nil || !silent.contains(wins[$0]!.pid) }.map { id -> [String: Any] in
+      let known = wins.keys.sorted().filter { numbers[$0] != nil || !unresponsive.contains(wins[$0]!.pid) }.map { id -> [String: Any] in
         let w = wins[id]!
         // Report the target of a glide, since scripts often ask right after a move.
-        let f = motion.target(w) ?? (silent.contains(w.pid) ? cache[w.pid]?.first { $0.id == id }?.frame : details[id]?.frame)
+        let f = motion.target(w) ?? (unresponsive.contains(w.pid) ? cache[w.pid]?.first { $0.id == id }?.frame : details[id]?.frame)
         return [
           "id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? "",
           "title": details[id]?.title ?? "",
           "workspace": (numbers[id].flatMap { spaces.desktop(of: $0) } ?? desktop[id]).map { $0 as Any } ?? NSNull(),
           "display": f.flatMap(NSScreen.holding).map { $0.localizedName as Any } ?? NSNull(), "visible": visible.contains(id),
           "frame": f.map { ["x": $0.minX, "y": $0.minY, "w": $0.width, "h": $0.height] as Any } ?? NSNull(),
-          "state": ignored[id] != nil ? "held" : trees.values.contains { $0.contains(id) } ? "tiled" : "floating",
-          "heldBy": ignored[id].map { $0 as Any } ?? NSNull(),
+          "state": heldBy[id] != nil ? "held" : trees.values.contains { $0.contains(id) } ? "tiled" : "floating",
+          "heldBy": heldBy[id].map { $0 as Any } ?? NSNull(),
           "focused": id == front,
         ]
       }
-      let unseen = unmet(list, besides: Set(numbers.values)).map { w -> [String: Any] in
+      let unseen = unseenWindows(list, besides: Set(numbers.values)).map { w -> [String: Any] in
         [
           "id": Int(w.number), "pid": Int(w.pid), "app": w.owner, "title": "",
           "workspace": spaces.desktop(of: w.number).map { $0 as Any } ?? NSNull(), "display": NSNull(),
@@ -616,13 +616,13 @@ extension Manager {
       }
       relayout()
     case "focus" where a.last == "recent":
-      if let to = recent.first(where: { $0 != id && seen[$0] != nil }) { activate(to) } else { result = (false, "no other window used here yet") }
+      if let to = recent.first(where: { $0 != id && visibleFrames[$0] != nil }) { activate(to) } else { result = (false, "no other window used here yet") }
     case "focus":
-      if let dir, let id, let from = seen[id] {
+      if let dir, let id, let from = visibleFrames[id] {
         // Prefer windows on this display. Past its edge, go to the last used window on the next one.
         let screens = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
         func on(_ area: CGRect?) -> [Int: CGRect] {
-          seen.filter { area?.contains($0.value.centre) ?? true }
+          visibleFrames.filter { area?.contains($0.value.centre) ?? true }
         }
         let here = screens.first { $0.value.contains(from.centre) }
         var to = nearest(from: from, dir, in: on(here?.value))
@@ -635,35 +635,35 @@ extension Manager {
           activate(to)
         } else {
           // Cycle through overlapping windows, which have no direction.
-          let over = seen.filter { $0.key != id && $0.value.intersects(from) }.keys.sorted()
+          let over = visibleFrames.filter { $0.key != id && $0.value.intersects(from) }.keys.sorted()
           if let to = over.first(where: { $0 > id }) ?? over.first { activate(to) } else { result = (false, Manager.nothingThere) }
         }
       } else if dir == nil, named, let id {
         activate(id)
-      } else if let to = currentTree()?.focused ?? seen.keys.min() {
+      } else if let to = currentTree()?.focused ?? visibleFrames.keys.min() {
         activate(to)
       } else {
         result = (false, "no window to focus")
       }
     case "snap":
-      guard let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f) else {
+      guard let id, let w = wins[id], let f = targetFrame(w), let screen = NSScreen.holding(f) else {
         result = (false, Manager.mute)
         break
       }
       if a.last == "restore" {
-        snappedTo[id] = nil
-        if let was = before.removeValue(forKey: id) { glide(w, from: f, to: was) } else { result = (false, "this window has no earlier size to go back to") }
+        snapFrames[id] = nil
+        if let was = frameBeforeSnap.removeValue(forKey: id) { glide(w, from: f, to: was) } else { result = (false, "this window has no earlier size to go back to") }
         break
       }
       let area = usable(screen)
       func at(_ name: String) -> CGRect? { TileCore.place(name, in: area, inner: gaps(screen).inner, size: f.size) }
       var name = a.last ?? ""
       // Maximize toggles.
-      if name == "maximize", let was = before[id], let full = at("maximize"),
+      if name == "maximize", let was = frameBeforeSnap[id], let full = at("maximize"),
         full.sized(f, 20)
       {
-        snappedTo[id] = nil
-        before[id] = nil
+        snapFrames[id] = nil
+        frameBeforeSnap[id] = nil
         glide(w, from: f, to: was)
         break
       }
@@ -681,8 +681,8 @@ extension Manager {
         result = (false, "no such place: \(name)")
         break
       }
-      if before[id] == nil { before[id] = f }
-      snappedTo[id] = r
+      if frameBeforeSnap[id] == nil { frameBeforeSnap[id] = f }
+      snapFrames[id] = r
       if tree != nil {
         userTile.remove(id)
         userFloat.insert(id)
@@ -695,7 +695,7 @@ extension Manager {
         result = (false, "this window can't be minimized")
       }
     case "resize" where tree == nil:
-      guard let id, let w = wins[id], let f = bound(w), let n, let screen = NSScreen.holding(f) else {
+      guard let id, let w = wins[id], let f = targetFrame(w), let n, let screen = NSScreen.holding(f) else {
         result = (false, Manager.mute)
         break
       }
@@ -706,7 +706,7 @@ extension Manager {
       }
       glide(w, from: f, to: r)
     case "move-to-display":
-      guard let id, let w = wins[id], let f = bound(w) else {
+      guard let id, let w = wins[id], let f = targetFrame(w) else {
         result = (false, Manager.mute)
         break
       }
@@ -722,7 +722,7 @@ extension Manager {
         tree.remove(id)
         target.insert(id)
         relayout()
-        r = rects[id] ?? f
+        r = tileFrames[id] ?? f
       } else {
         // Same relative position and size on the other display.
         let from = usable(screens[i]), into = usable(to)
@@ -743,17 +743,17 @@ extension Manager {
         result = (false, "no other window on this spot")
       }
     case "move" where tree == nil:
-      guard let dir, let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f) else {
+      guard let dir, let id, let w = wins[id], let f = targetFrame(w), let screen = NSScreen.holding(f) else {
         result = (false, Manager.mute)
         break
       }
       let others = Dictionary(uniqueKeysWithValues: NSScreen.screens.indices.map { ($0, NSScreen.screens[$0].axFrame) })
       let next = nearest(from: screen.axFrame, dir, in: others).map { usable(NSScreen.screens[$0]) }
-      if before[id] == nil { before[id] = f }
+      if frameBeforeSnap[id] == nil { frameBeforeSnap[id] = f }
       // Swap with a floating window right beside this one. If several share that spot, any of them may be
       // picked.
-      let beside = seen.keys.filter { $0 != id && rects[$0] == nil && !silent.contains(wins[$0]?.pid ?? 0) }
-      let floats = Dictionary(uniqueKeysWithValues: beside.compactMap { k in wins[k].flatMap(bound).map { (k, $0) } })
+      let beside = visibleFrames.keys.filter { $0 != id && tileFrames[$0] == nil && !unresponsive.contains(wins[$0]?.pid ?? 0) }
+      let floats = Dictionary(uniqueKeysWithValues: beside.compactMap { k in wins[k].flatMap(targetFrame).map { (k, $0) } })
       if let t = trade(f, dir, with: floats, gap: gaps(screen).inner), let o = wins[t.id], let from = floats[t.id] {
         glide(o, from: from, to: t.other)
         glide(w, from: f, to: t.mover)
@@ -766,15 +766,15 @@ extension Manager {
       }
       glide(w, from: f, to: to)
     case "fullscreen" where tree == nil:
-      guard let id, let w = wins[id], let f = bound(w), let screen = NSScreen.holding(f) else {
+      guard let id, let w = wins[id], let f = targetFrame(w), let screen = NSScreen.holding(f) else {
         result = (false, Manager.mute)
         break
       }
       let full = usable(screen)
-      if f.sized(full, 20), let was = before[id] {
+      if f.sized(full, 20), let was = frameBeforeSnap[id] {
         glide(w, from: f, to: was)
       } else {
-        before[id] = f
+        frameBeforeSnap[id] = f
         glide(w, from: f, to: full)
       }
     case "layout" where a.contains("floating") || a.contains("tiling"):
@@ -788,7 +788,7 @@ extension Manager {
         userFloat.insert(id)
       } else {
         userFloat.remove(id)
-        stubborn.remove(id)
+        refusedTile.remove(id)
         userTile.insert(id)
       }
       schedule()
@@ -798,7 +798,7 @@ extension Manager {
         result = (false, tiled.contains(a.first ?? "") ? Manager.floats : "\(a.first ?? "") can't be run from here")
         break
       }
-      roomy = [:]  // retry windows that didn't fit before
+      madeRoomFor = [:]  // retry windows that didn't fit before
       switch a.first {
       case "move":
         guard let dir else { break }
@@ -845,7 +845,7 @@ extension Manager {
   }
 
   /// A window's frame, or its target while gliding.
-  func bound(_ w: Win) -> CGRect? { motion.target(w) ?? w.frame }
+  func targetFrame(_ w: Win) -> CGRect? { motion.target(w) ?? w.frame }
 
   /// The visible frame, minus Stage Manager's strip if configured.
   func workArea(_ screen: NSScreen) -> CGRect {
@@ -870,8 +870,8 @@ extension Manager {
   /// Windows sharing a spot with `id`: its accordion, or those stacked at the same frame.
   func pile(_ id: Int) -> [Int] {
     if let p = trees.values.lazy.map({ $0.pile(id) }).first(where: { $0.count > 1 }) { return p }
-    guard let f = seen[id] else { return [] }
-    return seen.filter { $0.value.near(f, 20) }.keys.sorted()
+    guard let f = visibleFrames[id] else { return [] }
+    return visibleFrames.filter { $0.value.near(f, 20) }.keys.sorted()
   }
 
   func shortcutMissing(_ n: Int) {
@@ -880,7 +880,7 @@ extension Manager {
   }
 
   /// Returns the keyboard to the previous window after one of ours closes.
-  func giveBack() {
+  func returnFocus() {
     guard NSApp.isActive else { return }
     // Read now, because macOS may activate another app while the window closes.
     let behind = frontmostKnown(besides: getpid()), before = lastApp
@@ -915,7 +915,7 @@ extension Manager {
     let refused = hotkeys.set(
       table.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { key, commands in
         // Leave the Carbon callback first, since "mode" re-registers every hotkey.
-        (key, { DispatchQueue.main.async { commands.forEach { self.run($0, reply: self.tell) } } })
+        (key, { DispatchQueue.main.async { commands.forEach { self.run($0, reply: self.showFailure) } } })
       },
       held: Set(table.filter { !$0.value.isEmpty && $0.value.allSatisfy { $0.hasPrefix("resize") } }.keys))
     problems.removeAll { $0.hasPrefix("could not register") }

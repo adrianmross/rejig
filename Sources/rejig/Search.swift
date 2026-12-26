@@ -138,7 +138,7 @@ final class SearchPanel {
     }
     // Fetch titles in the background, since apps can be slow. Hold them until the panel has finished
     // animating.
-    let ask = manager.prompt, up = DispatchTime.now() + (fresh && !still ? 0.2 : 0)
+    let ask = manager.responsiveWindows, up = DispatchTime.now() + (fresh && !still ? 0.2 : 0)
     DispatchQueue.global(qos: .userInitiated).async {
       let titles = Win.details(ask).mapValues(\.title)
       DispatchQueue.main.asyncAfter(deadline: max(up, .now())) {
@@ -153,7 +153,7 @@ final class SearchPanel {
 
   /// Everything the panel would list: notices, windows by last use, then commands.
   func items() -> [SearchItem] {
-    let list = ServerWindow.list(), details = Win.details(manager.prompt)
+    let list = ServerWindow.list(), details = Win.details(manager.responsiveWindows)
     for (n, id) in manager.windowNumbers(list, details.compactMapValues(\.frame)) { manager.numbers[id] = n }
     return notices() + windows(list, titles: details.mapValues(\.title), front: manager.focusedID()) + commands()
   }
@@ -218,7 +218,7 @@ final class SearchPanel {
       var it = SearchItem(
         id: "notice \(n.number)", title: n.title, detail: n.detail, icon: placeIcon(["attend"]),
         words: "\(n.title) \(n.detail) needs you", command: "attend \(n.number)", app: n.window.flatMap { manager.wins[$0]?.pid }
-      ) { manager.run("attend \(n.number)", reply: manager.tell) }
+      ) { manager.run("attend \(n.number)", reply: manager.showFailure) }
       it.isNotice = true
       return it
     }
@@ -257,7 +257,7 @@ final class SearchPanel {
       return id == front ? nil : it
     }
     return met
-      + manager.unmet(list, besides: Set(manager.numbers.values)).compactMap { w in
+      + manager.unseenWindows(list, besides: Set(manager.numbers.values)).compactMap { w in
         // Not on any desktop, so the app never shows it.
         guard let n = manager.spaces.desktop(of: w.number), !manager.spaces.shown.values.contains(n) else { return nil }
         return item("number \(w.number)", w.owner, w.title, w.pid, w.number, n) { manager.reveal(nil, number: w.number) }
@@ -283,7 +283,7 @@ final class SearchPanel {
         isCommand: true,
         // Match the title or the command itself.
         words: name.lowercased() == command ? name : "\(name) \(command)", command: command
-      ) { manager.run(command, reply: manager.tell) }
+      ) { manager.run(command, reply: manager.showFailure) }
     }
   }
 }
