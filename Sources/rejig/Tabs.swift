@@ -6,18 +6,18 @@ struct Standing {
   let pid: pid_t
   let places: [CGRect]  // known frames
   let tree: Tree?
-  let float: Bool, tile: Bool, stubborn: Bool
-  let titled: Bool?
-  let before: CGRect?, snappedTo: CGRect?
+  let float: Bool, tile: Bool, refusedTile: Bool
+  let matchesTitleRule: Bool?
+  let frameBeforeSnap: CGRect?, snapFrames: CGRect?
 }
 
 extension Manager {
   func standing(_ id: Int) -> Standing {
     let w = wins[id]
-    let places = [rects[id], markAt[id], seen[id], settled[id]?.got, w.flatMap(motion.at), w.flatMap(motion.target)].compactMap { $0 }
+    let places = [tileFrames[id], actualFrames[id], visibleFrames[id], fixedSizeFrames[id]?.got, w.flatMap(motion.at), w.flatMap(motion.target)].compactMap { $0 }
     return Standing(
       pid: w?.pid ?? 0, places: places, tree: trees.values.first { $0.contains(id) }, float: userFloat.contains(id),
-      tile: userTile.contains(id), stubborn: stubborn.contains(id), titled: titled[id], before: before[id], snappedTo: snappedTo[id])
+      tile: userTile.contains(id), refusedTile: refusedTile.contains(id), matchesTitleRule: matchesTitleRule[id], frameBeforeSnap: frameBeforeSnap[id], snapFrames: snapFrames[id])
   }
 
   /// Updates the cache with an app's reported windows.
@@ -26,17 +26,17 @@ extension Manager {
     let showing = showing ?? Set(spaces.active().map(\.1))
     cache[pid] = now
     // After a desktop change, different windows don't mean different tabs.
-    if askedOn.updateValue(showing, forKey: pid) == showing { changeTabs(pid, from: had, to: now) }
+    if spacesAtLastQuery.updateValue(showing, forKey: pid) == showing { changeTabs(pid, from: had, to: now) }
   }
 
   /// macOS makes every tab its own window. Hand the tile or floating state to the newly selected one.
   private func changeTabs(_ pid: pid_t, from had: [Seen], to now: [Seen]) {
     let (old, new) = (Set(had.map(\.id)), Set(now.map(\.id)))
-    let came = now.filter { !old.contains($0.id) && $0.standard && !$0.fullscreen && ignored[$0.id] == nil }
+    let came = now.filter { !old.contains($0.id) && $0.standard && !$0.fullscreen && heldBy[$0.id] == nil }
     guard !came.isEmpty else { return }
-    var left: [Int: Standing] = closed.filter { $0.value.pid == pid }
+    var left: [Int: Standing] = closedWindows.filter { $0.value.pid == pid }
     var places = left.mapValues(\.places)
-    for w in had where !new.contains(w.id) && !w.fullscreen && ignored[w.id] == nil {
+    for w in had where !new.contains(w.id) && !w.fullscreen && heldBy[w.id] == nil {
       guard let win = wins[w.id], win.get(kAXMinimizedAttribute) != true else { continue }
       // An unselected tab isn't on any desktop. This window has just moved to another one.
       if let n = numbers[w.id], let d = spaces.desktop(of: n), !spaces.shown.values.contains(d) { continue }
@@ -53,12 +53,12 @@ extension Manager {
     func put(_ on: Bool, _ set: inout Set<Int>) { if on { set.insert(id) } else { set.remove(id) } }
     put(s.float, &userFloat)
     put(s.tile, &userTile)
-    put(s.stubborn, &stubborn)
-    (titled[id], before[id], snappedTo[id]) = (s.titled, s.before, s.snappedTo)
+    put(s.refusedTile, &refusedTile)
+    (matchesTitleRule[id], frameBeforeSnap[id], snapFrames[id]) = (s.matchesTitleRule, s.frameBeforeSnap, s.snapFrames)
     for tree in trees.values where tree !== s.tree { tree.remove(id) }
     s.tree?.replace(old, with: id)
-    if armed?.beside == old { armed?.beside = id }
-    if let r = rects.removeValue(forKey: old) { rects[id] = r }
-    markAt[old] = nil
+    if pendingSplit?.beside == old { pendingSplit?.beside = id }
+    if let r = tileFrames.removeValue(forKey: old) { tileFrames[id] = r }
+    actualFrames[old] = nil
   }
 }

@@ -25,12 +25,12 @@ final class Spaces {
   private var waits = 0
   private var carries = 0
   /// "slide" presses the shortcuts, "short" and "instant" use `Swipe`.
-  var switching = "slide" { didSet { if switching != oldValue { missed = 0 } } }
-  private var missed = 0  // consecutive swipes that went nowhere
+  var switching = "slide" { didSet { if switching != oldValue { failedSwipes = 0 } } }
+  private var failedSwipes = 0  // consecutive swipes that went nowhere
   /// After three failures, use the shortcuts until relaunch or until the style changes.
-  private var balked: Bool { missed >= 3 }
-  private var swiped: (display: String, to: Int, n: Int, at: Date)?  // the last swipe, possibly still in progress
-  private var swiping: Bool { swiped.map { Date().timeIntervalSince($0.at) < 0.5 } ?? false }
+  private var swipesRejected: Bool { failedSwipes >= 3 }
+  private var lastSwipe: (display: String, to: Int, n: Int, at: Date)?  // the last swipe, possibly still in progress
+  private var swipeInProgress: Bool { lastSwipe.map { Date().timeIntervalSince($0.at) < 0.5 } ?? false }
 
   init() {
     let saved = savedNumbers()
@@ -228,7 +228,7 @@ final class Spaces {
   func switchTo(_ n: Int, then: ((Bool) -> Void)? = nil) -> Bool {
     let s = shortcut(n)
     // `shown` is out of date during a swipe.
-    let showing = shown.values.contains(n) && !swiping
+    let showing = shown.values.contains(n) && !swipeInProgress
     if showing || !swipe(to: n) {
       guard let s else { return false }
       press(s, n)
@@ -248,20 +248,20 @@ final class Spaces {
 
   /// Swipes act on the display under the pointer, so this returns false for desktops elsewhere.
   private func swipe(to n: Int) -> Bool {
-    guard switching != "slide", !balked, NSEvent.pressedMouseButtons == 0, let w = way(to: n), w.screen.frame.contains(NSEvent.mouseLocation)
+    guard switching != "slide", !swipesRejected, NSEvent.pressedMouseButtons == 0, let w = position(to: n), w.screen.frame.contains(NSEvent.mouseLocation)
     else { return false }
-    let from = swiped.flatMap { swiping && $0.display == w.display ? $0.to : nil } ?? w.now
-    guard from != w.to else { return swiping }  // already on its way there
+    let from = lastSwipe.flatMap { swipeInProgress && $0.display == w.display ? $0.to : nil } ?? w.now
+    guard from != w.to else { return swipeInProgress }  // already on its way there
     guard Swipe.go(w.to - from, over: switching == "short" ? 0.08 : 0) else { return false }
     let at = Date()
-    swiped = (w.display, w.to, n, at)
+    lastSwipe = (w.display, w.to, n, at)
     expect(n)
     after(0.6) {
       // Still the latest swipe, and it hasn't arrived.
-      guard self.swiped?.at == at, let now = self.way(to: n) else { return }
-      guard now.now != now.to else { return self.missed = 0 }
-      self.missed += 1
-      self.swiped = nil
+      guard self.lastSwipe?.at == at, let now = self.position(to: n) else { return }
+      guard now.now != now.to else { return self.failedSwipes = 0 }
+      self.failedSwipes += 1
+      self.lastSwipe = nil
       if let s = self.shortcut(n) { self.press(s, n) }
     }
     return true
@@ -269,7 +269,7 @@ final class Spaces {
 
   /// Positions of the current Space and desktop `n` in their display's row. Full-screen Spaces count, because
   /// a swipe stops at them.
-  private func way(to n: Int) -> (screen: NSScreen, display: String, now: Int, to: Int)? {
+  private func position(to n: Int) -> (screen: NSScreen, display: String, now: Int, to: Int)? {
     refresh()
     for monitor in liveSpaces() ?? [] {
       let row = (monitor["Spaces"] as? [[String: Any]] ?? []).map { $0["id64"] as? Int }
@@ -340,7 +340,7 @@ final class Spaces {
     }
     if exact { for (screen, key) in now { learned[key] = numbers[screen] } } else { infer(now) }
     // A swipe across several Spaces reports each one. Ignore those in between.
-    if key == nil, let n = arrived.values.compactMap({ learned[$0] }).first, !swiping || swiped?.n == n {
+    if key == nil, let n = arrived.values.compactMap({ learned[$0] }).first, !swipeInProgress || lastSwipe?.n == n {
       arrive(n)  // switched by trackpad or Mission Control
     }
     asked = nil
@@ -349,7 +349,7 @@ final class Spaces {
       moved = true
       after(0.3) { self.letGo() }  // let the slide finish
     }
-    if let n = awaited?.n, shown.values.contains(n) { after(swiping ? 0.1 : 0.4) { self.finish(true) } }
+    if let n = awaited?.n, shown.values.contains(n) { after(swipeInProgress ? 0.1 : 0.4) { self.finish(true) } }
   }
 
   func describe() -> String {
@@ -357,7 +357,7 @@ final class Spaces {
     return """
       separate Spaces per display: \(NSScreen.screensHaveSeparateSpaces)
       "Switch to Desktop N" shortcuts: \(shortcuts)
-      switching: \(switching)\(balked ? ", but macOS did not take it, so the shortcuts are used" : "")
+      switching: \(switching)\(swipesRejected ? ", but macOS did not take it, so the shortcuts are used" : "")
       workspace: \(current.map(String.init) ?? "unknown"), previous: \(previous.map(String.init) ?? "unknown")
       desktop numbers from: \(exact ? "window server (private, read-only)" : "preferences and learning")
       Spaces seen: \(max(markers.count, learned.count)), desktops: \(desktops), showing: \(shown.map { "\($0.key.localizedName)=\($0.value)" }.sorted())

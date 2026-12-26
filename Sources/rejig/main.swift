@@ -189,7 +189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     guard let command = files.lazy.compactMap({ Spotlight.command($0) }).first else { return }
     // Spotlight activated Rejig. Refocus the previous window, since the command applies to it.
     if let id = manager.frontmostKnown() { manager.activate(id) }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { manager.run(command, reply: manager.tell) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { manager.run(command, reply: manager.showFailure) }
   }
 
   /// Launching Rejig again opens its menu.
@@ -458,9 +458,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   @objc private func setUp() { onboarding.show() }
-  @objc private func floating() { manager.run("layout floating tiling", reply: manager.tell) }
+  @objc private func floating() { manager.run("layout floating tiling", reply: manager.showFailure) }
   @objc private func tiling() { manager.run("tiling toggle") }
-  @objc private func runItem(_ item: NSMenuItem) { manager.run(item.representedObject as? String ?? "", reply: manager.tell) }
+  @objc private func runItem(_ item: NSMenuItem) { manager.run(item.representedObject as? String ?? "", reply: manager.showFailure) }
   @objc private func pause() { manager.run("pause") }
   @objc private func showAgentScreen() { manager.agentScreen.show() }
   @objc private func releaseHeld() { manager.run("release") }

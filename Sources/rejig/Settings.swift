@@ -51,10 +51,10 @@ final class Settings {
     w.isReleasedWhenClosed = false
     w.center()
     window = w
-    NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in manager.giveBack() }
+    NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) { _ in manager.returnFocus() }
     NSApp.activate(ignoringOtherApps: true)
     w.makeKeyAndOrderFront(nil)
-    manager.look()
+    manager.ownWindowsChanged()
   }
 
   func close() { window?.close() }

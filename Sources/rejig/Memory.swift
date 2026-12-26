@@ -34,46 +34,46 @@ extension Manager {
     guard let desk = remembered.desks.removeValue(forKey: space) else { return }
     tree.enabled = desk.enabled
     let windows = desk.shape.windows.filter { remembered.owners[$0] != nil }
-    if !windows.isEmpty { returning.append((tree, desk.shape, windows, 0, Date() + 6)) }
+    if !windows.isEmpty { pendingRestores.append((tree, desk.shape, windows, 0, Date() + 6)) }
   }
 
   /// Rebuilds saved layouts. Slow apps report their windows late, so this repeats for a few seconds as more
   /// turn up.
   func restore(_ home: [Int: Tree]) {
-    guard !returning.isEmpty else { return }
+    guard !pendingRestores.isEmpty else { return }
     let known = windowNumbers()
-    for i in returning.indices {
-      let r = returning[i]
+    for i in pendingRestores.indices {
+      let r = pendingRestores[i]
       func find(_ n: Int) -> Int? {
         guard remembered.owners[n] != nil, let id = known[CGWindowID(n)] else { return nil }
         return home[id] === r.tree ? id : nil  // skip windows that float or have moved
       }
       let met = r.windows.filter { find($0) != nil }.count
       guard met > r.met else { continue }
-      returning[i].met = met
+      pendingRestores[i].met = met
       r.tree.take(r.shape, find)
     }
-    returning.removeAll { $0.met == $0.windows.count || $0.until < Date() }
+    pendingRestores.removeAll { $0.met == $0.windows.count || $0.until < Date() }
   }
 
   /// Debounced. Saved on change because an update can kill us without notice.
   func remember() {
-    guard started, !remembering else { return }
-    remembering = true
+    guard started, !saveScheduled else { return }
+    saveScheduled = true
     DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-      self.remembering = false
+      self.saveScheduled = false
       self.writeDown()
     }
   }
 
   func writeDown() {
     // Don't overwrite a layout that is still being restored.
-    returning.removeAll { $0.until < Date() }
-    guard started, returning.isEmpty else { return remember() }
+    pendingRestores.removeAll { $0.until < Date() }
+    guard started, pendingRestores.isEmpty else { return remember() }
     var now = remembered  // keep Spaces not visited since launch
     now.desks = now.desks.filter { spaces.has($0.key) }
     func number(_ id: Int) -> Int? {
-      guard id != Manager.hole, let w = wins[id], w.pid != getpid(), let n = numbers[id] else { return nil }
+      guard id != Manager.placeholder, let w = wins[id], w.pid != getpid(), let n = numbers[id] else { return nil }
       now.owners[Int(n)] = w.pid
       return Int(n)
     }
@@ -85,8 +85,8 @@ extension Manager {
     now.forced.formUnion(userTile.compactMap(number))
     let kept = Set(now.desks.values.flatMap(\.shape.windows)).union(now.forced)
     now.owners = now.owners.filter { kept.contains($0.key) }
-    guard now != written else { return }
-    written = now
+    guard now != lastSavedMemory else { return }
+    lastSavedMemory = now
     now.save()
   }
 }
