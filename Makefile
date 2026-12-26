@@ -22,14 +22,21 @@ TOOLS = .build/artifacts/sparkle/Sparkle/bin
 
 .PHONY: app test smoke awkward install uninstall clean icon notarize release
 
+# what App Intents' processor reads afterwards: see Scripts/app-intents.sh
+CONST = -Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file \
+	-Xswiftc -Xfrontend -Xswiftc $(CURDIR)/Scripts/app-intents.json
+
 app:
-	swift build -c release
+	swift build -c release $(CONST)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS
-	cp .build/release/rejig $(APP)/Contents/MacOS/rejig
+	# swift build marks it as made with macOS 13's SDK, and macOS then draws the app in its old style
+	vtool -set-build-version macos 13.0 $(shell xcrun --sdk macosx --show-sdk-version) -replace \
+		-output $(APP)/Contents/MacOS/rejig .build/release/rejig
 	cp Info.plist $(APP)/Contents/Info.plist
 	mkdir -p $(APP)/Contents/Resources
-	cp Resources/AppIcon.icns Resources/Assets.car $(APP)/Contents/Resources/
+	cp Resources/AppIcon.icns Resources/Assets.car THIRD-PARTY.md $(APP)/Contents/Resources/
+	Scripts/app-intents.sh $(APP)
 	mkdir -p $(APP)/Contents/Frameworks
 	cp -R .build/release/Sparkle.framework $(APP)/Contents/Frameworks/
 	install_name_tool -add_rpath @executable_path/../Frameworks $(APP)/Contents/MacOS/rejig
@@ -62,9 +69,10 @@ notarize: app
 	cp build/feed/Rejig.zip build/feed/appcast.xml build/
 
 # The version in Info.plist, notarized, as a GitHub release; then the tap's job moves the cask to it.
+# Notes written by hand: make release NOTES=notes.md
 VERSION = $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
 release: notarize
-	gh release create v$(VERSION) build/Rejig.zip build/appcast.xml --target "$$(git rev-parse HEAD)" --generate-notes
+	gh release create v$(VERSION) build/Rejig.zip build/appcast.xml --target "$$(git rev-parse HEAD)" $(if $(NOTES),--notes-file $(NOTES),--generate-notes)
 	gh workflow run bump-formulae.yml -R adrianmross/homebrew-tap
 
 test:

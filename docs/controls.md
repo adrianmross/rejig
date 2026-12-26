@@ -5,13 +5,37 @@
 
 Option-h/j/k/l with `"keys": "vim"`, Control-Option-arrows by default, and
 workspaces 1 to 9. Service mode
-(`Option-Shift-;`) shows `▦ service` in the menu bar; every service key returns
+(`Option-Shift-;`) shows `✦` in the menu bar; every service key returns
 to main mode.
+
+Search: `Control-Option-P` (or "Search…" in the ▦ menu, or `rejig search`) opens
+a panel that finds windows by app and title, on any desktop, and every command by
+name. A few letters are enough and words can come in any order: `gh pr` finds
+"GitHub Pull Request", `half l` finds "Left half". Before anything is typed it
+lists windows, last used first, so Return goes back to the window before this
+one. Arrows (or Control-N and Control-P) choose, Return goes, Esc closes. A
+window on another desktop is switched to, and a minimized one comes back from the
+Dock. A window on a desktop not visited since Rejig started shows only its app's
+name, unless Rejig has Screen Recording permission. Settings › Keybindings has the same search for shortcuts.
+To use Ferrocast, Raycast or another launcher instead, turn off "Use Rejig's
+search panel" in Settings › General: the same key then opens your launcher.
+
+`Control-Option-N` goes to what needs you, a terminal that is blocked or done:
+see [What needs you](scripting.md#what-needs-you).
 
 `Option-Control-T` (or "Tile This Workspace" in the menu) turns tiling off for
 the workspace you are in: its windows stay where they are and macOS handles them
 as usual until you turn it back on, when the previous layout returns. Other
 workspaces are unaffected.
+
+A restart, or an update, leaves layouts as they were on every desktop, and tiling off where it was off.
+
+`pause` stops every key and all tiling until it is run again; a command you type in a terminal still
+moves its window. It has no key until you give it one in Settings › Keybindings; that key keeps working while Rejig is
+paused.
+
+When a key can't do what it says, a line at the bottom of the screen gives the reason: splitting a floating window,
+for one.
 
 The menu bar shows the workspace on each display, left to right, with a star on
 the display that has keyboard focus: `3|2*|5`. A `?` appears only if the private call for desktop numbers stops working
@@ -22,7 +46,21 @@ opens the launcher (`launcher`, Command-Space by default); whatever window opens
 next, or whichever open window you pick from the Dock or Cmd-Tab within 30
 seconds, takes the new half. `Option-[` and `Option-]` step through workspaces.
 
-Floating windows: the focus keys reach them like any other window. The move keys
+### App keys
+
+A key can go to an app: Settings › Apps › App Keys, or in the config
+`"ctrl-alt-cmd-t": ["open com.mitchellh.ghostty"]`. It goes to the app's window last used, on any workspace; pressed
+again, to its next window; and it opens the app if it is not running. With `--toggle` a second press hides the app instead, which
+makes any floating window one to call up and put away. From a terminal: `rejig open Safari`.
+
+`focus recent` goes back and forth between the last two windows used of those showing, and `balance` (`B` in service
+mode) makes the workspace's tiles the same size again. `focus recent` has no key until you give it one.
+
+A window with tabs, in Finder, Safari or a terminal, is one tile, whichever tab is chosen.
+
+### Floating windows
+
+The focus keys reach them like any other window. The move keys
 step a floating window around its display: each press moves
 it one step along that axis through near half, full span, far half. So left then
 up is the top-left quarter, right from there is the top half, right again the
@@ -52,9 +90,9 @@ edges to tile" in System Settings › Desktop & Dock first, or both will act.
 `haptics` taps the trackpad at a snap place, `cursorFollows` takes the pointer to
 the other display with the window, and `stageStrip` keeps that many points clear
 for Stage Manager's strip while Stage Manager is on. The grow and shrink keys
-repeat while held, and work on floating windows too. Settings › General exports
+repeat while held, and work on floating windows too. Settings › Advanced exports
 and imports the config file. With `"style": "shadow"` the glow's size is
-`border.width` ("Shadow size" in Settings › Appearance › Advanced).
+`border.width` ("Shadow size" in Settings › Appearance).
 macOS's own keys work on them too (Cmd-Tab, Cmd-`, and Window > Move & Resize).
 
 With the mouse: moving or resizing a tiled window takes it out of the layout,

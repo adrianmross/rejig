@@ -29,8 +29,45 @@
         },
         "accordion": {
           "type": "number"
+        },
+        "solo": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The widest a tile gets with the workspace to itself, centred. 0 for the whole width."
         }
       }
+    },
+    "displayGaps": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/properties/gaps"
+      },
+      "description": "Gaps of a display's own, by part of its name. What an entry doesn't say is as in gaps."
+    },
+    "floatTitles": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Case-insensitive regex substrings of window titles that float, whatever the app."
+    },
+    "workspaces": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": "Workspace number to the apps it is for, by bundle ID or name: going there opens those not running."
+    },
+    "switching": {
+      "enum": [
+        "slide",
+        "short",
+        "instant"
+      ],
+      "description": "How another workspace comes: macOS's own slide, a short one, or none."
     },
     "float": {
       "type": "array",
@@ -68,6 +105,10 @@
           "type": "string",
           "pattern": "^#[0-9A-Fa-f]{6}$"
         },
+        "others": {
+          "type": "boolean",
+          "description": "Outline the other tiled windows too, in the inactive colour."
+        },
         "inactive": {
           "type": "string",
           "pattern": "^#[0-9A-Fa-f]{6}$"
@@ -84,6 +125,10 @@
         "tile"
       ],
       "description": "A window that won't take its tile's size."
+    },
+    "menuBarShown": {
+      "type": "boolean",
+      "description": "Show Rejig in the menu bar. Off, opening the app again brings its menu up."
     },
     "menuBar": {
       "enum": [
@@ -146,7 +191,15 @@
     },
     "animate": {
       "type": "boolean",
-      "description": "Glide floating windows when snapping."
+      "description": "Glide windows into place, tiled and floating."
+    },
+    "pace": {
+      "enum": [
+        "quick",
+        "normal",
+        "slow"
+      ],
+      "description": "How fast windows glide."
     },
     "style": {
       "enum": [
@@ -158,7 +211,23 @@
     },
     "launcher": {
       "type": "string",
-      "description": "Keys pressed after split."
+      "description": "The keys that open your launcher, e.g. alt-space: pressed after split, and for search while searchPanel is off. \"none\" presses nothing."
+    },
+    "searchPanel": {
+      "type": "boolean",
+      "description": "search opens Rejig's own panel. Off, it opens the launcher instead."
+    },
+    "spotlight": {
+      "enum": [
+        "commands",
+        "windows",
+        "off"
+      ],
+      "description": "What Spotlight finds: Rejig's commands, those and the open windows by title, or nothing."
+    },
+    "rex": {
+      "type": "boolean",
+      "description": "Hear from the Rex terminal: pass its events on, and mark terminals that need you in the menu bar."
     },
     "keys": {
       "type": "string",

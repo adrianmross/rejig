@@ -8,11 +8,18 @@ make test
 ```
 
 
-`make test` runs the unit tests: `TileCoreTests` for the layout engine and snap
-geometry, `RejigTests` for the config file and key names. `make smoke` drives
+`make test` runs the unit tests: `TileCoreTests` for the layout engine, snap
+geometry and fuzzy matching, `RejigTests` for the config file, commands and key
+names. `make smoke` drives
 the installed app through its window commands on the agent screen. `Manager.swift`
 holds state, events and reconciling; `Commands.swift` is everything `rejig
-<command>` can do.
+<command>` can do; `Win.swift` is every read and write of a window;
+`Tabs.swift` keeps a tabbed window in its tile, `Apps.swift` goes to apps, `Swipe.swift` switches without the slide.
+`Search.swift` is the search panel, `Spotlight.swift` and `Intents.swift` the same list
+for Spotlight and Shortcuts. `Grammar.swift` says what a command may look like, and refuses the rest; `Memory.swift` keeps layouts
+across a restart; `Toast.swift` is the line on screen when a key can't do its job. `Notices.swift` is what needs its user and
+`Rex.swift` hears it from Rex. `make app` also runs Xcode's App Intents processor, which
+`swift build` does not; without Xcode the app is built with no Shortcuts actions.
 
 `make notarize` builds, signs with the Developer ID in the keychain, has Apple
 notarize it and leaves `build/Rejig.zip` and `build/appcast.xml`.

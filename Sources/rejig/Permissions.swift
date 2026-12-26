@@ -4,6 +4,52 @@ import ServiceManagement
 import SwiftUI
 import TileCore
 
+/// The permission to move other apps' windows. Its place in System Settings has had three names.
+enum Access {
+  /// From macOS 27.3 it can be given for chosen apps only, and AXIsProcessTrusted is true of that too. These
+  /// ask about every app; looked up by name, since the SDK of an older Xcode has not got them.
+  private static let everyApp: [String: Any] = {
+    func constant(_ name: String) -> String? {
+      dlsym(UnsafeMutableRawPointer(bitPattern: -2), name)?  // RTLD_DEFAULT
+        .assumingMemoryBound(to: Unmanaged<CFString>.self).pointee.takeUnretainedValue() as String?
+    }
+    guard let target = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+      let all = constant("kAXTrustedCheckTargetAllApplications")
+    else { return [:] }  // without them the answer is AXIsProcessTrusted's
+    return [target: all]
+  }()
+
+  /// Whether Rejig may move every app's windows. A window manager with some of them is no use.
+  static var granted: Bool { AXIsProcessTrustedWithOptions(everyApp as CFDictionary) }
+  /// Allowed, but only for some apps.
+  static var partial: Bool { !granted && AXIsProcessTrusted() }
+  /// Has macOS ask for it: for every app, or it would have nothing to ask someone who allowed a few.
+  static func request() {
+    let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+    _ = AXIsProcessTrustedWithOptions(everyApp.merging([prompt: true]) { $1 } as CFDictionary)
+  }
+
+  /// macOS 27.3 and later: added with the + under the list, which no longer takes a dropped icon.
+  static let added = ProcessInfo.processInfo.isOperatingSystemAtLeast(.init(majorVersion: 27, minorVersion: 3, patchVersion: 0))
+  static let name =
+    added
+    ? "System & App Protection Override"
+    : ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 ? "Device Control and Data Access" : "Accessibility"
+
+  /// Where macOS's file picker will find Rejig: Homebrew and `make install` put it in different places.
+  private static var folder: String {
+    let at = Bundle.main.bundleURL.deletingLastPathComponent().path
+    return at == "/Applications" ? "Applications" : (at as NSString).abbreviatingWithTildeInPath
+  }
+
+  static var steps: String {
+    if !added { return "Grant Access, then switch Rejig on in the list" }
+    return partial
+      ? "Rejig is limited to chosen apps. Remove it with −, then\nadd it with + and choose Override System Protections, not Choose Apps"
+      : "Grant Access, click + and choose Rejig from \(folder). Then Override System Protections,\nOK beside each item, Allow System & App Protection Override, and Modify Settings"
+  }
+}
+
 /// The first-run welcome and the setup it leads into: a hello, the two things
 /// Rejig needs (Accessibility, to move windows; macOS's "Switch to Desktop"
 /// shortcuts, to change workspace), a choice of keys, three basics to try, and
@@ -17,7 +63,7 @@ final class Onboarding: ObservableObject {
   @Published var done = Set<String>()  // the kinds of command tried on the practice windows
   private var practice: [NSWindow] = []
   @Published var numbers: [Int: Int] = [:]  // practice window n's window number, the id scripts use
-  @Published var trusted = AXIsProcessTrusted()
+  @Published var trusted = Access.granted
   @Published var shortcutsOn = true
   @Published var nudging = false  // Settings was opened: point at the drag
   @Published var keys = manager.config.keys
@@ -63,12 +109,17 @@ final class Onboarding: ObservableObject {
   var missing: [Int] { (1...max(spaces.desktops, 1)).prefix(9).filter { spaces.shortcut($0) == nil } }
 
   func check() {
-    trusted = AXIsProcessTrusted()
+    trusted = Access.granted
     shortcutsOn = missing.isEmpty
     if trusted { granted() }
     let ready = trusted && shortcutsOn
+    if shortcutsOn { UserDefaults.standard.removeObject(forKey: Onboarding.without) }
     if window == nil {
-      if !UserDefaults.standard.bool(forKey: "welcomed") { show(.hello) } else if !ready { show(.setup) }
+      if !UserDefaults.standard.bool(forKey: "welcomed") {
+        show(.hello)
+      } else if !trusted || !shortcutsOn && !UserDefaults.standard.bool(forKey: Onboarding.without) {
+        show(.setup)
+      }
     } else if ready, step == .setup {
       // a beat to see both ticks
       after(0.8) { if self.step == .setup { self.touring ? self.next() : self.close() } }
@@ -76,7 +127,10 @@ final class Onboarding: ObservableObject {
     changed()
   }
 
-  /// `.hello` plays the whole welcome; `.setup` is only the two rows.
+  /// The setup was closed with nothing but a desktop shortcut missing: the user's choice, not asked about again
+  /// until a workspace key needs it. The menu keeps "Finish Setup…".
+  private static let without = "withoutDesktopShortcuts"
+
   /// Plays a tip: its steps in the corner, on practice windows of its own.
   func start(_ t: Tip) {
     endPractice()
@@ -84,12 +138,14 @@ final class Onboarding: ObservableObject {
     show(.deep)
   }
 
+  /// `.hello` plays the whole welcome; `.setup` is only the two rows.
   func show(_ at: Step = .setup) {
     if at != .deep { tip = nil }
     touring = at == .hello
     keys = manager.config.keys
     allPresets = false
     nudging = false
+    let arranged = window != nil && step != at  // by the change of step itself
     step = at
     if window == nil {
       let host = NSHostingController(rootView: WelcomeView(o: self))
@@ -107,15 +163,17 @@ final class Onboarding: ObservableObject {
       NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: w, queue: .main) {
         [unowned self] _ in
         UserDefaults.standard.set(true, forKey: "welcomed")
+        if Access.granted, !self.missing.isEmpty { UserDefaults.standard.set(true, forKey: Onboarding.without) }
         self.window = nil
         self.tip = nil
         self.endPractice()
+        manager.giveBack()
       }
       window = w
     }
     NSApp.activate(ignoringOtherApps: true)
     window?.makeKeyAndOrderFront(nil)
-    arrange()
+    if !arranged { arrange() }
   }
 
   func next() {
@@ -134,7 +192,7 @@ final class Onboarding: ObservableObject {
     if step == .deep {
       // title and blurb, a line per step and a row per pad, then the buttons
       let h = CGFloat(tip.map { 230 + $0.steps.reduce(0) { $0 + 39 + $1.pad.count * 34 } } ?? 400)
-      w.setFrame(CGRect(x: v.maxX - 360, y: v.maxY - h - 20, width: 340, height: h), display: true, animate: true)
+      w.setFrame(CGRect(x: v.maxX - 360, y: v.maxY - h - 20, width: 340, height: h), display: true, animate: !still)
       done = []
       seen = []
       // a split needs something to fill its new half: here a practice window, not the launcher
@@ -157,7 +215,7 @@ final class Onboarding: ObservableObject {
       return
     }
     if w.frame.width != 680 {
-      w.setFrame(CGRect(x: v.midX - 340, y: v.midY - 240, width: 680, height: 480), display: true, animate: true)
+      w.setFrame(CGRect(x: v.midX - 340, y: v.midY - 240, width: 680, height: 480), display: true, animate: !still)
     }
     if step == .play {
       done = []
@@ -168,9 +226,10 @@ final class Onboarding: ObservableObject {
 
   /// A spare window to try things on: it floats over the layout until asked into it.
   @discardableResult func addPractice(on screen: NSScreen? = nil) -> NSWindow? {
-    practice.removeAll { !$0.isVisible }
+    practice.removeAll { !$0.isVisible && !$0.isMiniaturized }
     guard practice.count < 6, let v = (screen ?? window?.screen ?? NSScreen.main)?.visibleFrame else { return nil }
-    let n = practice.count
+    // the first number going spare: two alike would open on the same spot and not be told apart
+    let n = (0..<6).first { i in !practice.contains { $0.title == "Practice \(i + 1)" } } ?? 0
     let guide = step == .deep && window != nil && n == 0 && tip == nil  // the longer practice's first one says what to try on it
     let w = NSWindow(
       // left of the welcome while it is full size, so the two don't cover each other
@@ -203,10 +262,9 @@ final class Onboarding: ObservableObject {
   /// In place of the launcher: the new half goes to a practice window, picked from
   /// the spare ones by number, or to a new one. Escape gives the half back.
   private func fillSplit() {
-    practice.removeAll { !$0.isVisible }
     guard let s = manager.armed else { return }
     let tiled = Set(s.tree.windows.compactMap { manager.numbers[$0].map { Int($0) } })
-    let spare = practice.filter { !tiled.contains($0.windowNumber) }
+    let spare = practice.filter { $0.isVisible && !tiled.contains($0.windowNumber) }
     manager.picking = true  // coming forward for the menu gives one of ours the focus: not the pick
     resume = { manager.armed = (s.beside, s.tree, s.axis, Date()) }
     let menu = NSMenu()
@@ -259,7 +317,7 @@ final class Onboarding: ObservableObject {
     guard step == .play, let welcome = window, !command.contains("--") else { return false }
     let a = command.split(separator: " ").map(String.init)
     // queries and housekeeping touch no window
-    if ["list-windows", "list-workspaces", "reload-config", "mode", "press", "enable-desktop-shortcuts"].contains(a.first) {
+    if ["list-windows", "list-workspaces", "reload-config", "mode", "status", "diagnostics", "enable-desktop-shortcuts"].contains(a.first) {
       return false
     }
     let mine = practice.filter(\.isVisible)
@@ -321,8 +379,8 @@ final class Onboarding: ObservableObject {
   /// no dialog at all, so the pane is opened too: either way the user has a switch to flip. A
   /// stale entry from an older signature can't sit "on" without trusting this binary.
   func requestAccessibility() {
-    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    trusted = AXIsProcessTrustedWithOptions(opts)
+    Access.request()
+    trusted = Access.granted
     if trusted {
       granted()
     } else {
@@ -330,6 +388,7 @@ final class Onboarding: ObservableObject {
     }
   }
 
+  /// The address kept its old name: on 27.3 it opens System & App Protection Override.
   func openAccessibility() {
     NSWorkspace.shared.open(
       URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
@@ -338,7 +397,7 @@ final class Onboarding: ObservableObject {
     if let w = window, let v = w.screen?.visibleFrame {
       w.setFrame(
         CGRect(origin: CGPoint(x: v.maxX - w.frame.width - 40, y: v.midY - w.frame.height / 2), size: w.frame.size),
-        display: true, animate: true)
+        display: true, animate: !still)
     }
   }
 
@@ -353,7 +412,10 @@ final class Onboarding: ObservableObject {
   }
 }
 
-private let navy = Color(red: 0.05, green: 0.06, blue: 0.1)
+/// Reduce Motion is on: windows and pictures go straight to where they end.
+private var still: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
+let navy = Color(red: 0.05, green: 0.06, blue: 0.1)
 
 private struct WelcomeView: View {
   @ObservedObject var o: Onboarding
@@ -370,7 +432,7 @@ private struct WelcomeView: View {
       }
     }
     .id(o.step)
-    .transition(.opacity.combined(with: .offset(y: 14)))
+    .transition(still ? .opacity : .opacity.combined(with: .offset(y: 14)))
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .clipped()
     // behind, so its wide lights don't set the window's size; and up under the title bar
@@ -384,7 +446,7 @@ private struct WelcomeView: View {
 /// Two soft lights drifting behind everything.
 private struct Backdrop: View {
   var body: some View {
-    TimelineView(.animation(minimumInterval: 1 / 30)) { time in
+    TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { time in
       let t = time.date.timeIntervalSinceReferenceDate / 6
       ZStack {
         navy
@@ -421,18 +483,18 @@ private struct Logo: View {
         .shadow(color: .black.opacity(0.5), radius: size * 0.12, y: size * 0.06)
         .scaleEffect(assembled ? 1 : 0.7)
         .opacity(assembled ? 1 : 0)
-        .animation(.spring(response: 0.6, dampingFraction: 0.7), value: assembled)
+        .animation(still ? nil : .spring(response: 0.6, dampingFraction: 0.7), value: assembled)
       tile(Color(red: 0.32, green: 0.34, blue: 0.46), w - stem - gap, h - arm - gap, x + stem + gap, y + arm + gap)
         .opacity(assembled ? 1 : 0)
-        .animation(.easeOut(duration: 0.5).delay(0.75), value: assembled)
+        .animation(still ? nil : .easeOut(duration: 0.5).delay(0.75), value: assembled)
       tile(bright, stem, h, x, y).shadow(color: .black.opacity(0.4), radius: size * 0.04, y: size * 0.02)
         .offset(x: assembled ? 0 : -size * 0.5)
         .opacity(assembled ? 1 : 0)
-        .animation(.spring(response: 0.55, dampingFraction: 0.72).delay(0.3), value: assembled)
+        .animation(still ? nil : .spring(response: 0.55, dampingFraction: 0.72).delay(0.3), value: assembled)
       tile(bright, w - stem - gap, arm, x + stem + gap, y).shadow(color: .black.opacity(0.4), radius: size * 0.04, y: size * 0.02)
         .offset(y: assembled ? 0 : -size * 0.5)
         .opacity(assembled ? 1 : 0)
-        .animation(.spring(response: 0.55, dampingFraction: 0.72).delay(0.5), value: assembled)
+        .animation(still ? nil : .spring(response: 0.55, dampingFraction: 0.72).delay(0.5), value: assembled)
     }
     .frame(width: size, height: size)
   }
@@ -462,7 +524,7 @@ private struct Hello: View {
     }
     .onAppear {
       assembled = true
-      withAnimation(.easeOut(duration: 0.6).delay(1.1)) { words = true }
+      withAnimation(still ? nil : .easeOut(duration: 0.6).delay(1.1)) { words = true }
     }
   }
 }
@@ -474,15 +536,16 @@ private struct Setup: View {
   var body: some View {
     VStack(spacing: 16) {
       DragApp().frame(width: 112, height: 112)
-        .offset(y: o.nudging && !o.trusted && bob ? -10 : 0)
-        .animation(o.nudging ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: bob)
+        .offset(y: o.nudging && !o.trusted && !Access.added && !still && bob ? -10 : 0)
+        .animation(o.nudging && !still ? .easeInOut(duration: 0.45).repeatForever(autoreverses: true) : .default, value: bob)
         .onChange(of: o.nudging) { bob = $0 }
-      Text("Grant Access, then switch Rejig on in the list")
+      Text(Access.steps)
+        .multilineTextAlignment(.center)
         .font(.system(size: 13, weight: o.nudging ? .semibold : .regular))
         .foregroundStyle(o.nudging ? Color.accentColor : .white.opacity(0.6))
         .opacity(o.trusted ? 0 : 1)
       VStack(spacing: 1) {
-        row(o.trusted, "Accessibility", "Grant Access", o.requestAccessibility)
+        row(o.trusted, Access.name, "Grant Access", o.requestAccessibility)
         row(o.shortcutsOn, "Desktop shortcuts", "Turn On", o.enableShortcuts)
       }
       .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -532,7 +595,6 @@ private struct Keys: View {
         .foregroundStyle(.white.opacity(0.6))
       }
       .buttonStyle(.plain)
-      .focusable(false)  // no focus ring drawing the eye to it
       Text("Every key can be changed later in Settings.").font(.callout).foregroundStyle(.white.opacity(0.5))
       Button("Continue") { o.next() }.controlSize(.large).keyboardShortcut(.defaultAction).padding(.top, 6)
     }
@@ -543,7 +605,7 @@ private struct Keys: View {
   /// Every preset, with the two keys that show its shape: focus right, and the first workspace.
   private var list: some View {
     let all = ["macos", "vim", "rex"] + manager.config.presets.keys.sorted()
-    let shown = all.filter { query.isEmpty || name($0).localizedCaseInsensitiveContains(query) }
+    let shown = FuzzyQuery(query).rank(all) { Searchable(name($0)) }
     return VStack(spacing: 14) {
       Text("All presets").font(.system(size: 30, weight: .bold, design: .rounded))
       TextField("Search", text: $query).textFieldStyle(.roundedBorder).frame(width: 440)
@@ -551,26 +613,30 @@ private struct Keys: View {
         VStack(spacing: 1) {
           ForEach(shown, id: \.self) { preset in
             let main = Config.defaultModes(preset, manager.config.presets)["main"] ?? [:]
-            HStack(spacing: 10) {
-              Image(systemName: "checkmark").opacity(o.keys == preset ? 1 : 0)
-              Text(name(preset))
-              Spacer()
-              ForEach(["focus right", "workspace 1"], id: \.self) { command in
-                HStack(spacing: 3) {
-                  ForEach(Array(keys(main.first { $0.value == [command] }?.key).enumerated()), id: \.offset) {
-                    Keycap(text: $0.element, height: 26)
+            // picking one is the answer: on to the next step
+            Button {
+              o.choose(preset)
+              o.next()
+            } label: {
+              HStack(spacing: 10) {
+                Image(systemName: "checkmark").opacity(o.keys == preset ? 1 : 0)
+                Text(name(preset))
+                Spacer()
+                ForEach(["focus right", "workspace 1"], id: \.self) { command in
+                  HStack(spacing: 3) {
+                    ForEach(Array(keys(main.first { $0.value == [command] }?.key).enumerated()), id: \.offset) {
+                      Keycap(text: $0.element, height: 26)
+                    }
                   }
                 }
               }
+              .padding(.horizontal, 14).frame(height: 46)
+              .background(.white.opacity(o.keys == preset ? 0.16 : 0.08))
+              .contentShape(Rectangle())
             }
-            .padding(.horizontal, 14).frame(height: 46)
-            .background(.white.opacity(o.keys == preset ? 0.16 : 0.08))
-            .contentShape(Rectangle())
-            // picking one is the answer: on to the next step
-            .onTapGesture {
-              o.choose(preset)
-              o.next()
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(name(preset))
+            .accessibilityAddTraits(o.keys == preset ? .isSelected : [])
           }
           if shown.isEmpty { Text("No preset by that name").foregroundStyle(.white.opacity(0.5)).padding(.top, 12) }
         }
@@ -587,13 +653,21 @@ private struct Keys: View {
         .foregroundStyle(.white.opacity(0.6))
       }
       .buttonStyle(.plain)
-      .focusable(false)
     }
   }
 
   private func card(_ preset: String, _ title: String, _ caps: [String], _ detail: String) -> some View {
     let chosen = o.keys == preset
-    return VStack(spacing: 12) {
+    // a button, so that it can be reached with Tab and VoiceOver too
+    return Button { o.choose(preset) } label: { face(chosen, title, caps, detail) }
+      .buttonStyle(.plain)
+      .accessibilityLabel("\(title) keys: \(detail)")
+      .accessibilityAddTraits(chosen ? .isSelected : [])
+      .animation(.default, value: chosen)
+  }
+
+  private func face(_ chosen: Bool, _ title: String, _ caps: [String], _ detail: String) -> some View {
+    VStack(spacing: 12) {
       Text(title).font(.system(size: 19, weight: .semibold, design: .rounded))
       HStack(spacing: 5) { ForEach(caps, id: \.self) { Keycap(text: $0, height: 34) } }
       Text(detail).font(.callout).foregroundStyle(.white.opacity(0.6))
@@ -605,8 +679,6 @@ private struct Keys: View {
         .strokeBorder(chosen ? Color.accentColor : .white.opacity(0.15), lineWidth: chosen ? 2 : 1)
     )
     .contentShape(Rectangle())
-    .onTapGesture { o.choose(preset) }
-    .animation(.default, value: chosen)
   }
 }
 
@@ -640,7 +712,6 @@ private struct Play: View {
         .foregroundStyle(.white.opacity(0.6))
       }
       .buttonStyle(.plain)
-      .focusable(false)
     }
     .animation(.default, value: o.done)
   }
@@ -727,7 +798,6 @@ private struct Check: View {
     }
   }
 
-  /// The keys to press: in the main mode, or service mode's key then its own.
   /// The pad: the keys the commands share, once, then a grid of the last key of each,
   /// lit once its command has run.
   private var padView: some View {
@@ -753,6 +823,7 @@ private struct Check: View {
     .padding(.leading, 26)
   }
 
+  /// The keys to press: in the main mode, or service mode's key then its own.
   private func path(_ command: String) -> [String] {
     let modes = manager.config.modes
     let main = modes["main"] ?? [:]
@@ -880,7 +951,7 @@ private struct DragApp: NSViewRepresentable {
     let image = NSWorkspace.shared.icon(forFile: Bundle.main.bundlePath)
     image.size = NSSize(width: 112, height: 112)  // it comes at 32 pt and an image view won't scale it up
     let icon = DragIcon(image: image)
-    icon.toolTip = "Drag me into the Accessibility list"
+    icon.toolTip = Access.added ? nil : "Drag me into the list"
     return icon
   }
 

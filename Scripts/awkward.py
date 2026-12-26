@@ -40,6 +40,12 @@ def look(n):
     return (w["state"], *[round(w["frame"][k]) for k in "xywh"])
 
 
+def even(label, a, b):
+    """A window that is only slow has refused nothing: the two share the workspace equally."""
+    fa, fb = look(a), look(b)
+    check(label + ": the two are the same size", bool(fa and fb) and abs(fa[3] - fb[3]) <= 20, "%s and %s" % (fa, fb))
+
+
 def mark(n):
     ok, out = rejig("marks")
     for m in json.loads(out) if ok else []:
@@ -104,12 +110,23 @@ def overlapping(*ns):
 
 def sound(what, *ns):
     """The questions asked after every situation."""
-    pairs = overlapping(*ns)
+    pairs, waited = overlapping(*ns), 0
+    while pairs and waited < 3:  # room may still be being made for one that won't shrink: given 1.2 s more
+        waited += 1
+        time.sleep(0.4)
+        pairs = overlapping(*ns)
+    if waited:
+        print("saw   %s: overlapped at first, looked again %d times" % (what, waited))
     check("%s: tiled windows don't overlap" % what, not pairs, str([(look(a), look(b)) for a, b in pairs]))
     for n in ns:
         f = look(n)
         if f and f[0] == "tiled":
             m = mark(n)
+            for _ in range(6):  # still gliding: told where it is bound, marked where it has got to
+                if near(m, f[1:]):
+                    break
+                time.sleep(0.4)
+                f, m = look(n) or f, mark(n)
             check("%s: the mark is on window %d" % (what, n), near(m, f[1:]), "mark %s, window %s, all marks %s" % (m, f[1:], rejig("marks")[1].replace("\n", "")))
     check("%s: rejig still answers" % what, rejig("list-workspaces", timeout=2)[0])
 
@@ -154,14 +171,17 @@ try:
     tile(a, wait=2), tile(b, wait=2)
     saw("late by 0.6s, tiled beside another", a, b)
     sound("late", a, b)
+    even("late", a, b)
     before = look(a)
     rejig("move", "right", "--window-id", a)
+    time.sleep(0.45)  # the glide is over and the window, sent back by its app, has yet to follow
     during, marked = look(a), mark(a)
     check("late: the window really is late", bool(before and during) and during[1:] == before[1:], "%s then %s" % (before, during))
     check("late: mid-move the mark is where the window is", near(marked, during and during[1:]), "mark %s, window %s" % (marked, during))
     time.sleep(1.5)
     saw("late, after the move", a, b)
     sound("late, after the move", a, b)
+    even("late, after the move", a, b)
     clear()
 
     # slower than Rejig waits before deciding a window refused its tile
@@ -172,6 +192,7 @@ try:
     fa = look(a)
     check("very late: a slow window still ends up tiled", bool(fa) and fa[0] == "tiled", str(fa))
     sound("very late", a, b)
+    even("very late", a, b)
     clear()
 
     # a window that goes without its app saying so (Safari)

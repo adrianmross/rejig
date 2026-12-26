@@ -6,28 +6,55 @@ import Sparkle
 // stderr and exit 1.
 if CommandLine.arguments.count > 1 {
   let words = Array(CommandLine.arguments.dropFirst())
+  // "rejig snap --help" explains the command; it must never run it
+  let whole = words[0].split(separator: " ").map(String.init) + words.dropFirst()  // the first may be all of it, in quotes
+  if whole.dropFirst().contains(where: { $0 == "--help" || $0 == "-h" }) {
+    print(help(whole[0]))
+    exit(0)
+  }
   switch words[0] {
   case "--help", "-h", "help":
-    print(usage)
+    print(words.count > 1 ? help(words[1]) : usage)
+  case "--version", "-v", "version":
+    print("rejig \(version)")
   case "api":
     let list = commands.map { ["usage": $0.usage, "does": $0.does] }
     print(String(data: try! JSONSerialization.data(withJSONObject: list, options: [.prettyPrinted]), encoding: .utf8)!)
+  case "hook":
+    guard words.count == 2, words[1] == "zsh" else {
+      fputs("usage: rejig hook zsh\n", stderr)
+      exit(1)
+    }
+    print(zshHook)
+  case "skill" where words.count > 2 || !["show", "install"].contains(words.last!) && words.count > 1:
+    fputs("usage: rejig skill show|install\n", stderr)
+    exit(1)
   case "skill" where words.last == "install":
     // where Claude Code looks for a user's skills
     let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/skills/rejig")
-    try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-    try! skill.write(to: dir.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+    do {
+      try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+      try skill.write(to: dir.appendingPathComponent("SKILL.md"), atomically: true, encoding: .utf8)
+    } catch {
+      fputs("could not install the guide: \(error.localizedDescription)\n", stderr)
+      exit(1)
+    }
     print(dir.appendingPathComponent("SKILL.md").path)
   case "skill":
     print(skill)
   default:
-    Socket.call(words.joined(separator: " "))
+    // a command is words with spaces between: one inside an argument ("--by 'my agent'") goes as a no-break space
+    // but not in the first, which may be a whole command in quotes
+    let rest = words.dropFirst().map { $0.replacingOccurrences(of: " ", with: "\u{A0}") }
+    Socket.call(([words[0]] + rest).joined(separator: " "))
   }
   exit(0)
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+  private var summoned = false  // shown for its menu alone, being off in Settings
+  private var opened = false  // the menu has opened since it was last asked to
   private var drawn = ""  // the readout as last drawn, so an unchanged one isn't redrawn
   private var boxed: CGFloat = 0  // the focused number's square: 0 none (the window floats), 1 filled (tiled)
   private var boxTo: CGFloat = 0
@@ -36,8 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     self.refresh()
   }
   private let settings = Settings()
+  private let search = SearchPanel()
+  private lazy var spotlight = Spotlight(search)
   private var signal: DispatchSourceSignal?
   private let server = Server()
+  private let rex = Rex()
   private let report = FileManager.default.homeDirectoryForCurrentUser
     .appendingPathComponent("Library/Logs/rejig-diagnostics.txt")
 
@@ -45,17 +75,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let menu = NSMenu()
     menu.delegate = self
     item.menu = menu
+    NSApp.mainMenu = standardKeys()
     manager.onChange = { [unowned self] in
       self.refresh()
       if self.updater.updater.automaticallyChecksForUpdates != manager.config.updates {
         self.updater.updater.automaticallyChecksForUpdates = manager.config.updates
       }
+      self.spotlight.refresh()
+      self.rex.listen(manager.config.rex)
     }
     updater.updater.automaticallyChecksForUpdates = manager.config.updates
     manager.onShortcutMissing = { [unowned self] in self.onboarding.show() }
     manager.onRun = { [unowned self] in self.onboarding.ran($0) }
     manager.onEvent = { [unowned self] event, info in
-      var line = info
+      if event.hasPrefix("window-") || event == "focus-changed" { self.spotlight.refresh() }
+      guard self.server.heard else { return }
+      var line = info()
       line["event"] = event
       self.server.emit(line)
     }
@@ -63,16 +98,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     manager.agentScreen.onProblem = { manager.note($0) }
     manager.agentScreen.onShown = { manager.resolve("agent screen") }
     onboarding.openSettings = { [unowned self] in self.settings.show("Keybindings") }
+    manager.openSearch = { [unowned self] in self.search.show($0) }
     manager.openSettings = { [unowned self] in self.settings.show($0) }
     Tips.start = { [unowned self] tip in
       self.settings.close()
       self.onboarding.start(tip)
     }
+    Intents.items = { [unowned self] in self.search.items() }
+    Intents.commands = { [unowned self] in self.search.commands() }
+    RejigShortcuts.updateAppShortcutParameters()  // the phrase that names a command has to be told which there are
     refresh()
+    spotlight.refresh()
+    rex.listen(manager.config.rex)
     onboarding.check()
+    // once the start is over: the panel's first drawing is slow, and would be seen in place of its way up
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [unowned self] in self.search.warm() }
     let failure = server.start { [unowned self] command, caller, reply in
       // "settings", or "settings Keybindings" to open on a tab; "welcome" replays
       // the first-run welcome; "onboarding" shows its setup step
+      if let why = Grammar.fault(command) { return reply(false, why) }
       let words = command.split(separator: " ").map(String.init)
       switch words.first {
       case "welcome":
@@ -123,32 +167,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           }
         }
         return open(10)
-      case "drag":
-        // for testing: the pointer pressed at one point and taken to another, as a hand would.
-        // drag x,y x,y [--cmd] in points from the main display's top-left; the pointer is put back after
-        let at = words.dropFirst().compactMap { w -> CGPoint? in
-          let n = w.split(separator: ",").compactMap { Double($0) }
-          return n.count == 2 ? CGPoint(x: n[0], y: n[1]) : nil
-        }
-        guard at.count == 2 else { return reply(false, "drag x,y x,y [--cmd]") }
-        let home = CGEvent(source: nil)?.location ?? .zero
-        func mouse(_ type: CGEventType, _ p: CGPoint) {
-          let e = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: p, mouseButton: .left)
-          e?.flags = words.contains("--cmd") ? .maskCommand : []
-          e?.post(tap: .cghidEventTap)
-        }
-        mouse(.leftMouseDown, at[0])
-        for i in 1...30 {
-          DispatchQueue.main.asyncAfter(deadline: .now() + 0.1 + 0.03 * Double(i)) {
-            let t = CGFloat(i) / 30
-            mouse(.leftMouseDragged, CGPoint(x: at[0].x + (at[1].x - at[0].x) * t, y: at[0].y + (at[1].y - at[0].y) * t))
-          }
-        }
-        return DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-          mouse(.leftMouseUp, at[1])
-          CGWarpMouseCursorPosition(home)
-          reply(true, "")
-        }
+      case "items":
+        // what the search panel lists, for a launcher to list itself
+        if manager.locked { return reply(false, "the screen is locked: windows can't be found until it is unlocked") }
+        return reply(true, manager.json(self.search.items().compactMap(\.offer)))
+      case "menu": self.openMenu()
       case "settings": self.settings.show(words.count > 1 ? words[1] : "General")
       default: return manager.run(command, caller: caller, reply: reply)
       }
@@ -166,7 +189,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     signal = source
   }
 
-  private func refresh() {
+  /// One of ours chosen in Spotlight.
+  func application(_: NSApplication, open files: [URL]) {
+    guard let command = files.lazy.compactMap({ Spotlight.command($0) }).first else { return }
+    // Spotlight brought Rejig forward to say so: the window that was in use gets the keyboard back,
+    // and the command, which is about that window, runs once it has it
+    if let id = manager.frontmostKnown() { manager.activate(id) }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { manager.run(command, reply: manager.tell) }
+  }
+
+  /// Rejig chosen in a launcher, or opened from the Finder, while it runs: its menu, as from the menu bar.
+  func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
+    openMenu()
+    return false
+  }
+
+  private func openMenu() {
+    // being opened brought Rejig forward: the menu is about the window that was in use, which gets the keyboard back
+    if NSApp.isActive, let id = manager.frontmostKnown() { manager.activate(id) }
+    // by a timer: the menu is open for as long as this runs, and from a block of the main queue no other would run meanwhile
+    // out of the menu bar, the item comes back for as long as its menu is open, and needs a moment to find its place
+    summoned = !manager.config.menuBarShown
+    opened = false
+    refresh()
+    Timer.scheduledTimer(withTimeInterval: summoned ? 0.4 : 0.15, repeats: false) { [unowned self] _ in
+      item.button?.performClick(nil)
+      guard summoned else { return }
+      summoned = false
+      refresh()
+      // no room for it, or macOS keeps it out: never leave someone with no way in
+      if !opened { settings.show() }
+    }
+  }
+
+  /// A menu nobody sees: what gives Settings Command-W, and its fields copy and paste.
+  private func standardKeys() -> NSMenu {
+    let keys = NSMenu(), main = NSMenu(), holder = NSMenuItem()
+    keys.addItem(withTitle: "Close", action: #selector(NSWindow.performClose), keyEquivalent: "w")
+    keys.addItem(withTitle: "Cut", action: #selector(NSText.cut), keyEquivalent: "x")
+    keys.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    keys.addItem(withTitle: "Paste", action: #selector(NSText.paste), keyEquivalent: "v")
+    keys.addItem(withTitle: "Select All", action: #selector(NSText.selectAll), keyEquivalent: "a")
+    holder.submenu = keys
+    main.addItem(holder)
+    return main
+  }
+
+  func applicationWillTerminate(_: Notification) {
+    manager.writeDown()
+    spotlight.clear()
+    rex.listen(false)
+  }
+
+  /// Draws the menu bar item, if it reads differently. `asking` off keeps what was last heard of the
+  /// focused window: an animation's frames must not each wait on its app.
+  private func refresh(asking: Bool = true) {
+    let visible = manager.config.menuBarShown || summoned
+    if item.isVisible != visible { item.isVisible = visible }
+    guard visible else { return }
     // each display's workspace, left to right, the focused display starred: "3|2*|5"
     let spaces = manager.spaces
     // the agent screen has no monitor to be at: it is not in the readout
@@ -185,10 +265,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let star = screens.count > 1
       numbers = screens.map { s -> String in shown(s) + (star && s == focused ? "*" : "") }.joined(separator: "|")
     }
-    let state = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? serviceGlyph : manager.mode
+    let mode = manager.paused ? "paused" : manager.mode == "main" ? "" : manager.mode == "service" ? serviceGlyph : manager.mode
+    let state = [manager.calling, mode].filter { !$0.isEmpty }.joined(separator: " ")
     // the focused display's number is cut out of a filled square while its window is tiled, plain while it floats
     if c.menuBarTiled, !numbers.isEmpty {
-      let to: CGFloat = manager.focusedTiled == true ? 1 : 0
+      let to: CGFloat = asking ? (manager.focusedTiled == true ? 1 : 0) : boxTo
       if to != boxTo {
         boxTo = to
         animateBox()
@@ -228,7 +309,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       let eased = 1 - pow(1 - p, 3)
       boxed = from + (boxTo - from) * eased
       if p >= 1 { t.invalidate() }
-      refresh()
+      refresh(asking: false)
     }
   }
 
@@ -288,6 +369,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     return image
   }
 
+  func menuWillOpen(_: NSMenu) { opened = true }
+
   func menuNeedsUpdate(_ menu: NSMenu) {
     menu.removeAllItems()
     // `key` is a binding in the config's spelling, e.g. "cmd-q" or "ctrl-alt-t"
@@ -309,10 +392,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     let info = Bundle.main.infoDictionary
     add("Rejig – v\(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?"))", nil)
-    if !AXIsProcessTrusted() || !onboarding.missing.isEmpty { add("Finish Setup…", #selector(setUp)) }
+    let main = manager.config.modes["main"] ?? [:]
+    if !Access.granted || !onboarding.missing.isEmpty { add("Finish Setup…", #selector(setUp)) }
     for problem in manager.problems { add(problem, nil) }
     menu.addItem(.separator())
-    let main = manager.config.modes["main"] ?? [:]
+    for (i, n) in manager.notices.all.enumerated() {
+      let it = add(
+        n.detail.isEmpty ? n.title : "\(n.title): \(n.detail)", #selector(runItem),
+        key: i == 0 ? main.first { $0.value == ["attend"] }?.key : nil)
+      it.show(placeIcon(["attend"]))
+      it.representedObject = "attend \(n.number)"
+    }
+    if !manager.notices.isEmpty { menu.addItem(.separator()) }
+    if manager.config.searches { add("Search…", #selector(openSearch), key: main.first { $0.value == ["search"] }?.key) }
     add(
       "Tile This Workspace", #selector(tiling), on: manager.tilingHere,
       key: main.first { $0.value == ["tiling toggle"] }?.key)
@@ -332,7 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           continue
         }
         let i = add(title([command]), #selector(runItem), key: table.first { $0.value.first == command }?.key, to: sub)
-        i.image = placeIcon([command])
+        i.show(placeIcon([command]))
         i.representedObject = command
       }
       add(name, nil).submenu = sub
@@ -362,7 +454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
           keys: manager.config.modes["service"] ?? [:], note: service.map { "\(serviceGlyph) Keys work after \(keys($0).joined())" })
       }
     }
-    add("Pause", #selector(pause), on: manager.paused)
+    add("Pause", #selector(pause), on: manager.paused, key: main.first { $0.value == ["pause"] }?.key)
     // windows an agent has taken over, and the way to take them back
     let held = manager.held
     if !held.isEmpty {
@@ -379,18 +471,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   @objc private func setUp() { onboarding.show() }
-  @objc private func floating() { manager.run("layout floating tiling") }
+  @objc private func floating() { manager.run("layout floating tiling", reply: manager.tell) }
   @objc private func tiling() { manager.run("tiling toggle") }
-  @objc private func runItem(_ item: NSMenuItem) { manager.run(item.representedObject as? String ?? "") }
-  @objc private func pause() { manager.paused.toggle() }
+  @objc private func runItem(_ item: NSMenuItem) { manager.run(item.representedObject as? String ?? "", reply: manager.tell) }
+  @objc private func pause() { manager.run("pause") }
   @objc private func showAgentScreen() { manager.agentScreen.show() }
   @objc private func releaseHeld() { manager.run("release") }
+  @objc private func openSearch() { manager.run("search") }
   @objc private func openSettings() { settings.show() }
   func tour() { onboarding.show(.hello) }
   func practice() { onboarding.addPractice() }
   @objc private func quit() { NSApp.terminate(nil) }
 
-  /// The newest release's tag, when it is past this build; the page it can be had from.
   // Sparkle looks daily, downloads a newer release, checks its signature against SUPublicEDKey and swaps
   // the app. "updates": false in the config stops the looking; the menu item still works.
   private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
@@ -406,9 +498,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 }
 
+extension NSMenuItem {
+  /// A picture that says what the item does: macOS 27 hides those of a menu unless told.
+  fileprivate func show(_ picture: NSImage?) {
+    image = picture
+    #if compiler(>=6.4)
+      if #available(macOS 27, *) { preferredImageVisibility = .visible }
+    #endif
+  }
+}
+
 /// The logo's mark for the menu bar: the stem, the arm and the tile under it, at the sizes and gaps
-/// Scripts/icon.swift draws the app icon with. `floating` leaves the under-tile an empty outline:
-/// the menu bar's way of saying the focused window is floating.
+/// Scripts/icon.swift draws the app icon with.
 func logoGlyph(_ size: CGFloat) -> NSImage {
   let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
     // the icon's tile area is 524 by 544 in its canvas; the same figure scaled to fit here

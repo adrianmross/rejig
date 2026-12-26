@@ -21,6 +21,57 @@ final class TreeTests: XCTestCase {
     XCTAssertEqual(r[2], CGRect(x: 502.5, y: 7, width: 492.5, height: 588))
   }
 
+  func testAWindowAloneIsKeptToItsWidth() {
+    var g = Gaps()
+    g.solo = 600
+    XCTAssertEqual(tree(1).layout(in: area, gaps: g)[1], CGRect(x: 200, y: 7, width: 600, height: 588))
+    XCTAssertEqual(tree(1, 2).layout(in: area, gaps: g)[1]?.minX, 5)
+    let t = tree(1)
+    t.zoomed = 1
+    XCTAssertEqual(t.layout(in: area, gaps: g)[1]?.width, 990)
+  }
+
+  func testBalanceEvensTilesAndKeepsTheLayout() {
+    let t = tree(1, 2, 3)
+    _ = t.join(3, .left)
+    _ = t.layout(in: area, gaps: Gaps())
+    t.resize(1, by: 200, inner: 5)
+    t.balance()
+    let r = t.layout(in: area, gaps: Gaps())
+    XCTAssertEqual(r[1]!.width, r[2]!.width)
+    XCTAssertEqual(t.root.children.count, 2)
+  }
+
+  func testAnotherTabTakesTheSameTile() {
+    let t = tree(1, 2, 3)
+    _ = t.layout(in: area, gaps: Gaps())
+    t.resize(2, by: 100, inner: 5)
+    let was = t.layout(in: area, gaps: Gaps())[2]
+    t.focused = 2
+    t.replace(2, with: 9)
+    XCTAssertEqual(t.windows, [1, 9, 3])
+    XCTAssertEqual(t.focused, 9)
+    XCTAssertEqual(t.layout(in: area, gaps: Gaps())[9], was)
+    // one already here moves rather than being in twice
+    t.replace(9, with: 1)
+    XCTAssertEqual(t.windows, [1, 3])
+  }
+
+  func testWhichWindowIsTheNextTab() {
+    let a = CGRect(x: 100, y: 100, width: 800, height: 600), b = CGRect(x: 900, y: 100, width: 800, height: 600)
+    XCTAssertEqual(tabs([1: [a]], [2: a]), [1: 2])
+    // the tab bar came in and took some of the height
+    XCTAssertEqual(tabs([1: [a]], [2: CGRect(x: 100, y: 128, width: 800, height: 572)]), [1: 2])
+    // a new window, a step down and across; and one elsewhere
+    XCTAssertEqual(tabs([1: [a]], [2: a.offsetBy(dx: 22, dy: 22)]), [:])
+    XCTAssertEqual(tabs([1: [a]], [2: b]), [:])
+    // known at an old place and at where it was put since
+    XCTAssertEqual(tabs([1: [a, b]], [2: b]), [1: 2])
+    // two at once, each to its own, and none to two
+    XCTAssertEqual(tabs([1: [a], 2: [b]], [3: b, 4: a]), [1: 4, 2: 3])
+    XCTAssertEqual(tabs([1: [a], 2: [a]], [3: a]), [1: 3])
+  }
+
   func testAccordionPadding() {
     let t = tree(1, 2, 3)
     t.cycle(1, .accordion)
@@ -68,6 +119,16 @@ final class TreeTests: XCTestCase {
     let r = t.layout(in: area, gaps: Gaps())
     XCTAssertEqual(r[1]!.width, 542.5, accuracy: 0.01)
     XCTAssertEqual(r[2]!.width, 442.5, accuracy: 0.01)
+  }
+
+  func testResizeSaysWhenThereIsNothingToTake() {
+    let alone = tree(1)
+    _ = alone.layout(in: area, gaps: Gaps())
+    XCTAssertFalse(alone.resize(1, by: 50, inner: 5))
+    let two = tree(1, 2)
+    _ = two.layout(in: area, gaps: Gaps())
+    XCTAssertTrue(two.resize(1, by: 5000, inner: 5))
+    XCTAssertFalse(two.resize(1, by: 50, inner: 5))  // the other is as small as it goes
   }
 
   func testAxisResizeFindsTheRightContainerAndSwapKeepsSlots() {

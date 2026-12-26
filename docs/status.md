@@ -3,7 +3,7 @@
 [Back to the README](../README.md)
 
 
-Status as of 2026-11-17 on macOS 27.2.1 (rows dated 2026-11-21 are later; the current release is v0.3.1, 2026-12-02, which needs macOS 13 or later to run). "Working" was exercised live on this
+Status as of 2026-11-17 on macOS 27.2.1 (rows with a later date say so). "Working" was exercised live on this
 Mac through the CLI. "Built" means implemented, and unit-tested where it is pure
 logic, but not yet exercised live.
 
@@ -29,7 +29,7 @@ logic, but not yet exercised live.
 | Move workspace to next monitor | partial | sends the workspace's tiled windows to the next monitor; the Space itself cannot move. Automating the Mission Control drag was tried and macOS refused the drop |
 | Workspace to monitor assignment | unsupported | arrange desktops per display in Mission Control once; macOS remembers per display |
 | Persistent workspaces | working | native Spaces persist by themselves |
-| Service mode | working | entered and left with the real hotkeys (`rejig press <keys>` types them from the app) |
+| Service mode | working | entered and left with the real hotkeys |
 | Mouse follows focus to another monitor | built | |
 | Borders | working | exact colours and width measured on screen; tiled windows only, floating windows have none |
 | Per-workspace tiling on/off | working | exercised through the CLI |
@@ -41,7 +41,13 @@ logic, but not yet exercised live.
 | Halves, almost maximise, maximise height, half → two thirds → third | working | each checked by `make smoke` on the agent screen (2026-11-21), not yet watched on a real display |
 | Grow and shrink a floating window | working | checked by `make smoke` |
 | Hold a resize key to repeat | built | needs a real keyboard: a typed-by-software key reads as let go at once |
-| Drag to a screen edge to snap, restore on drag-away | working | `rejig drag` on the agent screen with a TextEdit window: right and left halves, top-left quarter, top edge to maximise, and the earlier size back on drag-away, three times running. Needs macOS's own edge tiling off |
+| Drag to a screen edge to snap, restore on drag-away | working | tried with a synthetic drag (a test command, since removed) on the agent screen with a TextEdit window: right and left halves, top-left quarter, top edge to maximise, and the earlier size back on drag-away, three times running. Needs macOS's own edge tiling off |
+| Search panel for windows and commands | built | 2026-12-24: matching is unit-tested |
+| One tile for a window with tabs | built | 2026-12-25: which window is the next tab is unit-tested |
+| App keys, apps of a workspace, gaps per display, floating by title, `balance`, `focus recent` | built | 2026-12-25: the config and layout parts are unit-tested |
+| Workspaces with a short slide or none (`switching`) | built | 2026-12-25: not the default; not tried on macOS 27.3 |
+| Layouts kept across a restart or an update | built | 2026-12-25: the layout is unit-tested |
+| Default keys clear of brackets on other keyboards | built | 2026-12-25: unit-tested; not tried on such a keyboard |
 | Haptics on a snap place | built | not felt |
 | Next / previous display, stacked windows | built | not exercised: this Mac has one monitor, and the agent screen is not a destination |
 | Room for Stage Manager's strip | built | Stage Manager is off on this Mac; never exercised |

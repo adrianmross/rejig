@@ -6,6 +6,8 @@
   <string>com.adrianmross.rejig</string>
   <key>CFBundleName</key>
   <string>Rejig</string>
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
   <key>CFBundleExecutable</key>
   <string>rejig</string>
   <key>CFBundlePackageType</key>
@@ -15,9 +17,9 @@
   <key>CFBundleIconName</key>
   <string>AppIcon</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.4.2</string>
+  <string>0.6.0</string>
   <key>CFBundleVersion</key>
-  <string>7</string>
+  <string>11</string>
   <key>SUFeedURL</key>
   <string>https://github.com/adrianmross/rejig/releases/latest/download/appcast.xml</string>
   <key>SUPublicEDKey</key>
@@ -28,6 +30,43 @@
   <true/>
   <key>LSMinimumSystemVersion</key>
   <string>13.0</string>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.adrianmross.rejig.command</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.plain-text</string>
+      </array>
+      <key>UTTypeDescription</key>
+      <string>Rejig Command</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>rejigcommand</string>
+        </array>
+      </dict>
+    </dict>
+  </array>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Rejig Command</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.adrianmross.rejig.command</string>
+      </array>
+      <key>CFBundleTypeRole</key>
+      <string>Viewer</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>CFBundleTypeIconFile</key>
+      <string>AppIcon</string>
+    </dict>
+  </array>
   <key>LSUIElement</key>
   <true/>
 </dict>
