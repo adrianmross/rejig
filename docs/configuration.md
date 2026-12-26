@@ -29,6 +29,7 @@ comments is copied to `config.bak.json` first.
   "gaps": { "inner": 5, "top": 7, "left": 5, "bottom": 5, "right": 5, "accordion": 30 },
   "float": ["keepassxc", "messages"],
   "tile": ["com.mitchellh.ghostty"],
+  "workspaces": {},
   "border": { "active": "#E1E3E4", "others": false, "inactive": "#494D64", "width": 5 },
   "fixedSize": "float",
   "menuBarShown": true,
@@ -73,6 +74,29 @@ shows as a jump because a window can only be resized after it appears. Windows
 already open at launch, and apps in `tile`, are tiled either way. `highlight`
 turns the borders off. In
 `modes`, an empty list (`"alt-tab": []`) unbinds a default key.
+
+`displayGaps` gives a display gaps of its own, by any part of its name; what an entry leaves out is as in
+`gaps`. `solo`, in either, is the widest a tile gets with the workspace to itself, centred, for a wide display:
+
+```json
+{ "displayGaps": { "built-in": { "top": 0 }, "DELL": { "inner": 12, "solo": 1800 } } }
+```
+
+`workspaces` says which apps a workspace is for, by bundle ID or name. Going there opens those not running, and
+an [app key](controls.md#app-keys) opens one there. An app opened any other way opens where you are; to have macOS
+itself put it on one desktop, or show it on all of them, use Options › Assign To in its Dock menu.
+
+```json
+{ "workspaces": { "3": ["com.tinyspeck.slackmacgap", "Mail"] } }
+```
+
+`floatTitles` floats windows by title, as `float` does by app: `["picture in picture"]`. A window goes by
+the first title it has.
+
+`switching` is how another workspace comes: `"slide"` (default) is macOS's own, `"short"` a much quicker one and
+`"instant"` none at all. The last two are for Rejig's own keys and commands, on the display the pointer is on. They
+work as a very fast trackpad swipe, which macOS has no official way to make. If
+macOS does not take three in a row, Rejig goes back to the desktop shortcuts, slide and all, and `rejig diagnostics` says so.
 
 `launcher` is the keys that open your launcher: `"cmd-space"` for Spotlight,
 `"alt-space"` for Ferrocast, or whatever yours uses. Rejig presses them after a

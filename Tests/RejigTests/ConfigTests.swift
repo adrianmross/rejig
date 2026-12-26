@@ -48,6 +48,35 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(try config(#"{"pace": "whatever"}"#).stretch, 1)
   }
 
+  func testADisplayHasGapsOfItsOwn() throws {
+    let c = try config(#"{"gaps": {"inner": 12}, "displayGaps": {"dell": {"top": 40}, "DELL U27": {"top": 50}, "lg": {"tpo": 1}}}"#)
+    XCTAssertEqual(c.gaps(on: "Built-in Retina Display").top, 7)
+    XCTAssertEqual(c.gaps(on: "DELL P24").top, 40)
+    XCTAssertEqual(c.gaps(on: "DELL U2720Q").top, 50)
+    XCTAssertEqual(c.gaps(on: "DELL U2720Q").inner, 12)
+    XCTAssertEqual(c.complaints.count, 1)
+  }
+
+  func testAWidthIsNotLessThanNothing() throws {
+    XCTAssertEqual(try config(#"{"gaps": {"solo": -5}}"#).complaints.count, 1)
+    XCTAssertEqual(try config(#"{"displayGaps": {"dell": {"solo": -5}}}"#).complaints.count, 1)
+    XCTAssertEqual(try config(#"{"gaps": {"solo": 900}}"#).complaints, [])
+  }
+
+  func testWorkspacesSlideUnlessToldOtherwise() throws {
+    XCTAssertEqual(try config("{}").switching, "slide")
+    XCTAssertEqual(try config(#"{"switching": "short"}"#).switching, "short")
+    XCTAssertEqual(try config(#"{"switching": "none"}"#).switching, "slide")
+  }
+
+  func testAnAppHasAWorkspace() throws {
+    let c = try config(#"{"workspaces": {"5": ["Mail"], "3": ["com.tinyspeck.slackmacgap", "mail"], "x": []}}"#)
+    XCTAssertEqual(c.home(of: ["com.apple.mail", "Mail"]), 3)
+    XCTAssertEqual(c.home(of: ["COM.tinyspeck.slackmacgap"]), 3)
+    XCTAssertNil(c.home(of: ["Safari"]))
+    XCTAssertEqual(c.complaints.count, 1)
+  }
+
   func testOneGapLeavesTheOthers() throws {
     let c = try config(#"{"gaps": {"inner": 12}}"#)
     XCTAssertEqual(c.gaps.inner, 12)
