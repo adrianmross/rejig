@@ -14,6 +14,7 @@ names. `make smoke` drives
 the installed app through its window commands on the agent screen. `Manager.swift`
 holds state, events and reconciling; `Commands.swift` is everything `rejig
 <command>` can do; `Win.swift` is every read and write of a window;
+`Tabs.swift` keeps a tabbed window in its tile, `Apps.swift` goes to apps, `Swipe.swift` switches without the slide.
 `Search.swift` is the search panel, `Spotlight.swift` and `Intents.swift` the same list
 for Spotlight and Shortcuts. `Grammar.swift` says what a command may look like, and refuses the rest; `Memory.swift` keeps layouts
 across a restart; `Toast.swift` is the line on screen when a key can't do its job. `Notices.swift` is what needs its user and

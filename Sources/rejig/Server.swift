@@ -151,6 +151,8 @@ final class Server {
 /// Every command, once: `--help` and `rejig api` are both made from this.
 let commands: [(usage: String, does: String)] = [
   ("focus left|down|up|right", "focus the window on that side; with a window flag and no direction, that window"),
+  ("focus recent", "back to the window used before this one, of those showing"),
+  ("open <app> [--toggle]", "go to an app, by name or bundle ID: its window last used, on any desktop, then its next one; opens it if it is not running; --toggle hides it when it is already in front"),
   ("move left|down|up|right", "move the window: a tile within the layout, a floating one through halves and displays"),
   ("move --frame x,y,w,h", "float the window at an exact frame, in points from the main display's top-left"),
   ("snap <place>|restore", "left-half, right-half, top-half, bottom-half, top-left, top-right, bottom-left, bottom-right, left-third, center-third, right-third, left-two-thirds, right-two-thirds, first-fourth, second-fourth, third-fourth, last-fourth, top-left-sixth (and top-center, top-right, bottom-left, bottom-center, bottom-right), center, reasonable-size, maximize, almost-maximize, maximize-height, maximize-width"),
@@ -160,6 +162,7 @@ let commands: [(usage: String, does: String)] = [
   ("layout tiles|accordion horizontal vertical", "change the layout the window is in"),
   ("join-with left|down|up|right", "put the window and the one on that side in a tile of their own"),
   ("flatten-workspace-tree", "lay this workspace's tiles out afresh, side by side and all of a size"),
+  ("balance", "make this workspace's tiles the same size, the layout as it is"),
   ("close-all-windows-but-current", "close every other tiled window on this workspace; apps still ask about unsaved work"),
   ("move-workspace-to-monitor [next|prev]", "send this workspace's tiles to the next display"),
   ("minimize", "send the window to the Dock"),

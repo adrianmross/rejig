@@ -188,7 +188,7 @@ extension Manager {
   static let windowless: Set = [
     "mode", "settings", "search", "marks", "enable-desktop-shortcuts", "reload-config", "tiling", "workspace",
     "workspace-back-and-forth", "fetch", "release", "unignore", "agent-screen", "style", "list-windows", "list-workspaces",
-    "move-workspace-to-monitor", "reveal", "attend", "pause", "status", "diagnostics",
+    "move-workspace-to-monitor", "reveal", "attend", "pause", "status", "diagnostics", "open",
   ]
 
   /// Commands with nothing to do without a window; those not here say so in words of their own.
@@ -246,7 +246,7 @@ extension Manager {
         // ponytail: waits on the main thread, up to 3 s for a slow app; only for a window named on purpose
         let answer = Manager.ask(owner, patience: 3)
         if answer.error != .cannotComplete, let app = NSRunningApplication(processIdentifier: owner) {
-          cache[owner] = adopt(answer.windows, app)
+          learn(answer.windows, app)
           schedule()
         }
         id = window(number)
@@ -369,6 +369,11 @@ extension Manager {
       result = nil
       let back = flags["--stay"] != nil ? bookmark() : { $0(nil) }
       carry(id, to: n) { error in back { reply(error ?? $0 == nil, error ?? $0 ?? "") } }
+    case "open":
+      result = nil
+      open(a.dropFirst().joined(separator: " ").replacingOccurrences(of: "\u{A0}", with: " "), toggle: flags["--toggle"] != nil) {
+        reply($0 == nil, $0 ?? "")
+      }
     case "attend":
       // to what needs you: a terminal blocked or finished, or a script that said so with `notify`
       result = nil
@@ -636,6 +641,9 @@ extension Manager {
         to.insert(w)
       }
       relayout()
+    case "focus" where a.last == "recent":
+      // back and forth between the last two used of those showing
+      if let to = recent.first(where: { $0 != id && seen[$0] != nil }) { activate(to) } else { result = (false, "no other window used here yet") }
     case "focus":
       // tiled and floating windows alike: whichever lies nearest that way
       if let dir, let id, let from = seen[id] {
@@ -679,7 +687,7 @@ extension Manager {
         break
       }
       let area = usable(screen)
-      func at(_ name: String) -> CGRect? { TileCore.place(name, in: area, inner: config.gaps.inner, size: f.size) }
+      func at(_ name: String) -> CGRect? { TileCore.place(name, in: area, inner: gaps(screen).inner, size: f.size) }
       var name = a.last ?? ""
       // maximize is a zoom: pressed again on a window that fills the screen, it goes back
       if name == "maximize", let was = before[id], let full = at("maximize"),
@@ -783,12 +791,12 @@ extension Manager {
       // ponytail: any window on that spot, not the frontmost of several piled there
       let beside = seen.keys.filter { $0 != id && rects[$0] == nil && !silent.contains(wins[$0]?.pid ?? 0) }
       let floats = Dictionary(uniqueKeysWithValues: beside.compactMap { k in wins[k].flatMap(bound).map { (k, $0) } })
-      if let t = trade(f, dir, with: floats, gap: config.gaps.inner), let o = wins[t.id], let from = floats[t.id] {
+      if let t = trade(f, dir, with: floats, gap: gaps(screen).inner), let o = wins[t.id], let from = floats[t.id] {
         glide(o, from: from, to: t.other)
         glide(w, from: f, to: t.mover)
         break
       }
-      let to = snap(f, in: usable(screen), dir, inner: config.gaps.inner, next: next)
+      let to = snap(f, in: usable(screen), dir, inner: gaps(screen).inner, next: next)
       guard !to.near(f, 1) else {
         result = (false, Manager.nothingThere)
         break
@@ -824,7 +832,7 @@ extension Manager {
       }
       schedule()
     default:
-      let tiled = ["move", "join-with", "resize", "layout", "fullscreen", "flatten-workspace-tree", "close-all-windows-but-current"]
+      let tiled = ["move", "join-with", "resize", "layout", "fullscreen", "flatten-workspace-tree", "balance", "close-all-windows-but-current"]
       guard let id, let tree else {
         result = (false, tiled.contains(a.first ?? "") ? Manager.floats : "\(a.first ?? "") can't be run from here")
         break
@@ -839,7 +847,7 @@ extension Manager {
       case "join-with":
         if let dir, !tree.join(id, dir) { result = (false, Manager.nothingThere) }
       case "resize":
-        if !tree.resize(id, by: CGFloat(n ?? 0), inner: config.gaps.inner) { result = (false, "no room to take or give here") }
+        if !tree.resize(id, by: CGFloat(n ?? 0), inner: gaps(of: tree).inner) { result = (false, "no room to take or give here") }
       case "layout":
         tree.cycle(id, a.contains("accordion") ? .accordion : .tiles)
       case "fullscreen":
@@ -847,6 +855,8 @@ extension Manager {
         activate(id)
       case "flatten-workspace-tree":
         tree.flatten()
+      case "balance":
+        tree.balance()
       case "close-all-windows-but-current":
         // presses each window's own close button, so apps still ask about unsaved work
         for other in tree.windows where other != id {
@@ -887,9 +897,12 @@ extension Manager {
     return CGRect(x: r.minX + (dockLeft ? 0 : strip), y: r.minY, width: r.width - strip, height: r.height)
   }
 
+  func gaps(_ screen: NSScreen) -> Gaps { config.gaps(on: screen.localizedName) }
+  func gaps(of tree: Tree) -> Gaps { active.first { $0.tree === tree }.map { gaps($0.screen) } ?? config.gaps }
+
   /// A display's area for windows: below the menu bar, clear of the Dock, inside the outer gaps.
   func usable(_ screen: NSScreen) -> CGRect {
-    let g = config.gaps, r = workArea(screen)
+    let g = gaps(screen), r = workArea(screen)
     return CGRect(
       x: r.minX + g.left, y: r.minY + g.top, width: r.width - g.left - g.right, height: r.height - g.top - g.bottom)
   }

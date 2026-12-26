@@ -6,8 +6,16 @@ import TileCore
 /// Commands and keys are plain words: "alt-shift-h", "move left".
 struct Config: Decodable {
   var gaps = Gaps()
+  /// Gaps of a display's own, by part of its name ("built-in", "DELL"): whatever it doesn't say is as in `gaps`.
+  var displayGaps: [String: [String: CGFloat]] = [:]
   /// Case-insensitive regex substrings of app names that float.
   var float = ["keepassxc", "messages", "cisco secure client", "authenticator", "facetime"]
+  /// Case-insensitive regex substrings of window titles: such a window floats, whatever its app.
+  var floatTitles: [String] = []
+  /// The apps a workspace is for, by bundle ID or name: going there opens those not running, and `open` opens them there.
+  var workspaces: [String: [String]] = [:]
+  /// How another workspace comes: macOS's own "slide", a "short" one, or "instant", with none.
+  var switching = "slide"
   /// Bundle IDs that always tile, even when their windows don't look standard.
   var tile = ["com.mitchellh.ghostty"]
   /// Displays, by name, left entirely alone: no tiling, no borders (a capture tool's virtual display).
@@ -64,6 +72,26 @@ struct Config: Decodable {
   /// Hear from Rex, the terminal, when it runs: its events are passed on, and a terminal that is blocked or
   /// done is marked in the menu bar.
   var rex = true
+  private static let sides: [(name: String, side: WritableKeyPath<Gaps, CGFloat>)] = [
+    ("inner", \.inner), ("top", \.top), ("left", \.left), ("bottom", \.bottom), ("right", \.right), ("accordion", \.accordion),
+    ("solo", \.solo),
+  ]
+
+  /// The gaps on a display, by its name. Where several entries fit, the longest says most precisely which is meant.
+  func gaps(on display: String) -> Gaps {
+    var out = gaps
+    let own = displayGaps.filter { display.range(of: $0.key, options: .caseInsensitive) != nil }
+      .max { ($0.key.count, $0.key) < ($1.key.count, $1.key) }
+    for (name, side) in Config.sides { if let v = own?.value[name] { out[keyPath: side] = v } }
+    return out
+  }
+
+  /// The workspace an app is for; the lowest, if it is listed for several.
+  func home(of names: [String]) -> Int? {
+    workspaces.filter { $0.value.contains { app in names.contains { $0.caseInsensitiveCompare(app) == .orderedSame } } }
+      .compactMap { Int($0.key) }.min()
+  }
+
   /// Whether `search` has anything to open. Not a launcher on search's own key: that would press itself for ever.
   var searches: Bool {
     guard !searchPanel else { return true }
@@ -178,6 +206,7 @@ struct Config: Decodable {
       "esc": ["reload-config", "mode main"],
       "r": ["flatten-workspace-tree", "mode main"],
       "f": ["layout floating tiling", "mode main"],
+      "b": ["balance", "mode main"],
       "backspace": ["close-all-windows-but-current", "mode main"],
     ]
     // Option-arrows belong to text editing, so the arrow preset adds Control
@@ -199,7 +228,7 @@ struct Config: Decodable {
 
   init() {}
 
-  private enum Key: String, CodingKey, CaseIterable { case gaps, float, tile, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
+  private enum Key: String, CodingKey, CaseIterable { case gaps, displayGaps, float, floatTitles, tile, workspaces, switching, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
     case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
@@ -234,11 +263,18 @@ struct Config: Decodable {
     }
     var g: [String: CGFloat] = [:]
     take(.gaps, &g)
-    let sides: [(String, WritableKeyPath<Gaps, CGFloat>)] = [
-      ("inner", \.inner), ("top", \.top), ("left", \.left), ("bottom", \.bottom), ("right", \.right), ("accordion", \.accordion),
-    ]
-    for (name, side) in sides { if let v = g.removeValue(forKey: name) { gaps[keyPath: side] = v } }
+    for (name, side) in Config.sides { if let v = g.removeValue(forKey: name) { gaps[keyPath: side] = v } }
     for name in g.keys.sorted() { wrong.append("there is no gap called \(name)") }
+    take(.displayGaps, &displayGaps)
+    for (display, own) in displayGaps.sorted(by: { $0.key < $1.key }) {
+      for name in own.keys.sorted() where !Config.sides.contains(where: { $0.name == name }) {
+        wrong.append("displayGaps for \(display): there is no gap called \(name)")
+      }
+    }
+    if gaps.solo < 0 || displayGaps.values.contains(where: { ($0["solo"] ?? 0) < 0 }) { wrong.append("solo is a width, so it can't be less than 0") }
+    take(.workspaces, &workspaces)
+    for n in workspaces.keys.sorted() where Int(n).map({ $0 > 0 }) != true { wrong.append("workspaces has \"\(n)\", which is not a workspace's number") }
+    take(.switching, &switching, oneOf: ["slide", "short", "instant"])
     // older files: showWorkspaces and highlight were switches
     var (numbers, highlight) = (true, true)
     take(.showWorkspaces, &numbers)
@@ -268,9 +304,11 @@ struct Config: Decodable {
     take(.rex, &rex)
     take(.presets, &presets)
     take(.float, &float)
+    take(.floatTitles, &floatTitles)
     take(.tile, &tile)
     take(.startup, &startup)
     take(.unmanagedDisplays, &unmanagedDisplays)
+    for rule in floatTitles where (try? NSRegularExpression(pattern: rule)) == nil { wrong.append("floatTitles has \"\(rule)\", which is not a pattern") }
     for rule in float where (try? NSRegularExpression(pattern: rule)) == nil { wrong.append("float has \"\(rule)\", which is not a pattern") }
     take(.keys, &keys)
     if !["macos", "vim", "rex"].contains(keys), presets[keys] == nil {

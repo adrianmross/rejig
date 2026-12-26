@@ -50,6 +50,12 @@ final class Manager {
   private var lastID = 0
   var recent: [Int] = []  // windows by when they last had focus, latest first
   var floats: [String: Bool] = [:]  // app names -> whether a float rule names it: the rules are regexes, slow to ask
+  var titled: [Int: Bool] = [:]  // whether a title rule names the window, by the first title it had
+  /// Closed, but still in the layout until the look round that follows: it may have been a tab, whose tile goes to
+  /// the next one.
+  var closed: [Int: Standing] = [:]
+  var lastShowing = Set<Int>()  // the workspaces last seen showing: only one arrived at opens its apps
+  var askedOn: [pid_t: Set<Int>] = [:]  // the Spaces that were showing when each app was last asked for its windows
   let motion = Motion()
   private var swept: CGRect?  // the ground the focused window covers on its way
   private var marked: (marks: [Borders.Mark], covers: [CGRect]) = ([], [])  // as last worked out, to move along with the windows
@@ -162,6 +168,7 @@ final class Manager {
   func start() {
     guard !started else { return }
     started = true
+    lastShowing = Set(spaces.shown.values)
     motion.onStep = { [unowned self] in self.stepped() }
     AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25)  // a hung app can't stall us
     let ws = NSWorkspace.shared.notificationCenter
@@ -222,7 +229,7 @@ final class Manager {
       guard place != self.drop else { return }
       self.drop = place
       if place != nil, self.config.haptics { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
-      self.footprint.show(place.flatMap { TileCore.place($0, in: self.usable(screen), inner: self.config.gaps.inner, size: .zero) })
+      self.footprint.show(place.flatMap { TileCore.place($0, in: self.usable(screen), inner: self.gaps(screen).inner, size: .zero) })
     }
     NSEvent.addGlobalMonitorForEvents(matching: .leftMouseUp) { [unowned self] _ in
       if let place = self.drop, let id = self.draggedID {
@@ -309,13 +316,15 @@ final class Manager {
     let old = config
     let (loaded, error) = Config.load()
     config = loaded
+    spaces.switching = config.switching
     floats = [:]
+    if old.floatTitles != config.floatTitles { titled = [:] }
     problems = error
     // said once, where it was asked for: Settings shows its own, and with no menu bar item nobody sees the menu's
     if !changedOnly, let first = error.first { Toast.show(error.count > 1 ? "\(first) (and \(error.count - 1) more, in the menu)" : first) }
     // what the layout depends on, as text: a few of these types have no == of their own
     func layout(_ c: Config) -> String {
-      "\(c.gaps) \(c.float) \(c.tile) \(c.fixedSize) \(c.newWindows) \(c.drag) \(c.unmanagedDisplays) \(c.stageStrip)"
+      "\(c.gaps) \(c.displayGaps.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.sorted { $0.key < $1.key })" }) \(c.float) \(c.floatTitles) \(c.tile) \(c.fixedSize) \(c.newWindows) \(c.drag) \(c.unmanagedDisplays) \(c.stageStrip)"
     }
     if config.modes[mode] == nil { mode = "main" }  // the mode we were in is gone, and its keys with it
     if !changedOnly || old.modes != config.modes || old.searches != config.searches { bind() }
@@ -349,8 +358,8 @@ final class Manager {
     case kAXUIElementDestroyedNotification, kAXWindowMiniaturizedNotification:
       // closed, or minimized from the keyboard: nothing of it should stay drawn while we catch up
       let id = ids[Win(el: el, pid: pid)]
-      if let id { rects[id] = nil }
       if name == kAXUIElementDestroyedNotification { forget(Win(el: el, pid: pid)) }
+      if let id { rects[id] = nil }
       unmark(id ?? 0)
     case kAXWindowMovedNotification, kAXWindowResizedNotification:
       if NSEvent.pressedMouseButtons != 0 {
@@ -382,8 +391,10 @@ final class Manager {
         markAt[id] = rects[id]?.near(now, 2) == true ? nil : now
         drawBorders()
       }
-    case kAXFocusedWindowChangedNotification:
+    case kAXFocusedWindowChangedNotification, kAXMainWindowChangedNotification:
       focusChanged()
+      // another tab of a window, which was not showing until now
+      if let known = cache[pid], !known.contains(where: { $0.id == ids[Win(el: el, pid: pid)] }) { schedule() }
     case kAXWindowCreatedNotification:
       let w = Win(el: el, pid: pid)
       if born.count > 100 { born = [] }  // ponytail: created things that never became windows (popovers) pile up here
@@ -419,6 +430,7 @@ final class Manager {
       }
       silent.remove(pid)
       cache[pid] = nil
+      askedOn[pid] = nil
       launched.remove(pid)
       born = born.filter { $0.pid != pid }
       ids.keys.filter { $0.pid == pid }.forEach(forget)
@@ -431,6 +443,7 @@ final class Manager {
       if let pid = app?.processIdentifier, silent.remove(pid) == nil { return }
     case NSWorkspace.activeSpaceDidChangeNotification:
       spaces.spaceChanged()
+      openWhatBelongs()
       // what was marked belongs to the desktop just left: gone now, redrawn for this one in a moment
       rects = [:]
       seen = [:]
@@ -469,6 +482,7 @@ final class Manager {
     for name in [
       kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification, kAXWindowMovedNotification,
       kAXWindowResizedNotification, kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification,
+      kAXMainWindowChangedNotification,  // all TextEdit says of another of its tabs, or windows, being chosen
     ] {
       AXObserverAddNotification(observer, el, name as CFString, nil)
     }
@@ -510,7 +524,9 @@ final class Manager {
 
   func forget(_ w: Win) {
     motion.stop(w)
-    guard let id = ids.removeValue(forKey: w) else { return }
+    guard let id = ids[w] else { return }
+    closed[id] = standing(id)
+    ids[w] = nil
     onEvent("window-closed", ["id": numbers[id].map { Int($0) as Any } ?? NSNull(), "pid": Int(w.pid), "app": names[id] ?? ""])
     // a Rex session outlives its window; anything else that wanted someone there is gone. While its number is
     // known: telling of it would look for the number again
@@ -531,10 +547,10 @@ final class Manager {
     doubted.remove(id)
     nudged.remove(id)
     roomy[id] = nil
+    titled[id] = nil
     if trees.values.contains(where: { $0.contains(id) }) {
       closedTiled[w.pid] = (closedTiled[w.pid] ?? []).filter { Date().timeIntervalSince($0) < 5 } + [Date()]
     }
-    trees.values.forEach { $0.remove(id) }
   }
 
   // MARK: reconcile
@@ -546,7 +562,7 @@ final class Manager {
     if userTile.contains(id) { return true }
     // a menu-bar-only app's window can be focused, snapped and put in the layout by hand, never tiled unasked
     if app.activationPolicy != .regular, app.processIdentifier != getpid() { return false }
-    if stubborn.contains(id) { return false }
+    if stubborn.contains(id) || titled[id] == true { return false }
     guard w.resizable else { return false }
     if config.tile.contains(app.bundleIdentifier ?? "") { return true }
     if named(app) { return false }
@@ -615,8 +631,13 @@ final class Manager {
   func adopt(_ windows: [Raw], _ app: NSRunningApplication) -> [Seen] {
     let pid = app.processIdentifier
     // of our own windows only Settings and the practice ones count: not the welcome, the borders or the markers
-    return windows.filter { pid != getpid() || $0.resizable && $0.standard }.map {
-      (identify(Win(el: $0.el, pid: pid), app), $0.frame, $0.fullscreen, $0.resizable, $0.standard)
+    return windows.filter { pid != getpid() || $0.resizable && $0.standard }.map { raw -> Seen in
+      let w = Win(el: raw.el, pid: pid), id = identify(w, app)
+      // a title rule goes by the first title a window has: a browser's changes with every page
+      if !config.floatTitles.isEmpty, titled[id] == nil, let title: String = w.get(kAXTitleAttribute), !title.isEmpty {
+        titled[id] = config.floatTitles.contains { title.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+      }
+      return (id, raw.frame, raw.fullscreen, raw.resizable, raw.standard)
     }
   }
 
@@ -635,7 +656,7 @@ final class Manager {
           DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if self.silent.contains(pid) { self.probe(app) } }
         }
         guard answer.error != .cannotComplete else { return }
-        self.cache[pid] = self.adopt(answer.windows, app)
+        self.learn(answer.windows, app)
         if answer.ms < 250 {
           self.silent.remove(pid)
           self.observe(app)
@@ -656,7 +677,7 @@ final class Manager {
       putOff = true
       return
     }
-    let t0 = Date()
+    let t0 = Date(), showing = Set(spaces.active().map(\.1))
     let (full, ask) = (everything, dirty)
     everything = false
     dirty = []
@@ -711,8 +732,11 @@ final class Manager {
         continue
       }
       observe(app)
-      cache[pid] = adopt(answer.windows, app)
+      learn(answer.windows, app, showing: showing)
     }
+    // the rest closed for good
+    for id in closed.keys { trees.values.forEach { $0.remove(id) } }
+    closed = [:]
     if full {
       for app in NSWorkspace.shared.runningApplications where silent.contains(app.processIdentifier) { probe(app) }
     }
@@ -817,13 +841,13 @@ final class Manager {
       }
       return
     }
-    for (_, tree) in active where tree.enabled {
+    for (screen, tree) in active where tree.enabled {
       for id in tree.windows where !inFlight(id) {
         guard let was = rects[id], let now = wins[id]?.frame else { continue }
         let dw = now.width - was.width
         let dh = now.height - was.height
-        if abs(dw) > 5 { tree.resize(id, by: dw, inner: config.gaps.inner, axis: .h) }
-        if abs(dh) > 5 { tree.resize(id, by: dh, inner: config.gaps.inner, axis: .v) }
+        if abs(dw) > 5 { tree.resize(id, by: dw, inner: gaps(screen).inner, axis: .h) }
+        if abs(dh) > 5 { tree.resize(id, by: dh, inner: gaps(screen).inner, axis: .v) }
         if abs(dw) > 5 || abs(dh) > 5 { continue }
         if let other = tree.windows.first(where: { $0 != id && rects[$0]?.contains(now.centre) == true }) {
           tree.swap(id, other)
@@ -874,8 +898,8 @@ final class Manager {
         // with, or two that cannot both fit would take the room from each other for ever
         if let tree = trees.values.first(where: { $0.contains(id) }), roomy[id] != tree.windows.count {
           roomy[id] = tree.windows.count
-          if abs(now.width - r.width) > 10 { tree.resize(id, by: now.width - r.width, inner: config.gaps.inner, axis: .h) }
-          if abs(now.height - r.height) > 10 { tree.resize(id, by: now.height - r.height, inner: config.gaps.inner, axis: .v) }
+          if abs(now.width - r.width) > 10 { tree.resize(id, by: now.width - r.width, inner: gaps(of: tree).inner, axis: .h) }
+          if abs(now.height - r.height) > 10 { tree.resize(id, by: now.height - r.height, inner: gaps(of: tree).inner, axis: .v) }
         } else {
           settled[id] = (r, now)
         }
@@ -988,7 +1012,7 @@ final class Manager {
     markAt = [:]
     var tiles: [(id: Int, w: Win, to: CGRect)] = []
     for (screen, tree) in active where tree.enabled {
-      for (id, exact) in tree.layout(in: workArea(screen), gaps: config.gaps) {
+      for (id, exact) in tree.layout(in: workArea(screen), gaps: gaps(screen)) {
         let r = CGRect(
           x: exact.minX.rounded(), y: exact.minY.rounded(), width: exact.width.rounded(),
           height: exact.height.rounded())

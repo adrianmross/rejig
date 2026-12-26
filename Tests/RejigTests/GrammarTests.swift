@@ -11,7 +11,7 @@ final class GrammarTests: XCTestCase {
       "minimize --help", "close-all-windows-but-current --help", "release --windowid 812", "resize smart -50 --windowid 812", "minimize --window 5",
       "snap left-half 812", "minimize 812", "focus lfet", "move lfet", "tiling of", "layout tilse", "split up", "workspace nine", "workspace 0",
       "resize smart much", "snap left-hlaf", "bogus", "", "minimize --stay", "pause now", "press cmd-v", "drag 1,1 2,2", "move left --frame 1,1,2,2",
-      "hold --by --agent-screen", "minimize --window-id", "minimize --window-id 1 --window-id 2", "move-node-to-workspace 3 --stay=no",
+      "hold --by --agent-screen", "minimize --window-id", "minimize --window-id 1 --window-id 2", "open", "open --toggle", "focus left --toggle", "balance 3", "move-node-to-workspace 3 --stay=no",
     ] { XCTAssertNotNil(fault(c), c) }
   }
 
@@ -28,7 +28,7 @@ final class GrammarTests: XCTestCase {
 
   func testWhatScriptsAndLaunchersSendIsUnderstood() {
     for c in [
-      "focus", "focus left", "workspace 3 --window-id 5", "focus --window-id 3", "move left", "move --frame 1,2,3,4 --window-id 3", "snap restore", "snap top-center-sixth",
+      "focus", "focus left", "focus recent", "open Safari", "open Visual Studio Code --toggle", "balance", "workspace 3 --window-id 5", "focus --window-id 3", "move left", "move --frame 1,2,3,4 --window-id 3", "snap restore", "snap top-center-sixth",
       "reveal --window-id 42", "attend", "attend 3", "tiling off", "tiling toggle", "layout floating", "layout tiling --window-id 3",
       "resize smart +50", "resize -50", "move-node-to-workspace 3 --stay --rex-session build", "fetch --window-id 3 --workspace 2",
       "hold --by reel --owner-pid 12 --workspace 4", "release", "release --window-id 3", "agent-screen", "agent-screen show", "practice --agent-screen --tile",

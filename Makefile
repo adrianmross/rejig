@@ -35,7 +35,7 @@ app:
 		-output $(APP)/Contents/MacOS/rejig .build/release/rejig
 	cp Info.plist $(APP)/Contents/Info.plist
 	mkdir -p $(APP)/Contents/Resources
-	cp Resources/AppIcon.icns Resources/Assets.car $(APP)/Contents/Resources/
+	cp Resources/AppIcon.icns Resources/Assets.car THIRD-PARTY.md $(APP)/Contents/Resources/
 	Scripts/app-intents.sh $(APP)
 	mkdir -p $(APP)/Contents/Frameworks
 	cp -R .build/release/Sparkle.framework $(APP)/Contents/Frameworks/
