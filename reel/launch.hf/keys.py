@@ -38,9 +38,9 @@ def type_out(text, start, end):
     return {"text": text, "at": [k[1] for k in keys], "keys": sorted(keys + shifts, key=lambda k: k[1])}
 
 film = {
-    "hold": type_out("rejig hold --window-id 4127 --agent-screen\n", 28, 31.5),
+    "hold": type_out("rejig hold --window-id 4127 --agent-screen\n", 27.7, 31.5),
     "code": type_out("let wide = Layout(gap: 8)\nwide.tiles(3, in: screen)", 32.9, 36.5),
-    "list": type_out("rejig list-windows\n", 37, 38.25),
+    "list": type_out("rejig list-windows\n", 36.95, 38.25),
 }
 open("typing.js", "w").write("const TYPING = " + json.dumps(film) + ";\n")
 for n, f in film.items():
