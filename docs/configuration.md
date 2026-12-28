@@ -109,6 +109,9 @@ those and every open window by title, or `"off"`. Window titles are then file
 names in Rejig's folder on this Mac until the window closes or Rejig quits.
 See [launchers](launchers.md).
 
+`missionControlKeys` (default on) is the keys inside Mission Control, which are the `mission-control` mode:
+see [controls](controls.md#in-mission-control).
+
 `rex` (default on) hears from the Rex terminal while it runs. See
 [What needs you](scripting.md#what-needs-you).
 

@@ -9,7 +9,7 @@ final class CommandTests: XCTestCase {
       var c = Config()
       c.keys = preset
       c.modes = Config.defaultModes(preset)
-      for cmds in c.commands("main") + c.commands("service") {
+      for cmds in c.commands("main") + c.commands("service") + c.commands(Config.missionControl) {
         XCTAssertNotEqual(title(cmds), cmds[0], preset)
       }
     }

@@ -60,6 +60,8 @@ struct Config: Decodable {
   /// "off".
   var spotlight = "commands"
   var rex = true
+  /// Keys to add, remove and go to desktops while Mission Control is open.
+  var missionControlKeys = true
   private static let sides: [(name: String, side: WritableKeyPath<Gaps, CGFloat>)] = [
     ("inner", \.inner), ("top", \.top), ("left", \.left), ("bottom", \.bottom), ("right", \.right), ("accordion", \.accordion),
     ("solo", \.solo),
@@ -151,8 +153,21 @@ struct Config: Decodable {
     return out
   }
 
+  /// The mode whose keys work while Mission Control is open.
+  static let missionControl = "mission-control"
+
+  private static let missionControlMode: [String: [String]] = {
+    var keys = ["n": ["workspace new"], "x": ["workspace remove"]]
+    for n in 1...9 {
+      keys["\(n)"] = ["workspace \(n)"]
+      keys["shift-\(n)"] = ["workspace remove \(n)"]
+    }
+    return keys
+  }()
+
   static func defaultModes(_ keys: String, _ saved: [String: Modes] = [:], types: (String) -> Bool = Hotkeys.types) -> Modes {
-    if let preset = saved[keys] { return preset }
+    // Presets saved by older versions don't have this mode.
+    if let preset = saved[keys] { return preset.merging([missionControl: missionControlMode]) { own, _ in own } }
     // Control-Command, because plain Command would shadow every app's shortcuts.
     let mod = keys == "rex" ? "cmd-ctrl" : "alt"
     var main: [String: [String]] = [
@@ -208,13 +223,13 @@ struct Config: Decodable {
       main["\(mod)-\(n)"] = ["workspace \(n)"]
       main["\(mod)-shift-\(n)"] = ["move-node-to-workspace \(n)"]
     }
-    return ["main": Config.clear(main, types), "service": service]
+    return ["main": Config.clear(main, types), "service": service, missionControl: missionControlMode]
   }
 
   init() {}
 
   private enum Key: String, CodingKey, CaseIterable { case gaps, displayGaps, float, floatTitles, tile, workspaces, switching, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
-    case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
+    case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates, missionControlKeys
   }
 
   /// Accepts any key, to detect unknown ones.
@@ -287,6 +302,7 @@ struct Config: Decodable {
     take(.launcher, &launcher)
     take(.searchPanel, &searchPanel)
     take(.rex, &rex)
+    take(.missionControlKeys, &missionControlKeys)
     take(.presets, &presets)
     take(.float, &float)
     take(.floatTitles, &floatTitles)

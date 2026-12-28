@@ -29,6 +29,8 @@ enum Toast {
     if let v = (manager.lastScreen ?? NSScreen.main)?.visibleFrame {
       p.setFrame(NSRect(x: v.midX - area.width / 2, y: v.minY + v.height * 0.12, width: area.width, height: area.height), display: true)
     }
+    // Mission Control hides transient windows.
+    p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, manager.missionControlOpen ? .stationary : .transient, .ignoresCycle]
     p.alphaValue = 1
     p.orderFrontRegardless()
     // The panel never has focus, so announce it to VoiceOver.
@@ -55,7 +57,6 @@ enum Toast {
     p.ignoresMouseEvents = true
     p.level = .statusBar
     p.hidesOnDeactivate = false
-    p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
     return p
   }
 }

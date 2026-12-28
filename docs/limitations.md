@@ -13,8 +13,9 @@ What Rejig can't do, and what has had little or no testing. Checked on macOS
 - **Sending a window to another workspace takes the pointer** for about half a
   second, because it drags the title bar while the desktop changes. A window
   without a title bar can stay behind.
-- **Desktops are added in Mission Control.** macOS has no public way to create
-  one, so a workspace number with no desktop is refused.
+- **Adding or removing a desktop shows Mission Control.** macOS has no public way
+  to do it, so Rejig presses Mission Control's own buttons. A workspace number
+  with no desktop is refused.
 - **A Space can't move to another display.** `move-workspace-to-monitor` moves
   its tiled windows instead. macOS itself remembers which desktops belong to
   which display.

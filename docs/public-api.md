@@ -19,6 +19,9 @@
 | Viewing the agent screen | ScreenCaptureKit, in a Rejig window | documented public API; needs Screen Recording permission |
 | Turning on the desktop shortcuts | writes `com.apple.symbolichotkeys`, then runs macOS's `activateSettings -u` so it applies without logging out | public call, undocumented keys and tool |
 | Move a Space to another display | not possible | private API only; Mission Control lifts a desktop for a synthetic drag but refuses the drop on another display |
+| Add, remove or go to a desktop in Mission Control | presses its buttons through Accessibility, in `Sources/Desktops` | documented public API, undocumented elements |
+| Open or close Mission Control for a command | `CoreDockSendNotification`, found by name at run time | **private API** |
+| Notice Mission Control opening | an invisible window that it hides (`.transient`), and `NSWindow.didChangeOcclusionStateNotification` | documented public API |
 | Permission-granted event | `com.apple.accessibility.api` distributed notification | public API, undocumented name |
 | Borders | own click-through overlay windows below and above normal windows | documented public API |
 
@@ -26,7 +29,7 @@ macOS's own window tiling can only be driven through menu items and covers
 halves and quarters, not n-way splits, gaps or accordions, so placement here is
 custom, through Accessibility.
 
-Nothing polls. A reconcile runs only after an event, coalesced over 50 ms, asks
+Nothing polls, except that while Mission Control is open Rejig checks five times a second whether it still is. A reconcile runs only after an event, coalesced over 50 ms, asks
 only the app that raised it (every app after a Space, display or configuration
 change), and writes a window's frame only when it differs from the layout.
 

@@ -38,7 +38,7 @@ on your own windows (replay: `rejig welcome`; spare window: `rejig practice`).
    screen's live view also needs Screen Recording.
 2. **Desktop shortcuts.** "Turn On" enables macOS's "Switch to Desktop 1" to "9"
    shortcuts, which Rejig uses to switch workspaces. For more workspaces, add
-   desktops in Mission Control.
+   desktops in Mission Control, where `N` adds one.
 3. **Start at login** is in Settings > General.
 
 Details and recommended System Settings: [docs/setup.md](docs/setup.md).
@@ -57,6 +57,7 @@ Details and recommended System Settings: [docs/setup.md](docs/setup.md).
 | Option-Control-T | tiling off or on for this workspace |
 | Control-Option U I J K | snap to quarters (D S G thirds, C centre, Return maximise) |
 | Control-Option-P | search windows and commands |
+| in Mission Control: N, X, 1 to 9 | add a desktop, remove the current one, go to one |
 | Option-Shift-; | service mode (Esc leaves) |
 
 Search finds any window, on any desktop, and any command:
@@ -95,7 +96,8 @@ Rejig mostly uses public APIs: Accessibility, Carbon hotkeys and `NSWorkspace`.
 Three read-only private calls look up desktop and window numbers, each with a
 fallback. Two optional features go further: the agent screen uses a private API
 (`CGVirtualDisplay`), and switching workspaces without the slide posts an
-undocumented event. [docs/public-api.md](docs/public-api.md) lists them all.
+undocumented event. Adding and removing desktops presses Mission Control's own
+buttons. [docs/public-api.md](docs/public-api.md) lists them all.
 
 ## More
 
