@@ -57,8 +57,8 @@ However Mission Control is opened, a line at the bottom shows Rejig's keys for d
 | `1` to `9` | go to a desktop |
 | `Shift-1` to `Shift-9` | remove that desktop |
 
-Adding and removing leave Mission Control open for the next key. macOS moves a removed desktop's windows to
-another one, and a display keeps at least one desktop. With several displays, `N` and `X` mean the one the pointer
+Adding and removing leave Mission Control open for the next key. macOS moves a removed desktop's windows to desktop 1 (seen on
+27.2), and a display keeps at least one desktop. With several displays, `N` and `X` mean the one the pointer
 is on. Change the keys, or turn them off, in Settings › Keybindings. From a terminal: `rejig workspace new` and
 `rejig workspace remove 4`.
 
