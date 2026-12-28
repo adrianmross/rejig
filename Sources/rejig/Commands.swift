@@ -120,6 +120,8 @@ extension Manager {
     case "move-to-display": return moveToDisplay(call)
     case "split": return splitWindow(call)
 
+    case "workspace" where call.words[1] == "new": return addDesktop(call)
+    case "workspace" where call.words[1] == "remove": return removeDesktop(call)
     case "workspace", "workspace-back-and-forth": return goToWorkspace(call)
     case "move-node-to-workspace": return sendToWorkspace(call)
     case "move-workspace-to-monitor": return moveWorkspaceToDisplay(call)
@@ -167,6 +169,10 @@ extension Manager {
 
   private func setMode(_ call: Call) -> Outcome {
     // A mode without keys would have no way out.
+    if call.last == Config.missionControl {
+      missionControl.open()  // its keys follow by themselves
+      return .done()
+    }
     guard call.words.count > 1, call.last == "main" || config.modes[call.last] != nil else {
       return .failed("no such mode: \(call.words.dropFirst().joined(separator: " "))")
     }
@@ -206,6 +212,7 @@ extension Manager {
       }
       if table["cmd-comma"] == nil { table["cmd-comma"] = ["mode main", "settings Keybindings"] }
     }
+    if desktopKeysActive { table.merge(config.modes[Config.missionControl] ?? [:]) { $1 } }
     if !config.searches { table = table.filter { $0.value != ["search"] } }  // leave the key to other apps
     let refused = hotkeys.set(
       table.filter { !$0.value.isEmpty }.sorted { $0.key < $1.key }.map { key, commands in

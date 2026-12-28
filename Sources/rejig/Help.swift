@@ -21,6 +21,7 @@ let commands: [(usage: String, does: String)] = [
   ("split right|down", "the next window opened or picked takes half of this one's tile"),
   ("resize smart <n>", "grow or shrink the window by n points: a tile within the layout, a floating one about its centre"),
   ("workspace <n>|next|prev", "switch desktop; returns when it has arrived"),
+  ("workspace new | workspace remove [n]", "add a desktop, or remove desktop n or the one showing, whose windows go to another; opens Mission Control for a moment"),
   ("workspace-back-and-forth", "switch to the desktop you were on before"),
   ("move-node-to-workspace <n> [--stay]", "send the window to a desktop; --stay puts your desktop, focus and pointer back"),
   ("fetch [--workspace <n>]", "bring a window from a hidden desktop to this one"),

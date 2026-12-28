@@ -265,7 +265,7 @@ final class Spaces {
   }
 
   /// Full-screen Spaces count, because a swipe stops at them.
-  private func position(to n: Int) -> (screen: NSScreen, display: String, now: Int, to: Int)? {
+  func position(to n: Int) -> (screen: NSScreen, display: String, now: Int, to: Int, count: Int)? {
     refresh()
     for monitor in liveSpaces() ?? [] {
       let row = (monitor["Spaces"] as? [[String: Any]] ?? []).map { $0["id64"] as? Int }
@@ -274,7 +274,7 @@ final class Spaces {
         let id = (monitor["Current Space"] as? [String: Any])?["id64"] as? Int, let now = row.firstIndex(of: id),
         let screen = display == "Main" ? NSScreen.screens.first : NSScreen.screens.first(where: { $0.uuid == display })
       else { continue }
-      return (screen, display, now, to)
+      return (screen, display, now, to, row.count)
     }
     return nil
   }
@@ -346,6 +346,18 @@ final class Spaces {
       after(0.3) { self.letGo() }
     }
     if let n = awaited?.n, shown.values.contains(n) { after(swipeInProgress ? 0.1 : 0.4) { self.finish(true) } }
+  }
+
+  /// Call before adding or removing a desktop, and the result afterwards: later desktops get other numbers.
+  func renumbering() -> () -> Void {
+    func space(_ n: Int?) -> Int? { n.flatMap { n in desktopOfSpace.first { $0.value == n }?.key } }
+    let (now, before) = (space(current), space(previous))
+    return {
+      self.spaceChanged()
+      guard self.numbersFromServer else { return }
+      if let n = now.flatMap({ self.desktopOfSpace[$0] }) { self.current = n }
+      self.previous = before.flatMap { self.desktopOfSpace[$0] }
+    }
   }
 
   func describe() -> String {

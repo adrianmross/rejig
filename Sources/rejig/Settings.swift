@@ -424,12 +424,12 @@ private struct SettingsView: View {
   }
 
   @ViewBuilder private func shortcuts(_ wanted: FuzzyQuery) -> some View {
-    let all = ["main", "service"].flatMap { mode in
+    let all = ["main", "service", Config.missionControl].flatMap { mode in
       config.commands(mode).map { (id: "\(mode)/\($0)", mode: mode, cmds: $0) }
     }
     let found = wanted.rank(all) { item in
       let key = config.key(item.mode, item.cmds)
-      return Searchable("\(title(item.cmds)) \(category(item.cmds)) \(key ?? "") \(item.mode == "service" ? "service" : "")")
+      return Searchable("\(title(item.cmds)) \(category(item.cmds)) \(key ?? "") \(item.mode == "main" ? "" : item.mode)")
     }
     Section(found.isEmpty ? "Nothing matches" : "Matches") {
       ForEach(found, id: \.id) { row($0.mode, $0.cmds) }
@@ -444,6 +444,14 @@ private struct SettingsView: View {
     }
     Section("Service mode \(serviceGlyph), after \(glyphs(config.key("main", ["mode service"])))") {
       ForEach(config.commands("service"), id: \.self) { row("service", $0) }
+    }
+    Section("In Mission Control") {
+      Toggle(isOn: setting("missionControlKeys", config.missionControlKeys)) {
+        Text("Use these keys while Mission Control is open")
+        Text("However you open it. A removed desktop's windows go to another one.")
+      }
+      ForEach(config.commands(Config.missionControl), id: \.self) { row(Config.missionControl, $0) }
+        .disabled(!config.missionControlKeys)
     }
   }
 

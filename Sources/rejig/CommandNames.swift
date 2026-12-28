@@ -21,7 +21,7 @@ extension Config {
       "almost-maximize", "maximize-height", "maximize-width", "reasonable-size", "left-half", "right-half", "top-half",
       "bottom-half", "first-fourth", "second-fourth", "third-fourth", "last-fourth", "top-left-sixth", "top-center-sixth",
       "top-right-sixth", "bottom-left-sixth", "bottom-center-sixth", "bottom-right-sixth",
-    ].map { "snap \($0)" } + ["stack next", "stack prev", "minimize", "pause", "focus recent", "balance"]
+    ].map { "snap \($0)" } + ["stack next", "stack prev", "minimize", "pause", "focus recent", "balance", "workspace new", "workspace remove"]
 
   /// All commands bound by a preset or the file, plus `unbound`.
   func commands(_ mode: String) -> [[String]] {
@@ -69,6 +69,8 @@ func title(_ cmds: [String]) -> String {
       "bottom-left-sixth": "Bottom left sixth", "bottom-center-sixth": "Bottom center sixth",
       "bottom-right-sixth": "Bottom right sixth",
     ][last] ?? cmds[0]
+  case "workspace" where a.contains("new"): return "New desktop"
+  case "workspace" where a.contains("remove"): return Int(last) != nil ? "Remove desktop \(last)" : "Remove current desktop"
   case "workspace": return Int(last) != nil ? "Workspace \(last)" : last == "next" ? "Next workspace" : "Previous workspace"
   case "workspace-back-and-forth": return "Last workspace"
   case "move-node-to-workspace": return "Move window to workspace \(last)"

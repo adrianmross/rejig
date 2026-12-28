@@ -46,6 +46,22 @@ opens the launcher (`launcher`, Command-Space by default); whatever window opens
 next, or whichever open window you pick from the Dock or Cmd-Tab within 30
 seconds, takes the new half. `Option-[` and `Option-]` step through workspaces.
 
+### In Mission Control
+
+However Mission Control is opened, a line at the bottom shows Rejig's keys for desktops:
+
+| Key | |
+|---|---|
+| `N` | add a desktop |
+| `X` | remove the desktop you are on |
+| `1` to `9` | go to a desktop |
+| `Shift-1` to `Shift-9` | remove that desktop |
+
+Adding and removing leave Mission Control open for the next key. macOS moves a removed desktop's windows to desktop 1 (seen on
+27.2), and a display keeps at least one desktop. With several displays, `N` and `X` mean the one the pointer
+is on. Change the keys, or turn them off, in Settings › Keybindings. From a terminal: `rejig workspace new` and
+`rejig workspace remove 4`.
+
 ### App keys
 
 A key can go to an app: Settings › Apps › App Keys, or in the config
