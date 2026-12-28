@@ -8,7 +8,7 @@ enum Grammar {
 
   struct Refusal: Error, Equatable { let why: String }
 
-  private static let valued: Set = ["--window-id", "--rex-session", "--frame", "--workspace", "--by", "--owner-pid"]
+  private static let valued: Set = ["--window-id", "--rex-session", "--frame", "--workspace", "--by", "--owner-pid", "--app", "--title", "--state", "--timeout"]
   private static let bare: Set = ["--stay", "--agent-screen", "--tile", "--wrap-around", "--toggle"]
   /// Accepted by every command, even those that don't use a window.
   private static let which: Set = ["--window-id", "--rex-session"]
@@ -16,6 +16,7 @@ enum Grammar {
     "move": ["--frame"], "move-node-to-workspace": ["--stay"], "fetch": ["--workspace"], "notify": ["--by"],
     "hold": ["--by", "--agent-screen", "--workspace", "--owner-pid"], "ignore": ["--by", "--agent-screen", "--workspace", "--owner-pid"],
     "practice": ["--agent-screen", "--tile"], "move-workspace-to-monitor": ["--wrap-around"], "open": ["--toggle"],
+    "wait": ["--app", "--title", "--workspace", "--state", "--by", "--timeout"],
   ]
 
   /// Splits a command into words and flags. Accepts `--by reel` and `--by=reel`.
@@ -63,7 +64,7 @@ enum Grammar {
     "focus": ways + ["recent", ""], "move": ways, "join-with": ways, "split": ["right", "down"], "stack": steps, "move-to-display": steps,
     "move-workspace-to-monitor": steps + [""], "tiling": switches, "pause": switches + [""], "agent-screen": ["", "show", "tile", "off"],
     "style": ["highlight", "shadow", "plain"], "practice": ["", "open", "close"],
-    "open": nil, "mode": nil, "settings": nil, "search": nil, "notify": nil, "welcome": nil, "tip": nil,
+    "open": nil, "wait": nil, "mode": nil, "settings": nil, "search": nil, "notify": nil, "welcome": nil, "tip": nil,
     "snap": nil, "workspace": nil, "move-node-to-workspace": nil, "attend": nil, "resize": nil, "layout": nil,
     "minimize": [""], "fullscreen": [""], "workspace-back-and-forth": [""], "fetch": [""], "hold": [""], "ignore": [""], "release": [""],
     "unignore": [""], "reveal": [""], "list-windows": [""], "list-workspaces": [""], "reload-config": [""], "enable-desktop-shortcuts": [""],
@@ -96,6 +97,7 @@ enum Grammar {
     }
     switch name {
     case "open": guard !rest.isEmpty else { throw usage("<app> [--toggle]") }
+    case "wait": _ = try Wait(rest, flags)
     case "snap":
       guard rest.count == 1 else { throw usage("<place>, such as left-half") }
       guard isPlace(last) else { throw Refusal(why: "no such place: \(last)") }

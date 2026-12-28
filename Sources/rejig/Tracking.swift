@@ -80,6 +80,8 @@ extension Manager {
 
   func floatIfNew(_ id: Int, _ pid: pid_t) {
     let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? ""
+    // A window opened into a split was asked for there.
+    if pid == getpid() || splitting { skipRules(id) } else { awaitRules(id) }
     if splitting {
       userTile.insert(id)
     } else if pid != getpid(), let n = tilesToRestore[bundle] {
@@ -116,6 +118,8 @@ extension Manager {
     repositioned.remove(id)
     madeRoomFor[id] = nil
     matchesTitleRule[id] = nil
+    awaitingRules[id] = nil
+    ruled.remove(id)
     if trees.values.contains(where: { $0.contains(id) }) {
       recentlyClosedTiles[w.pid] = (recentlyClosedTiles[w.pid] ?? []).filter { Date().timeIntervalSince($0) < 5 } + [Date()]
     }

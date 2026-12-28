@@ -29,6 +29,7 @@ extension Manager {
     if let dropped { activate(dropped) }
 
     announceNewWindows()
+    applyRules()
     saveFloating()
     let ms = Date().timeIntervalSince(start) * 1000
     stats = (stats.count + 1, ms, max(stats.maxMs, ms))

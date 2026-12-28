@@ -44,6 +44,22 @@ enum Socket {
     return data.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) } == data.count
   }
 
+  private static func answer(_ fd: Int32) -> (ok: Bool, out: String)? {
+    var wait = timeval(tv_sec: 30, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
+    guard let answer = (try? JSONSerialization.jsonObject(with: line(fd))) as? [String: Any] else { return nil }
+    return (answer["ok"] as? Bool ?? false, answer["out"] as? String ?? "")
+  }
+
+  /// Returns nil if the app isn't running or doesn't answer.
+  static func ask(_ command: String) -> (ok: Bool, out: String)? {
+    let fd = open()
+    defer { close(fd) }
+    guard attach(fd, connect) else { return nil }
+    send(fd, ["command": command])
+    return answer(fd)
+  }
+
   static func call(_ command: String) -> Never {
     let fd = open()
     guard attach(fd, connect) else {
@@ -56,14 +72,10 @@ enum Socket {
       while case let n = read(fd, &chunk, chunk.count), n > 0 { fwrite(chunk, 1, n, stdout); fflush(stdout) }
       exit(0)
     }
-    var wait = timeval(tv_sec: 30, tv_usec: 0)
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, socklen_t(MemoryLayout<timeval>.size))
-    guard let answer = (try? JSONSerialization.jsonObject(with: line(fd))) as? [String: Any] else {
+    guard let (ok, out) = answer(fd) else {
       fputs("no answer from Rejig\n", stderr)
       exit(1)
     }
-    let ok = answer["ok"] as? Bool ?? false
-    let out = answer["out"] as? String ?? ""
     if !out.isEmpty { fputs(out + "\n", ok ? stdout : stderr) }
     exit(ok ? 0 : 1)
   }

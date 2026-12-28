@@ -12,6 +12,9 @@ final class GrammarTests: XCTestCase {
       "snap left-half 812", "minimize 812", "focus lfet", "move lfet", "tiling of", "layout tilse", "split up", "workspace nine", "workspace 0",
       "resize smart much", "snap left-hlaf", "bogus", "", "minimize --stay", "pause now", "press cmd-v", "drag 1,1 2,2", "move left --frame 1,1,2,2",
       "hold --by --agent-screen", "minimize --window-id", "minimize --window-id 1 --window-id 2", "open", "open --toggle", "focus left --toggle", "balance 3", "move-node-to-workspace 3 --stay=no",
+      "wait", "wait window", "wait widnow --app Slack", "wait workspace", "wait workspace x", "wait unlocked --app Slack", "wait window-closed --title a",
+      "wait window --title [", "wait window --window-id abc", "wait window --state blocked", "wait focus-changed now", "wait unlocked --timeout soon",
+      "wait unlocked --timeout 0", "minimize --timeout 3", "focus left --app Slack",
     ] { XCTAssertNotNil(fault(c), c) }
   }
 
@@ -34,6 +37,8 @@ final class GrammarTests: XCTestCase {
       "hold --by reel --owner-pid 12 --workspace 4", "release", "release --window-id 3", "agent-screen", "agent-screen show", "practice --agent-screen --tile",
       "practice close", "settings Keybindings", "search gh pr", "notify blocked Which\u{A0}account? --by deploy", "notify clear", "pause", "pause off", "status",
       "diagnostics", "items", "marks", "menu", "tip snap", "welcome play", "style plain",
+      "wait window --app Slack --title general --timeout 2.5", "wait no-window --window-id 812", "wait focus --rex-session build", "wait workspace 3",
+      "wait unlocked", "wait window-opened", "wait needs-you --by deploy --state error", "wait terminal-status --state idle",
     ] { XCTAssertNil(fault(c), c) }
   }
 

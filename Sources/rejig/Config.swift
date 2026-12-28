@@ -13,6 +13,8 @@ struct Config: Decodable {
   /// Workspace number -> apps (bundle ID or name). They are opened on arrival, and `open` launches them
   /// there.
   var workspaces: [String: [String]] = [:]
+  /// Commands for windows as they open.
+  var rules: [Rule] = []
   /// "slide" (macOS's own), "short" or "instant"
   var switching = "slide"
   /// Bundle IDs that always tile, even if their windows look nonstandard.
@@ -123,6 +125,44 @@ struct Config: Decodable {
         alpha: 1)
     }
   }
+
+  struct Rule: Decodable {
+    /// Name or bundle ID.
+    var app: String?
+    /// Case-insensitive regex.
+    var title: String?
+    var run: [String] = []
+    var fault: String?
+
+    private enum Key: String, CodingKey { case app, title, run }
+    init(from decoder: Decoder) throws {
+      let c = try decoder.container(keyedBy: Key.self)
+      app = try c.decodeIfPresent(String.self, forKey: .app)
+      title = try c.decodeIfPresent(String.self, forKey: .title)
+      run = try c.decodeIfPresent([String].self, forKey: .run) ?? []
+      let names = try decoder.container(keyedBy: Name.self).allKeys.map(\.stringValue).sorted()
+      if let stray = names.first(where: { Key(stringValue: $0) == nil }) {
+        fault = "it has \"\(stray)\", and a rule has app, title and run"
+      } else if app == nil, title == nil {
+        fault = "it needs an app or a title"
+      } else if let title, (try? NSRegularExpression(pattern: title)) == nil {
+        fault = "\"\(title)\" is not a pattern"
+      } else if run.isEmpty {
+        fault = "it has nothing to run"
+      } else {
+        // The window is added when the rule runs.
+        fault = run.lazy.compactMap { command in Grammar.fault("\(command) --window-id 1").map { "\"\(command)\": \($0)" } }.first
+      }
+    }
+
+    func fits(_ names: [String]) -> Bool {
+      app.map { app in names.contains { $0.caseInsensitiveCompare(app) == .orderedSame } } ?? true
+    }
+
+    func fits(_ names: [String], _ named: String) -> Bool {
+      fits(names) && title.map { named.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil } ?? true
+    }
+  }
   var complaints: [String] = []
   /// mode -> key -> commands. An empty list unbinds a default key.
   var modes = Config.defaultModes("macos")
@@ -213,7 +253,7 @@ struct Config: Decodable {
 
   init() {}
 
-  private enum Key: String, CodingKey, CaseIterable { case gaps, displayGaps, float, floatTitles, tile, workspaces, switching, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
+  private enum Key: String, CodingKey, CaseIterable { case gaps, displayGaps, float, floatTitles, tile, workspaces, rules, switching, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
     case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates
   }
 
@@ -259,6 +299,9 @@ struct Config: Decodable {
     if gaps.solo < 0 || displayGaps.values.contains(where: { ($0["solo"] ?? 0) < 0 }) { wrong.append("solo is a width, so it can't be less than 0") }
     take(.workspaces, &workspaces)
     for n in workspaces.keys.sorted() where Int(n).map({ $0 > 0 }) != true { wrong.append("workspaces has \"\(n)\", which is not a workspace's number") }
+    take(.rules, &rules)
+    for (i, rule) in rules.enumerated() { if let fault = rule.fault { wrong.append("rule \(i + 1) is left out: \(fault)") } }
+    rules.removeAll { $0.fault != nil }
     take(.switching, &switching, oneOf: ["slide", "short", "instant"])
     // Used by older config files.
     var (numbers, highlight) = (true, true)

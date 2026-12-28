@@ -48,6 +48,7 @@ extension Manager {
   }
 
   private func hand(_ s: Standing, _ old: Int, _ id: Int) {
+    skipRules(id)
     func put(_ on: Bool, _ set: inout Set<Int>) { if on { set.insert(id) } else { set.remove(id) } }
     put(s.float, &userFloat)
     put(s.tile, &userTile)

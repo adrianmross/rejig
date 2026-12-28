@@ -574,11 +574,20 @@ private struct SettingsView: View {
           Menu(app.localizedName ?? "?") {
             Button("Always Float") { add(app, float: true) }
             Button("Always Tile") { add(app, float: false) }
+            Menu("Send to Workspace") {
+              ForEach(1...max(manager.spaces.desktops, 1), id: \.self) { n in Button("Workspace \(n)") { send(app, to: n) } }
+            }
           }
         }
       }
       ForEach(config.floatTitles, id: \.self) { pattern in
         rule("Titled “\(pattern)”", "Always floats", nil) { save { $0["floatTitles"] = config.floatTitles.filter { $0 != pattern } } }
+      }
+      ForEach(Array(config.rules.enumerated()), id: \.offset) { _, r in
+        let named = [r.app.map(Apps.title), r.title.map { "titled “\($0)”" }].compactMap { $0 }.joined(separator: ", ")
+        rule(named, r.run.map { title([$0]) }.joined(separator: ", "), r.app.flatMap(Apps.find).map { NSWorkspace.shared.icon(forFile: $0.path) }) {
+          drop(r)
+        }
       }
       HStack {
         TextField("Float windows titled", text: $titlePattern, prompt: Text("Picture in Picture"))
@@ -594,6 +603,7 @@ private struct SettingsView: View {
     } footer: {
       Text(
         "A floating app stays out of the layout. A tiling app always joins it, even when new windows float. "
+          + "An app sent to a workspace has each window it opens moved there. "
           + "Any single window can be switched with \(glyphs(config.key("main", ["layout floating tiling"]))).")
     }
     let bound = config.commands("main").map { $0[0] }.filter { $0.hasPrefix("open ") }
@@ -646,6 +656,21 @@ private struct SettingsView: View {
       save { $0["float"] = config.float.filter { $0 != name } + [name] }
     } else if let bundle = app.bundleIdentifier {
       save { $0["tile"] = config.tile.filter { $0 != bundle } + [bundle] }
+    }
+  }
+
+  private func send(_ app: NSRunningApplication, to n: Int) {
+    guard let bundle = app.bundleIdentifier else { return }
+    save { $0["rules"] = ($0["rules"] as? [Any] ?? []) + [["app": bundle, "run": ["move-node-to-workspace \(n) --stay"]] as [String: Any]] }
+  }
+
+  private func drop(_ rule: Config.Rule) {
+    save { json in
+      let left = (json["rules"] as? [Any] ?? []).filter {
+        let r = $0 as? [String: Any]
+        return r?["app"] as? String != rule.app || r?["title"] as? String != rule.title || r?["run"] as? [String] != rule.run
+      }
+      json["rules"] = left.isEmpty ? nil : left
     }
   }
 

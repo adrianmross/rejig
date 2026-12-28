@@ -30,6 +30,7 @@ comments is copied to `config.bak.json` first.
   "float": ["keepassxc", "messages"],
   "tile": ["com.mitchellh.ghostty"],
   "workspaces": {},
+  "rules": [],
   "border": { "active": "#E1E3E4", "others": false, "inactive": "#494D64", "width": 5 },
   "fixedSize": "float",
   "menuBarShown": true,
@@ -90,6 +91,24 @@ itself put it on one desktop, or show it on all of them, use Options › Assign 
 ```json
 { "workspaces": { "3": ["com.tinyspeck.slackmacgap", "Mail"] } }
 ```
+
+`rules` runs commands on a window as it opens, chosen by `app` (name or bundle ID), `title` (a case-insensitive
+pattern) or both:
+
+```json
+{
+  "rules": [
+    { "app": "Slack", "run": ["move-node-to-workspace 3 --stay"] },
+    { "app": "Safari", "title": "^Downloads", "run": ["layout floating", "snap right-third"] }
+  ]
+}
+```
+
+Any [command](scripting.md) that acts on a window will do. Every rule that fits runs, in order. Without `--stay` you
+go to the workspace with the window. Sending a window to a workspace that isn't showing plays the slide and takes the
+pointer for a moment, as it does by hand; for an app you open with an app key, `workspaces` avoids that. Rules leave
+alone dialogs, new tabs, windows opened into a split, held windows and those already open when Rejig starts.
+Settings › Apps can send an app to a workspace.
 
 `floatTitles` floats windows by title, as `float` does by app: `["picture in picture"]`. A window goes by
 the first title it has.

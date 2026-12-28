@@ -26,9 +26,9 @@ In `Sources/rejig`:
 | `Manager`, `Events`, `Tracking`, `Reconcile`, `Layout` | the window manager: its state, what it listens to, which windows exist, updating the trees, placing windows |
 | `Focus`, `Marks`, `Borders`, `Motion` | keyboard focus, the marks around windows, animation |
 | `Win`, `Spaces`, `Swipe` | Accessibility calls for a window, desktops, switching without the slide |
-| `Tabs`, `Memory`, `Apps` | tabbed windows, layouts kept across a restart, going to an app |
+| `Tabs`, `Memory`, `Apps`, `Rules` | tabbed windows, layouts kept across a restart, going to an app, rules for new windows |
 | `Grammar`, `Commands`, `*Commands`, `WindowQueries` | parsing a command, running it |
-| `Server`, `Help`, `main` | the socket and the CLI |
+| `Server`, `Wait`, `Help`, `main` | the socket and the CLI |
 | `AppDelegate`, `Settings`, `Search`, `Onboarding`, `WelcomeViews`, `Tips`, `Toast` | menu bar, windows and messages |
 | `Spotlight`, `Intents` | commands and windows in Spotlight and Shortcuts |
 | `Notices`, `Rex` | what is waiting for the user, and hearing it from Rex |

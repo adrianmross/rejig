@@ -38,6 +38,7 @@ let commands: [(usage: String, does: String)] = [
   ("list-windows", "JSON: id, pid, app, title, workspace, display, frame, state, heldBy, visible, focused"),
   ("list-workspaces", "JSON: number, display, visible, focused"),
   ("events", "events as JSON lines until interrupted: window-opened, window-closed, focus-changed, workspace-changed, held-changed, screen-locked, screen-unlocked, needs-you, needs-you-over; and from Rex: terminal-status, terminal-exited, terminal-bell, session-opened, session-closed"),
+  ("wait window|no-window|focus|workspace <n>|unlocked|<event> [--app <name>] [--title <pattern>] [--workspace <n>] [--state <state>] [--by <name>] [--timeout <seconds>]", "until a matching window is there, is gone or has the focus, a workspace shows, or the screen is unlocked, at once if it is so already; or until the next such event. Prints the window or the event as JSON; exits 1 if the timeout comes first"),
   ("tiling on|off|toggle", "tiling for this workspace"),
   ("pause [on|off|toggle]", "stop every key and all tiling, or start again; commands still work"),
   ("status", "JSON: version, accessibility, paused, locked, mode, tiling, workspace, and problems, such as a mistake in the config"),
@@ -142,7 +143,9 @@ let skill = """
 
   Wait for something instead of sleeping:
 
-      rejig events | jq -c 'select(.event == "window-opened")'
+      id=$(rejig wait window --app Safari --timeout 20 | jq .id)
+      rejig wait no-window --window-id "$id"
+      rejig wait terminal-exited --rex-session "$label"
 
   The window showing a Rex session:
 
