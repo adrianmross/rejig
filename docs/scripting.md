@@ -61,7 +61,7 @@ open and receives one event per line.
 
 | | Until |
 |---|---|
-| `wait window` | a matching window exists |
+| `wait window` | a matching window exists, on any workspace |
 | `wait no-window` | none does |
 | `wait focus` | a matching window has the keyboard |
 | `wait workspace <n>` | that workspace shows on a display |
