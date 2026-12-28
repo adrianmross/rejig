@@ -71,7 +71,7 @@ func title(_ cmds: [String]) -> String {
     ][last] ?? cmds[0]
   case "workspace": return Int(last) != nil ? "Workspace \(last)" : last == "next" ? "Next workspace" : "Previous workspace"
   case "workspace-back-and-forth": return "Last workspace"
-  case "move-node-to-workspace": return "Move window to workspace \(last)"
+  case "move-node-to-workspace": return "Move window to workspace \(a.dropFirst().first ?? "")"
   case "move-workspace-to-monitor": return "Send workspace to the next display"
   case "layout":
     return a.contains("floating") ? "Float or tile window" : a.contains("accordion") ? "Accordion layout" : "Tiles layout"

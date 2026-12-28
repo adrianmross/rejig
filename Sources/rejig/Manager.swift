@@ -96,6 +96,13 @@ final class Manager {
   var floatRuleCache: [String: Bool] = [:]
   var matchesTitleRule: [Int: Bool] = [:]
 
+  // MARK: rules for new windows
+
+  var awaitingRules: [Int: Date] = [:]
+  var ruled = Set<Int>()
+  var ruleQueue: [(window: Int, command: String)] = []
+  var ruleRunning = false
+
   // MARK: the layout
 
   var trees: [Int: Tree] = [:]  // by Space id

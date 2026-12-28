@@ -77,6 +77,26 @@ final class ConfigTests: XCTestCase {
     XCTAssertEqual(c.complaints.count, 1)
   }
 
+  func testARuleFitsByAppAndTitle() throws {
+    let c = try config(
+      #"{"rules": [{"app": "Slack", "run": ["move-node-to-workspace 3 --stay"]}, {"app": "com.apple.Safari", "title": "^down", "run": ["layout floating", "snap center"]}]}"#)
+    XCTAssertEqual(c.complaints, [])
+    XCTAssertTrue(c.rules[0].fits(["com.tinyspeck.slackmacgap", "slack"], ""))
+    XCTAssertFalse(c.rules[0].fits(["Safari"], "Slack"))
+    XCTAssertTrue(c.rules[1].fits(["com.apple.Safari", "Safari"], "Downloads"))
+    XCTAssertFalse(c.rules[1].fits(["com.apple.Safari", "Safari"], "My downloads"))
+  }
+
+  func testAFaultyRuleIsLeftOutAndTheRestStay() throws {
+    let c = try config(
+      """
+      {"rules": [{"run": ["minimize"]}, {"app": "a"}, {"app": "a", "titel": "b", "run": ["minimize"]}, {"title": "[", "run": ["minimize"]},
+        {"app": "a", "run": ["snap lfet-half"]}, {"app": "a", "run": ["minimize --window-id 3"]}, {"app": "good", "run": ["minimize"]}]}
+      """)
+    XCTAssertEqual(c.rules.map(\.app), ["good"])
+    XCTAssertEqual(c.complaints.count, 6)
+  }
+
   func testOneGapLeavesTheOthers() throws {
     let c = try config(#"{"gaps": {"inner": 12}}"#)
     XCTAssertEqual(c.gaps.inner, 12)

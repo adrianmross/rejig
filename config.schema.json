@@ -61,6 +61,47 @@
       },
       "description": "Workspace number to the apps it is for, by bundle ID or name: going there opens those not running."
     },
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "run"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "app"
+            ]
+          },
+          {
+            "required": [
+              "title"
+            ]
+          }
+        ],
+        "properties": {
+          "app": {
+            "type": "string",
+            "description": "The app's name or bundle ID."
+          },
+          "title": {
+            "type": "string",
+            "description": "Case-insensitive regex substring of the window's first title."
+          },
+          "run": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "Commands, run on the window in order."
+          }
+        }
+      },
+      "description": "Commands for windows as they open, by app, title or both."
+    },
     "switching": {
       "enum": [
         "slide",
