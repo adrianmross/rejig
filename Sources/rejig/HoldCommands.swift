@@ -22,8 +22,8 @@ extension Manager {
     holdsChanged()
 
     if onAgentScreen { return park(id, call) }
-    if let n = call.flags["--workspace"].flatMap({ Int($0) }) {
-      let back = bookmark()
+    if let n = call.flags["--workspace"].flatMap({ Int($0) }), !isShowing(id, on: n) {
+      let back = bookmark(without: id)
       carry(id, to: n) { error in back { call.finish(error ?? $0) } }
       return .later
     }

@@ -26,7 +26,8 @@ extension Manager {
 
   func sendToWorkspace(_ call: Call) -> Outcome {
     guard let n = call.number, let id = call.id else { return .failed("no window to move") }
-    let back = call.flags["--stay"] != nil ? bookmark() : { $0(nil) }
+    if isShowing(id, on: n) { return .done() }
+    let back = call.flags["--stay"] != nil ? bookmark(without: id) : { $0(nil) }
     carry(id, to: n) { error in back { call.finish(error ?? $0) } }
     return .later
   }
@@ -105,8 +106,7 @@ extension Manager {
   /// `then` gets an error or nil.
   func carry(_ id: Int, to n: Int, then: @escaping (String?) -> Void) {
     guard let w = wins[id], let f = targetFrame(w) else { return then("no such window") }
-    let here = NSScreen.holding(f)
-    if let here, spaces.shown[here] == n { return then(nil) }
+    if isShowing(id, on: n) { return then(nil) }
     if let there = spaces.shown.first(where: { $0.value == n })?.key {
       let u = usable(there)
       let size = CGSize(width: min(f.width, u.width), height: min(f.height, u.height))
@@ -138,9 +138,15 @@ extension Manager {
     }
   }
 
-  func bookmark() -> (@escaping (String?) -> Void) -> Void {
+  func isShowing(_ id: Int, on n: Int) -> Bool {
+    wins[id].flatMap(targetFrame).flatMap(NSScreen.holding).map { spaces.shown[$0] == n } ?? false
+  }
+
+  /// `gone` is the window about to leave: focusing it afterwards would switch to its desktop.
+  func bookmark(without gone: Int? = nil) -> (@escaping (String?) -> Void) -> Void {
     let screen = lastScreen ?? NSScreen.screens.first
-    let (n, focus, pointer) = (screen.flatMap { spaces.shown[$0] }, focusedID(), CGEvent(source: nil)?.location)
+    let (n, focused, pointer) = (screen.flatMap { spaces.shown[$0] }, focusedID(), CGEvent(source: nil)?.location)
+    let focus = focused != nil && focused == gone ? recent.first { $0 != gone && visibleFrames[$0] != nil } : focused
     let (current, previous) = (spaces.current, spaces.previous)
     return { then in
       let settle = {
