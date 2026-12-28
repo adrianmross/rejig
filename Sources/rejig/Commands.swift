@@ -31,7 +31,7 @@ extension Manager {
   static let windowless: Set = [
     "mode", "settings", "search", "marks", "enable-desktop-shortcuts", "reload-config", "tiling", "workspace",
     "workspace-back-and-forth", "fetch", "release", "unignore", "agent-screen", "style", "list-windows", "list-workspaces",
-    "move-workspace-to-monitor", "reveal", "attend", "pause", "status", "diagnostics", "open",
+    "move-workspace-to-monitor", "reveal", "attend", "pause", "status", "diagnostics", "open", "wait",
   ]
 
   static let needsWindow: Set = ["split", "minimize", "resize", "move", "move-to-display", "stack", "snap", "fullscreen"]
@@ -144,6 +144,7 @@ extension Manager {
 
     case "tiling": return setTiling(call)
     case "mode": return setMode(call)
+    case "wait": return .failed("only the rejig command can wait")
     case "style": return setStyle(call)
     case "settings": openSettings(call.words.count > 1 ? call.words[1] : "General")
     case "search": return search(call)

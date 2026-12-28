@@ -41,7 +41,9 @@ if CommandLine.arguments.count > 1 {
     // Commands are split on spaces, so spaces inside an argument are sent as no-break spaces. The first word
     // may be a whole quoted command and is left as is.
     let rest = words.dropFirst().map { $0.replacingOccurrences(of: " ", with: "\u{A0}") }
-    Socket.call(([words[0]] + rest).joined(separator: " "))
+    let command = ([words[0]] + rest).joined(separator: " ")
+    if whole.first == "wait" { Wait.run(command) }
+    Socket.call(command)
   }
   exit(0)
 }

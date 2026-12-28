@@ -44,6 +44,7 @@ open and receives one event per line.
   `held-changed`, `screen-locked` and `screen-unlocked`, and those under
   [What needs you](#what-needs-you). While the screen is
   locked macOS won't say where windows are, so window commands exit 1 saying so.
+- `rejig wait` blocks until something is so: see [Waiting](#waiting).
 - `list-windows` also lists windows Rejig has never met (state `unseen`), such
   as those on hidden desktops after a restart, with what the window server
   knows: id, pid, app, frame and workspace, but no title.
@@ -53,6 +54,34 @@ open and receives one event per line.
 - `rejig move --frame x,y,w,h --window-id ID` floats a window at an exact frame,
   in points from the main display's top-left; it fails if the window refuses it.
 - `"unmanagedDisplays": ["name"]` in the config keeps Rejig off a display.
+
+### Waiting
+
+`rejig wait` takes the place of a `sleep` in a script. These return at once if they already hold:
+
+| | Until |
+|---|---|
+| `wait window` | a matching window exists |
+| `wait no-window` | none does |
+| `wait focus` | a matching window has the keyboard |
+| `wait workspace <n>` | that workspace shows on a display |
+| `wait unlocked` | the screen is unlocked |
+
+`rejig wait <event>`, with any event below or in `rejig events`, waits for the next one, however things stand now.
+
+Say which with `--app` (name or bundle ID), `--title` (a case-insensitive pattern), `--window-id`, `--rex-session`,
+`--workspace`, `--state` (`tiled`, `floating`, `held` or `unseen` for a window) and, for `needs-you`, `--by`. Several
+together must all fit, and one the event doesn't carry is refused. `--timeout <seconds>` gives up with exit
+status 1; without it, `wait` waits for good, or until Rejig quits. The window or the event is printed as a line of JSON.
+
+```sh
+open -a Slack
+id=$(rejig wait window --app Slack --timeout 20 | jq .id)
+rejig move-node-to-workspace 3 --window-id "$id" --stay
+
+rejig wait no-window --window-id "$id"          # until it is closed
+rejig wait needs-you --by deploy --state error  # until that script fails
+```
 
 ### What needs you
 
