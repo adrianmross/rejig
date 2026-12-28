@@ -28,6 +28,14 @@ final class DesktopHints {
     panels.forEach { $0.orderFrontRegardless() }
   }
 
+  /// Mission Control also shows a Dock that hides itself, for which visibleFrame leaves no room.
+  private static func dockHeight() -> CGFloat {
+    guard let pid = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier else { return 0 }
+    let parts: [AXUIElement] = Win(el: AXUIElementCreateApplication(pid), pid: pid).get(kAXChildrenAttribute) ?? []
+    guard let dock = parts.first.flatMap({ Win(el: $0, pid: pid).frame }), dock.width > dock.height else { return 0 }
+    return dock.height + 4  // the gap below it
+  }
+
   private func panel(_ items: [Item], on screen: NSScreen) -> NSPanel {
     let text = NSMutableAttributedString()
     for item in items {
@@ -49,8 +57,9 @@ final class DesktopHints {
     back.addSubview(label)
 
     let v = screen.visibleFrame
+    let bottom = max(v.minY, screen.frame.minY + Self.dockHeight()) + 14
     let p = NSPanel(
-      contentRect: NSRect(x: v.midX - area.width / 2, y: v.minY + 14, width: area.width, height: area.height),
+      contentRect: NSRect(x: v.midX - area.width / 2, y: bottom, width: area.width, height: area.height),
       styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     p.isReleasedWhenClosed = false
     p.isOpaque = false
