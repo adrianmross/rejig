@@ -5,7 +5,7 @@ import XCTest
 final class KeyHintsTests: XCTestCase {
   func testHintsNameTheDefaultKeys() {
     let items = KeyHints.missionControl(Config.defaultModes("macos")[Config.missionControl]!)
-    XCTAssertEqual(items.map(\.keys), ["N", "M", "X", "U", "R", "E", "1–9", "⇧1–9"])
+    XCTAssertEqual(items.map(\.keys), ["N", "M", "X", "U", "R", "E", "1–\u{2060}9", "⇧1–\u{2060}9"])
   }
 
   func testAnUnboundKeyHasNoHint() {

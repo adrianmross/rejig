@@ -17,7 +17,7 @@ final class KeyHints {
     func key(_ command: String) -> String? { table.filter { $0.value == [command] }.keys.min().map { glyphs($0) } }
     func digits(_ command: String) -> String? {
       guard let first = key("\(command) 1"), let last = key("\(command) 9"), first.hasSuffix("1"), last.hasSuffix("9") else { return nil }
-      return "\(first)–9"
+      return "\(first)–\u{2060}9"  // word joiner: the line must not break here
     }
     return [
       (key("workspace new"), "New desktop"), (key("move-node-to-workspace new"), "New with this window"), (key("workspace remove"), "Remove current"),
