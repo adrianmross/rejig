@@ -324,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         parts.dropLast().compactMap { ["cmd": .command, "alt": .option, "ctrl": .control, "shift": .shift][$0] })
       return i
     }
-    add("About Rejig \(version)", #selector(openAbout))
+    add("About Rejig \(rejig.version)", #selector(openAbout))
     let main = manager.config.modes["main"] ?? [:]
     if !Access.granted || !onboarding.missing.isEmpty { add("Finish Setup…", #selector(setUp)) }
     for problem in manager.problems { add(problem, nil) }
