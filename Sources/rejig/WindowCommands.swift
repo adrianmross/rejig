@@ -219,7 +219,7 @@ extension Manager {
       userFloat.insert(id)
     } else {
       userFloat.remove(id)
-      refusedTile.remove(id)
+      refusedTile[id] = nil
       userTile.insert(id)
     }
     schedule()

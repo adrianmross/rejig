@@ -5,7 +5,7 @@ struct Standing {
   let pid: pid_t
   let places: [CGRect]
   let tree: Tree?
-  let float: Bool, tile: Bool, refusedTile: Bool
+  let float: Bool, tile: Bool, refusedTile: CGSize?
   let matchesTitleRule: Bool?
   let frameBeforeSnap: CGRect?, snapFrames: CGRect?
 }
@@ -16,7 +16,7 @@ extension Manager {
     let places = [tileFrames[id], actualFrames[id], visibleFrames[id], fixedSizeFrames[id]?.got, w.flatMap(motion.at), w.flatMap(motion.target)].compactMap { $0 }
     return Standing(
       pid: w?.pid ?? 0, places: places, tree: trees.values.first { $0.contains(id) }, float: userFloat.contains(id),
-      tile: userTile.contains(id), refusedTile: refusedTile.contains(id), matchesTitleRule: matchesTitleRule[id], frameBeforeSnap: frameBeforeSnap[id], snapFrames: snapFrames[id])
+      tile: userTile.contains(id), refusedTile: refusedTile[id], matchesTitleRule: matchesTitleRule[id], frameBeforeSnap: frameBeforeSnap[id], snapFrames: snapFrames[id])
   }
 
   func learn(_ windows: [Raw], _ app: NSRunningApplication, showing: Set<Int>? = nil) {
@@ -51,7 +51,7 @@ extension Manager {
     func put(_ on: Bool, _ set: inout Set<Int>) { if on { set.insert(id) } else { set.remove(id) } }
     put(s.float, &userFloat)
     put(s.tile, &userTile)
-    put(s.refusedTile, &refusedTile)
+    refusedTile[id] = s.refusedTile
     (matchesTitleRule[id], frameBeforeSnap[id], snapFrames[id]) = (s.matchesTitleRule, s.frameBeforeSnap, s.snapFrames)
     for tree in trees.values where tree !== s.tree { tree.remove(id) }
     s.tree?.replace(old, with: id)

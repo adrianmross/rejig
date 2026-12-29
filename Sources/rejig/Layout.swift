@@ -126,7 +126,12 @@ extension Manager {
           fixedSizeFrames[id] = (r, now)
         }
       } else {
-        refusedTile.insert(id)
+        // One that won't grow never fits a tile.
+        let tooSmall = r.width > now.width + 10 || r.height > now.height + 10
+        refusedTile[id] =
+          tooSmall
+          ? CGSize(width: CGFloat.infinity, height: .infinity)
+          : CGSize(width: now.width > r.width + 10 ? now.width : 0, height: now.height > r.height + 10 ? now.height : 0)
       }
       schedule()
     }

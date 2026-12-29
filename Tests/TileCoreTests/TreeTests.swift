@@ -21,6 +21,16 @@ final class TreeTests: XCTestCase {
     XCTAssertEqual(r[2], CGRect(x: 502.5, y: 7, width: 492.5, height: 588))
   }
 
+  func testRoomIsTheTileAWindowWouldGet() {
+    let t = tree(1, 2)
+    let shape = t.shape { $0 }
+    let room = t.room(for: 3, in: area, gaps: Gaps())
+    XCTAssertEqual(t.shape { $0 }, shape)
+    t.insert(3)
+    XCTAssertEqual(t.layout(in: area, gaps: Gaps())[3]?.size, room)
+    XCTAssertEqual(tree().room(for: 1, in: area, gaps: Gaps()).width, 990)
+  }
+
   func testAWindowAloneIsKeptToItsWidth() {
     var g = Gaps()
     g.solo = 600

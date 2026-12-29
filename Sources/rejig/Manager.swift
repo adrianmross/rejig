@@ -92,7 +92,7 @@ final class Manager {
 
   var userFloat = Set<Int>()
   var userTile = Set<Int>()
-  var refusedTile = Set<Int>()
+  var refusedTile: [Int: CGSize] = [:]  // to the size a tile must have to take the window back
   var floatRuleCache: [String: Bool] = [:]
   var matchesTitleRule: [Int: Bool] = [:]
 
@@ -222,7 +222,7 @@ final class Manager {
     if !changedOnly || old.modes != config.modes || old.searches != config.searches { bind() }
     if !changedOnly || layout(old) != layout(config) {
       needsFullRefresh = true
-      refusedTile = []
+      refusedTile = [:]
       fixedSizeFrames = [:]
       schedule()
     } else {
@@ -260,7 +260,7 @@ final class Manager {
       spaces.describe(),
       "reconciles: \(stats.count), last \(String(format: "%.1f", stats.lastMs)) ms, slowest \(String(format: "%.1f", stats.maxMs)) ms",
       "apps too slow to answer: \(unresponsive.compactMap { NSRunningApplication(processIdentifier: $0)?.localizedName }.sorted())",
-      "windows known: \(wins.count), floated for refusing their tile: \(refusedTile.compactMap { names[$0] }), apps observed: \(observers.count), Spaces with a tree: \(trees.count)",
+      "windows known: \(wins.count), floated for refusing their tile: \(refusedTile.keys.compactMap { names[$0] }), apps observed: \(observers.count), Spaces with a tree: \(trees.count)",
     ]
     out.append(
       "slowest apps to answer: "

@@ -49,7 +49,7 @@ comments is copied to `config.bak.json` first.
 
 `fixedSize` decides what happens to a window that won't take the size of its
 tile, like System Settings with its fixed width: `"float"` (default) takes it out
-of the layout, `"tile"` keeps it in at whatever size it does take. With
+of the layout until there is room for it again, `"tile"` keeps it in at whatever size it does take. With
 `menuBarShown` off Rejig keeps out of the menu bar, and opening the app again
 (or `rejig menu`) brings its menu up. `menuBar` is
 `"all"` (every display's workspace), `"focused"` (one number) or `"icon"`;
