@@ -27,10 +27,13 @@ struct AboutView: View {
       if !releases.isEmpty {
         Section("What's New") {
           ForEach(releases) { release in
-            DisclosureGroup(isExpanded: isOpen(release.version)) {
+            let expanded = isOpen(release.version)
+            DisclosureGroup(isExpanded: expanded) {
               notes(release)
             } label: {
               LabeledContent(release.version) { Text(release.date?.formatted(day) ?? "") }
+                .contentShape(Rectangle())
+                .onTapGesture { withAnimation { expanded.wrappedValue.toggle() } }
             }
           }
         }
