@@ -34,6 +34,7 @@ extension Manager {
         self.missionControlOpen = open
         if open {
           self.mode = "main"
+          self.targetTitle = nil  // it may have changed
         } else if !self.rearranging {
           // Desktops may have come or gone by mouse.
           self.spaces.spaceChanged()
