@@ -163,7 +163,7 @@ extension Manager {
     }
   }
 
-  private func noDesktop(_ n: Int) -> String { "no desktop \(n): this Mac has \(spaces.desktops). `workspace new` adds one" }
+  func noDesktop(_ n: Int) -> String { "no desktop \(n): this Mac has \(spaces.desktops). `workspace new` adds one" }
 
   private func shortcutOff(_ n: Int) -> String {
     "the Switch to Desktop \(n) shortcut is off: it is in System Settings, Keyboard Shortcuts, Mission Control"

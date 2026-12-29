@@ -15,7 +15,8 @@ final class Manager {
   let borders = Borders()
   let footprint = Footprint()
   let missionControl = MissionControl()
-  let desktopHints = DesktopHints()
+  let keyHints = KeyHints()
+  let namePrompt = NamePrompt()
 
   var config = Config()
   var problems: [String] = []
@@ -31,6 +32,13 @@ final class Manager {
   }
   var recording = false
   var missionControlOpen = false
+  var rearranging = false  // a command is moving desktops or windows between them
+  var desktopChanges: [DesktopChange] = []
+  // For the hints in Mission Control.
+  var followingPointer: Timer?
+  var lastPointer = CGPoint.zero
+  var pointerRested = 0
+  var targetTitle: (id: Int, title: String)?
   // While the screen is locked, Accessibility lists windows but not their frames, so nothing can be laid out.
   var locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
 
@@ -224,7 +232,7 @@ final class Manager {
       "\(c.gaps) \(c.displayGaps.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value.sorted { $0.key < $1.key })" }) \(c.float) \(c.floatTitles) \(c.tile) \(c.fixedSize) \(c.newWindows) \(c.drag) \(c.unmanagedDisplays) \(c.stageStrip)"
     }
     if config.modes[mode] == nil { mode = "main" }
-    if !changedOnly || old.modes != config.modes || old.searches != config.searches || old.missionControlKeys != config.missionControlKeys { bind() }
+    if !changedOnly || old.modes != config.modes || old.searches != config.searches || old.missionControlKeys != config.missionControlKeys || old.keyHints != config.keyHints { bind() }
     if !changedOnly || layout(old) != layout(config) {
       needsFullRefresh = true
       refusedTile = []

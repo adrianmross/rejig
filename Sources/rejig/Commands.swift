@@ -80,7 +80,7 @@ extension Manager {
       if id == nil { return reply(false, "no Rex window showing session \(session) that Rejig has seen") }
     } else if !Manager.windowless.contains(name) {
       // Switching desktop shouldn't wait on the front app.
-      id = focusedID() ?? frontmostKnown()
+      id = missionControlOpen ? missionControlTarget?.id : focusedID() ?? frontmostKnown()
     }
     if id == nil, Manager.needsWindow.contains(name) { return reply(false, "no window to act on") }
     let tree = id.flatMap { id in active.first { $0.tree.enabled && $0.tree.contains(id) }?.tree }
@@ -117,13 +117,18 @@ extension Manager {
     case "layout" where call.words.contains("floating") || call.words.contains("tiling"): return setFloating(call)
     case "snap": return snapWindow(call)
     case "minimize": return minimizeWindow(call)
+    case "balance", "flatten-workspace-tree": return evenOut(call)
     case "move-to-display": return moveToDisplay(call)
     case "split": return splitWindow(call)
 
     case "workspace" where call.words[1] == "new": return addDesktop(call)
     case "workspace" where call.words[1] == "remove": return removeDesktop(call)
+    case "workspace" where call.words[1] == "remove-empty": return removeEmptyDesktops(call)
+    case "workspace" where call.words[1] == "undo": return undoDesktops(call)
+    case "workspace" where call.words[1] == "name": return nameDesktop(call)
+    case "move-node-to-workspace" where call.last == "new": return moveToNewDesktop(call)
     case "workspace", "workspace-back-and-forth": return goToWorkspace(call)
-    case "move-node-to-workspace": return sendToWorkspace(call)
+    case "move-node-to-workspace": return missionControlOpen ? sendInside(call) : sendToWorkspace(call)
     case "move-workspace-to-monitor": return moveWorkspaceToDisplay(call)
     case "reveal": return revealWindow(call)
     case "fetch": return fetchWindow(call)
@@ -170,7 +175,7 @@ extension Manager {
   private func setMode(_ call: Call) -> Outcome {
     // A mode without keys would have no way out.
     if call.last == Config.missionControl {
-      missionControl.open()  // its keys follow by themselves
+      Task { @MainActor in missionControl.open() }  // its keys follow by themselves
       return .done()
     }
     guard call.words.count > 1, call.last == "main" || config.modes[call.last] != nil else {
@@ -222,6 +227,7 @@ extension Manager {
       held: Set(table.filter { !$0.value.isEmpty && $0.value.allSatisfy { $0.hasPrefix("resize") } }.keys))
     problems.removeAll { $0.hasPrefix("could not register") }
     if !refused.isEmpty { problems.append("could not register: \(refused.joined(separator: ", "))") }
+    showKeyHints()
     onChange()
   }
 

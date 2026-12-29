@@ -3,7 +3,7 @@ import TileCore
 
 extension Manager {
   func reconcile() {
-    guard started, !paused, !locked, AXIsProcessTrusted() else { return }
+    guard started, !paused, !locked, !rearranging, AXIsProcessTrusted() else { return }
     // Moving a window mid-drag would pull it out of the user's hand.
     if NSEvent.pressedMouseButtons != 0 {
       reconcileDeferred = true

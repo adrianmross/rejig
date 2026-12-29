@@ -121,7 +121,7 @@ extension Manager {
     let all = spaces.ranges.flatMap { screen, range in
       range.map { n -> [String: Any] in
         let showing = spaces.shown[screen] == n
-        return ["number": n, "display": screen.localizedName, "visible": showing, "focused": showing && screen == focused]
+        return ["number": n, "display": screen.localizedName, "visible": showing, "focused": showing && screen == focused, "name": spaces.name(of: n).map { $0 as Any } ?? NSNull()]
       }
     }
     return .done(json(all.sorted { ($0["number"] as! Int) < ($1["number"] as! Int) }))

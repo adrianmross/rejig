@@ -62,6 +62,8 @@ struct Config: Decodable {
   var rex = true
   /// Keys to add, remove and go to desktops while Mission Control is open.
   var missionControlKeys = true
+  /// Show the keys of service mode, and of Mission Control, at the bottom of the screen.
+  var keyHints = true
   private static let sides: [(name: String, side: WritableKeyPath<Gaps, CGFloat>)] = [
     ("inner", \.inner), ("top", \.top), ("left", \.left), ("bottom", \.bottom), ("right", \.right), ("accordion", \.accordion),
     ("solo", \.solo),
@@ -157,10 +159,15 @@ struct Config: Decodable {
   static let missionControl = "mission-control"
 
   private static let missionControlMode: [String: [String]] = {
-    var keys = ["n": ["workspace new"], "x": ["workspace remove"]]
+    var keys = [
+      "n": ["workspace new"], "m": ["move-node-to-workspace new"], "x": ["workspace remove"], "u": ["workspace undo"],
+      "r": ["workspace name"], "e": ["workspace remove-empty"],
+      "b": ["balance"], "backspace": ["flatten-workspace-tree"], "f": ["layout floating tiling"],
+    ]
     for n in 1...9 {
       keys["\(n)"] = ["workspace \(n)"]
       keys["shift-\(n)"] = ["workspace remove \(n)"]
+      keys["alt-\(n)"] = ["move-node-to-workspace \(n)"]
     }
     return keys
   }()
@@ -183,6 +190,8 @@ struct Config: Decodable {
       "alt-ctrl-t": ["tiling toggle"],
       "ctrl-alt-p": ["search"],
       "ctrl-alt-n": ["attend"],
+      "ctrl-alt-b": ["balance"],
+      "ctrl-alt-shift-backspace": ["flatten-workspace-tree"],
       "\(mod)-leftSquareBracket": ["workspace prev"],
       "\(mod)-rightSquareBracket": ["workspace next"],
       "\(mod)-d": ["split right"],
@@ -207,6 +216,7 @@ struct Config: Decodable {
       "r": ["flatten-workspace-tree", "mode main"],
       "f": ["layout floating tiling", "mode main"],
       "b": ["balance", "mode main"],
+      "n": ["move-node-to-workspace new", "mode main"],
       "backspace": ["close-all-windows-but-current", "mode main"],
     ]
     // Option-arrows are for text editing, so the arrow preset adds Control.
@@ -229,7 +239,7 @@ struct Config: Decodable {
   init() {}
 
   private enum Key: String, CodingKey, CaseIterable { case gaps, displayGaps, float, floatTitles, tile, workspaces, switching, startup, border, modes, fixedSize, showWorkspaces, keys, newWindows, highlight
-    case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates, missionControlKeys
+    case style, menuBarShown, menuBar, menuBarIcon, menuBarTiled, launcher, searchPanel, spotlight, rex, presets, drag, animate, pace, unmanagedDisplays, edgeSnap, cycle, restoreOnDrag, cursorFollows, haptics, stageStrip, updates, missionControlKeys, keyHints
   }
 
   /// Accepts any key, to detect unknown ones.
@@ -303,6 +313,7 @@ struct Config: Decodable {
     take(.searchPanel, &searchPanel)
     take(.rex, &rex)
     take(.missionControlKeys, &missionControlKeys)
+    take(.keyHints, &keyHints)
     take(.presets, &presets)
     take(.float, &float)
     take(.floatTitles, &floatTitles)

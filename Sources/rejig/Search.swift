@@ -239,7 +239,7 @@ final class SearchPanel {
     func item(_ id: String, _ app: String, _ title: String, _ pid: pid_t, _ number: CGWindowID?, _ n: Int?, _ act: @escaping () -> Void) -> SearchItem {
       SearchItem(
         id: id, title: title.isEmpty ? app : title,
-        detail: [title.isEmpty ? "" : app, n.map { "Workspace \($0)" } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
+        detail: [title.isEmpty ? "" : app, n.map(manager.spaces.label) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "),
         icon: NSRunningApplication(processIdentifier: pid)?.icon, words: "\(app) \(title)",
         command: number.map { "reveal --window-id \($0)" }, app: pid, act: act)
     }
@@ -271,7 +271,8 @@ final class SearchPanel {
       if words.count == 2, ["workspace", "move-node-to-workspace"].contains(words[0]), let n = Int(words[1]),
         desktops > 0, n > desktops
       { return nil }
-      let name = title([command])
+      var name = title([command])
+      if words.count == 2, words[0] == "workspace", let n = Int(words[1]) { name = manager.spaces.label(n) }
       let key = config.key("main", [command])
       return SearchItem(
         id: command, title: name, detail: words[0] == "snap" ? "Snap" : "", icon: placeIcon([command]), keys: keys(key),

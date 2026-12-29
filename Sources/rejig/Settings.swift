@@ -445,10 +445,16 @@ private struct SettingsView: View {
     Section("Service mode \(serviceGlyph), after \(glyphs(config.key("main", ["mode service"])))") {
       ForEach(config.commands("service"), id: \.self) { row("service", $0) }
     }
+    Section {
+      Toggle(isOn: setting("keyHints", config.keyHints)) {
+        Text("Show the keys on the screen")
+        Text("In service mode and in Mission Control.")
+      }
+    }
     Section("In Mission Control") {
       Toggle(isOn: setting("missionControlKeys", config.missionControlKeys)) {
         Text("Use these keys while Mission Control is open")
-        Text("However you open it. A removed desktop's windows go to another one.")
+        Text("However you open it. A removed desktop's windows go to the one beside it.")
       }
       ForEach(config.commands(Config.missionControl), id: \.self) { row(Config.missionControl, $0) }
         .disabled(!config.missionControlKeys)

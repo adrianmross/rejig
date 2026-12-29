@@ -9,13 +9,13 @@ enum Grammar {
   struct Refusal: Error, Equatable { let why: String }
 
   private static let valued: Set = ["--window-id", "--rex-session", "--frame", "--workspace", "--by", "--owner-pid"]
-  private static let bare: Set = ["--stay", "--agent-screen", "--tile", "--wrap-around", "--toggle"]
+  private static let bare: Set = ["--stay", "--agent-screen", "--tile", "--wrap-around", "--toggle", "--clear"]
   /// Accepted by every command, even those that don't use a window.
   private static let which: Set = ["--window-id", "--rex-session"]
   private static let own: [String: Set<String>] = [
     "move": ["--frame"], "move-node-to-workspace": ["--stay"], "fetch": ["--workspace"], "notify": ["--by"],
     "hold": ["--by", "--agent-screen", "--workspace", "--owner-pid"], "ignore": ["--by", "--agent-screen", "--workspace", "--owner-pid"],
-    "practice": ["--agent-screen", "--tile"], "move-workspace-to-monitor": ["--wrap-around"], "open": ["--toggle"],
+    "practice": ["--agent-screen", "--tile"], "move-workspace-to-monitor": ["--wrap-around"], "open": ["--toggle"], "workspace": ["--clear"],
   ]
 
   /// Splits a command into words and flags. Accepts `--by reel` and `--by=reel`.
@@ -99,14 +99,16 @@ enum Grammar {
     case "snap":
       guard rest.count == 1 else { throw usage("<place>, such as left-half") }
       guard isPlace(last) else { throw Refusal(why: "no such place: \(last)") }
+    case "workspace" where rest.first == "name": break  // [n] [text], and text is anything
+    case "workspace" where flags["--clear"] != nil: throw usage("name [n] --clear")
     case "workspace":
       let numbered = Int(last).map { $0 > 0 } == true
       switch rest.count {
-      case 1 where numbered || (steps + ["new", "remove"]).contains(last): break
+      case 1 where numbered || (steps + ["new", "remove", "remove-empty", "undo"]).contains(last): break
       case 2 where numbered && rest[0] == "remove": break
-      default: throw usage("<n>|next|prev|new|remove [n]")
+      default: throw usage("<n>|next|prev|new|remove [n]|remove-empty|undo|name [n] [text]")
       }
-    case "move-node-to-workspace": guard rest.count == 1, Int(last).map({ $0 > 0 }) == true else { throw usage("<n> [--stay]") }
+    case "move-node-to-workspace": guard rest.count == 1, last == "new" || Int(last).map({ $0 > 0 }) == true else { throw usage("<n>|new [--stay]") }
     case "attend": guard rest.isEmpty || rest.count == 1 && Int(last) != nil else { throw usage("[n]") }
     case "mode", "tip", "settings", "welcome": guard rest.count < 2 else { throw usage("[name]") }
     case "resize":
