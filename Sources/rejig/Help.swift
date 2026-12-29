@@ -27,7 +27,7 @@ let commands: [(usage: String, does: String)] = [
   ("workspace name [n] [text | --clear]", "name desktop n, or the one showing; without text, asks for it"),
   ("move-node-to-workspace new [--stay]", "add a desktop and send the window there"),
   ("workspace-back-and-forth", "switch to the desktop you were on before"),
-  ("move-node-to-workspace <n> [--stay]", "send the window to a desktop; --stay puts your desktop, focus and pointer back"),
+  ("move-node-to-workspace <n> [--stay]", "send the window to a desktop; --stay puts your desktop, focus and pointer back; in Mission Control it always stays"),
   ("fetch [--workspace <n>]", "bring a window from a hidden desktop to this one"),
   ("hold [--by <name>] [--agent-screen | --workspace <n>] [--owner-pid <pid>]", "an agent takes the window: never tiled, resized or focused until released, or until that process exits; --agent-screen also moves it to the display with no monitor"),
   ("agent-screen [show|tile|off]", "make the agent screen and print where it is as JSON; show opens a live view of it; tile lays its windows out too; off removes it"),

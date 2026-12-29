@@ -167,6 +167,7 @@ struct Config: Decodable {
     for n in 1...9 {
       keys["\(n)"] = ["workspace \(n)"]
       keys["shift-\(n)"] = ["workspace remove \(n)"]
+      keys["alt-\(n)"] = ["move-node-to-workspace \(n)"]
     }
     return keys
   }()

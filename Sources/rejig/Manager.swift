@@ -34,6 +34,11 @@ final class Manager {
   var missionControlOpen = false
   var rearranging = false  // a command is moving desktops or windows between them
   var desktopChanges: [DesktopChange] = []
+  // For the hints in Mission Control.
+  var followingPointer: Timer?
+  var lastPointer = CGPoint.zero
+  var pointerRested = 0
+  var targetTitle: (id: Int, title: String)?
   // While the screen is locked, Accessibility lists windows but not their frames, so nothing can be laid out.
   var locked = (CGSessionCopyCurrentDictionary() as? [String: Any])?["CGSSessionScreenIsLocked"] as? Bool == true
 

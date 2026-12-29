@@ -8,44 +8,69 @@ final class KeyHints {
   }
 
   struct Group: Equatable {
-    enum Place { case underDesktops, bottom }
+    enum Place { case underDesktops, onWindow, bottom }
     var title: String?
     let items: [Item]
     var place = Place.bottom
   }
 
-  private var panels: [(panel: NSPanel, place: Group.Place, screen: NSScreen)] = []
+  struct Window: Equatable {
+    let title: String
+    let tiled: Bool
+  }
+
+  private var panels: [(panel: NSPanel, group: Group, screen: NSScreen)] = []
   private var drawn: (groups: [Group], screens: [CGRect]) = ([], [])
-  private var following: Timer?
+  private var window: CGRect?
 
   // MARK: what to say
 
-  /// The keys in Mission Control, or those of `main` for what has none. `app` has the window they act on, and `undo`
-  /// says what can be undone. The nine number keys share an item.
-  static func missionControl(_ table: [String: [String]], main: [String: [String]] = [:], app: String? = nil, undo: String? = nil, hasEmpty: Bool = false) -> [Group] {
-    func key(_ command: String) -> String? {
+  /// The keys in Mission Control, or those of `main` for what has none. `undo` says what can be undone.
+  static func missionControl(
+    _ table: [String: [String]], main: [String: [String]] = [:], window: Window? = nil, undo: String? = nil, hasEmpty: Bool = false
+  ) -> [Group] {
+    let keys = Bound(table: table, main: main)
+    return [
+      Group(title: "Desktops", items: keys.items([(keys["workspace new"], "New"), (keys.digits("workspace"), "Go to"), (keys["workspace name"], "Name")]), place: .underDesktops),
+      Group(items: undo.map { keys.items([(keys["workspace undo"], $0)]) } ?? [], place: .underDesktops),
+      Group(
+        title: "Remove",
+        items: keys.items([
+          (keys["workspace remove"], "This one"), (keys.digits("workspace remove"), "Another"), (hasEmpty ? keys["workspace remove-empty"] : nil, "All empty"),
+        ]), place: .underDesktops),
+      Group(title: "Layout", items: keys.items([(keys["balance"], "Even sizes"), (keys["flatten-workspace-tree"], "Reset")])),
+      window.map { Self.window(table, main: main, $0) } ?? Group(items: []),
+    ].filter { !$0.items.isEmpty }
+  }
+
+  /// The keys for the window that commands act on.
+  static func window(_ table: [String: [String]], main: [String: [String]] = [:], _ window: Window) -> Group {
+    let keys = Bound(table: table, main: main)
+    return Group(
+      title: window.title,
+      items: keys.items([
+        (keys["layout floating tiling"], window.tiled ? "Float" : "Tile"), (keys.digits("move-node-to-workspace"), "Send to desktop"),
+        (keys["move-node-to-workspace new"], "Send to a new desktop"),
+      ]), place: .onWindow)
+  }
+
+  /// "Safari · Start page", the window's title shortened.
+  static func name(_ app: String, _ window: String) -> String {
+    window.isEmpty || window == app ? app : "\(app) · " + (window.count > 30 ? window.prefix(29).trimmingCharacters(in: .whitespaces) + "…" : window)
+  }
+
+  private struct Bound {
+    let table: [String: [String]], main: [String: [String]]
+    subscript(_ command: String) -> String? {
       func bound(_ keys: [String: [String]]) -> String? { keys.filter { $0.value == [command] }.keys.min() }
       return (bound(table) ?? bound(main)).map { glyphs($0) }
     }
+    /// The nine number keys share an item.
     func digits(_ command: String) -> String? {
-      guard let first = key("\(command) 1"), let last = key("\(command) 9"), first.hasSuffix("1"), last.hasSuffix("9") else { return nil }
+      guard let first = self["\(command) 1"], let last = self["\(command) 9"], first.hasSuffix("1"), last.hasSuffix("9") else { return nil }
       return "\(first)–\u{2060}9"  // word joiner: the line must not break here
     }
     func items(_ all: [(String?, String)]) -> [Item] { all.compactMap { keys, does in keys.map { Item(keys: $0, does: does) } } }
-    return [
-      Group(
-        title: "Desktops",
-        items: items([(key("workspace new"), "New"), (digits("workspace"), "Go to"), (key("workspace name"), "Name"), (undo == nil ? nil : key("workspace undo"), undo ?? "")]), place: .underDesktops),
-      Group(
-        title: "Remove",
-        items: items([
-          (key("workspace remove"), "This one"), (digits("workspace remove"), "Another"), (hasEmpty ? key("workspace remove-empty") : nil, "All empty"),
-        ]), place: .underDesktops),
-      Group(title: "Layout", items: items([(key("balance"), "Even sizes"), (key("flatten-workspace-tree"), "Reset")])),
-      Group(
-        title: app,
-        items: app == nil ? [] : items([(key("layout floating tiling"), "Float or tile"), (key("move-node-to-workspace new"), "To a new desktop")])),
-    ].filter { !$0.items.isEmpty }
   }
 
   /// The keys of service mode, or of one the user made. The four directions share an item.
@@ -74,46 +99,75 @@ final class KeyHints {
 
   // MARK: showing it
 
-  func show(_ groups: [Group]) {
+  /// `window` is where the one is drawn that the `onWindow` group is about, in Accessibility's coordinates.
+  func show(_ groups: [Group], window: CGRect? = nil) {
     let screens = groups.isEmpty ? [] : NSScreen.screens.filter { $0.localizedName != AgentScreen.name }
     let frames = screens.map(\.visibleFrame)
-    guard groups != drawn.groups || frames != drawn.screens else { return }
+    self.window = window.map { CGRect(x: $0.minX, y: NSScreen.top - $0.maxY, width: $0.width, height: $0.height) }
+    guard groups != drawn.groups || frames != drawn.screens else { return place(gliding: true) }
+    var old = frames == drawn.screens ? panels : []
+    if old.isEmpty { panels.forEach { $0.panel.orderOut(nil) } }
     drawn = (groups, frames)
-    panels.forEach { $0.panel.orderOut(nil) }
-    panels = screens.flatMap { screen in groups.map { (panel($0, on: screen), $0.place, screen) } }
-    place(gliding: false)
-    panels.forEach { $0.panel.orderFrontRegardless() }
-    following?.invalidate()
-    // The bar grows when the pointer is on it, and nothing says so.
-    following = groups.contains { $0.place == .underDesktops } ? Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [unowned self] _ in self.place(gliding: true) } : nil
+    var new: [NSPanel] = []
+    panels = screens.flatMap { screen in
+      groups.map { group in
+        if let i = old.firstIndex(where: { $0.group == group && $0.screen == screen }) { return old.remove(at: i) }
+        let p = panel(group, on: screen)
+        new.append(p)
+        return (p, group, screen)
+      }
+    }
+    old.forEach { $0.panel.orderOut(nil) }
+    place(gliding: true, new: new)
+    new.forEach { $0.orderFrontRegardless() }
   }
 
-  private func place(gliding: Bool) {
+  /// Changes only the `onWindow` group.
+  func update(window group: Group?, at window: CGRect?) {
+    guard !drawn.groups.isEmpty else { return }
+    show(drawn.groups.filter { $0.place != .onWindow } + [group].compactMap { $0 }.filter { !$0.items.isEmpty }, window: window)
+  }
+
+  private func place(gliding: Bool, new: [NSPanel] = []) {
     for screen in Set(panels.map(\.screen)) {
       let mine = panels.filter { $0.screen == screen }
       let v = screen.visibleFrame
-      func sideBySide(_ place: Group.Place, _ y: (NSPanel) -> CGFloat) {
-        let row = mine.filter { $0.place == place }.map(\.panel)
+      func put(_ p: NSPanel, _ origin: CGPoint) { move(p, to: origin, gliding && !new.contains(p)) }
+      /// Returns how much height it took.
+      func sideBySide(_ place: Group.Place, _ y: (NSPanel) -> CGFloat) -> CGFloat {
+        let row = mine.filter { $0.group.place == place }.map(\.panel)
         if row.reduce(0, { $0 + $1.frame.width + 12 }) > v.width - 28 {
           // Too wide for one row, so they stack away from the edge.
           var step: CGFloat = 0
           for p in row {
-            move(p, to: CGPoint(x: v.midX - p.frame.width / 2, y: y(p) + step), gliding)
-            step += (p.frame.height + 8) * (place == .bottom ? 1 : -1)
+            put(p, CGPoint(x: v.midX - p.frame.width / 2, y: y(p) + step * (place == .bottom ? 1 : -1)))
+            step += p.frame.height + 8
           }
-          return
+          return step
         }
         var x = v.midX - (row.reduce(0) { $0 + $1.frame.width } + CGFloat(max(row.count - 1, 0)) * 12) / 2
         for p in row {
-          move(p, to: CGPoint(x: x, y: y(p)), gliding)
+          put(p, CGPoint(x: x, y: y(p)))
           x += p.frame.width + 12
         }
+        return row.map { $0.frame.height + 8 }.max() ?? 0
       }
       let floor = (manager.missionControlOpen ? max(v.minY, screen.frame.minY + Self.dockHeight()) : v.minY) + 14
-      sideBySide(.bottom) { _ in floor }
-      guard mine.contains(where: { $0.place == .underDesktops }) else { continue }
+      let low = floor + sideBySide(.bottom) { _ in floor }
+      guard mine.contains(where: { $0.group.place != .bottom }) else { continue }
       let bar = screen.displayID.flatMap { id in MainActor.assumeIsolated { manager.missionControl.barBottom(on: id) } }.map { $0 - screen.axFrame.minY } ?? 72
-      sideBySide(.underDesktops) { screen.frame.maxY - bar - 12 - $0.frame.height }
+      let ceiling = screen.frame.maxY - bar - 12
+      let high = ceiling - sideBySide(.underDesktops) { ceiling - $0.frame.height }
+      for p in mine.filter({ $0.group.place == .onWindow }).map(\.panel) {
+        guard let window, screen.frame.contains(window.centre) else {
+          p.alphaValue = 0
+          continue
+        }
+        p.alphaValue = 1
+        // On its lower edge, clear of the other panels.
+        let x = min(max(window.midX - p.frame.width / 2, v.minX + 14), v.maxX - 14 - p.frame.width)
+        put(p, CGPoint(x: x, y: max(min(window.minY + 10, high - p.frame.height), low)))
+      }
     }
   }
 

@@ -80,7 +80,7 @@ extension Manager {
       if id == nil { return reply(false, "no Rex window showing session \(session) that Rejig has seen") }
     } else if !Manager.windowless.contains(name) {
       // Switching desktop shouldn't wait on the front app.
-      id = (missionControlOpen ? lastShowing : nil) ?? focusedID() ?? frontmostKnown()
+      id = missionControlOpen ? missionControlTarget?.id : focusedID() ?? frontmostKnown()
     }
     if id == nil, Manager.needsWindow.contains(name) { return reply(false, "no window to act on") }
     let tree = id.flatMap { id in active.first { $0.tree.enabled && $0.tree.contains(id) }?.tree }
@@ -128,7 +128,7 @@ extension Manager {
     case "workspace" where call.words[1] == "name": return nameDesktop(call)
     case "move-node-to-workspace" where call.last == "new": return moveToNewDesktop(call)
     case "workspace", "workspace-back-and-forth": return goToWorkspace(call)
-    case "move-node-to-workspace": return sendToWorkspace(call)
+    case "move-node-to-workspace": return missionControlOpen ? sendInside(call) : sendToWorkspace(call)
     case "move-workspace-to-monitor": return moveWorkspaceToDisplay(call)
     case "reveal": return revealWindow(call)
     case "fetch": return fetchWindow(call)

@@ -228,9 +228,17 @@ public final class MissionControl {
   /// A desktop's thumbnail is drawn around the top left corner of the frame it reports (macOS 27.2).
   private func drawn(_ thumbnail: AXUIElement) -> CGPoint { thumbnail.frame.origin }
 
-  private func thumbnails(_ desktop: Desktop) -> [AXUIElement] {
+  private func thumbnails(_ desktop: Desktop) -> [AXUIElement] { thumbnails(on: desktop.display, space: desktop.space) }
+
+  private func thumbnails(on id: CGDirectDisplayID, space: Int) -> [AXUIElement] {
     // Windows of every desktop are listed, as "<bundle id>.space.<space id>", the front one last.
-    display(desktop.display)?.children.filter { $0.identifier.hasSuffix(".space.\(desktop.space)") } ?? []
+    display(id)?.children.filter { $0.identifier.hasSuffix(".space.\(space)") } ?? []
+  }
+
+  /// The windows of the desktop showing on a display, and where they are drawn, in Accessibility's coordinates. The
+  /// front one is last.
+  public func windows(on display: CGDirectDisplayID, space: Int) -> [(id: CGWindowID, frame: CGRect)] {
+    thumbnails(on: display, space: space).compactMap { t in t.window.map { ($0, t.frame) } }
   }
 
   // MARK: its elements

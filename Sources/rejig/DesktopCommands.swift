@@ -6,7 +6,7 @@ import TileCore
 enum DesktopChange {
   case removed([RemovedDesktop])  // in the order they went
   case added(Int)  // by Space id, like these
-  case moved(CGWindowID, from: Int, to: Int)  // to a desktop added for it
+  case moved(CGWindowID, from: Int, to: Int, added: Bool)  // `added` if the desktop was made for it
 
   var undoing: String {
     switch self {
@@ -49,18 +49,58 @@ extension Manager {
 
   func showKeyHints() {
     guard config.keyHints, !paused else { return keyHints.show([]) }
-    if desktopKeysActive {
-      let app = lastShowing.flatMap { wins[$0]?.pid }.flatMap { NSRunningApplication(processIdentifier: $0) }?.localizedName
-      keyHints.show(
-        KeyHints.missionControl(
-          config.modes[Config.missionControl] ?? [:], main: config.modes["main"] ?? [:], app: app, undo: lastUndoable()?.undoing, hasEmpty: !emptyDesktops().isEmpty))
-    } else {
-      keyHints.show(mode == "main" ? [] : [.init(items: KeyHints.mode(config.modes[mode] ?? [:]))])
+    guard desktopKeysActive else { return keyHints.show(mode == "main" ? [] : [.init(items: KeyHints.mode(config.modes[mode] ?? [:]))]) }
+    // Halfway through a change the one before can look as if it couldn't be undone.
+    let undo = rearranging ? desktopChanges.last : lastUndoable()
+    let target = rearranging ? nil : missionControlTarget
+    keyHints.show(
+      KeyHints.missionControl(
+        config.modes[Config.missionControl] ?? [:], main: config.modes["main"] ?? [:], window: target.map(describeTarget), undo: undo?.undoing,
+        hasEmpty: !emptyDesktops().isEmpty), window: target?.frame)
+    if followingPointer == nil {
+      let timer = Timer(timeInterval: 0.1, repeats: true) { [unowned self] _ in self.followPointer() }
+      RunLoop.main.add(timer, forMode: .common)
+      followingPointer = timer
     }
   }
 
-  /// In Mission Control no window has focus, so commands take the one used last.
-  var lastShowing: Int? { recent.first { id in numbers[id].flatMap(spaces.desktop).map(spaces.shown.values.contains) ?? false } }
+  /// Nothing says when the pointer reaches another window, or when Mission Control moves things.
+  private func followPointer() {
+    guard desktopKeysActive, config.keyHints else {
+      followingPointer?.invalidate()
+      followingPointer = nil
+      return
+    }
+    let at = NSEvent.mouseLocation
+    pointerRested = at == lastPointer ? pointerRested + 1 : 0
+    lastPointer = at
+    // With the pointer at rest, twice a second is enough.
+    guard !rearranging, pointerRested < 5 || pointerRested % 5 == 0 else { return }
+    let target = missionControlTarget
+    keyHints.update(window: target.map { KeyHints.window(config.modes[Config.missionControl] ?? [:], main: config.modes["main"] ?? [:], describeTarget($0)) }, at: target?.frame)
+  }
+
+  typealias Target = (id: Int, frame: CGRect, alone: Bool)
+
+  /// The window that commands act on in Mission Control, where none has focus: the one under the pointer, or else the
+  /// one used last.
+  var missionControlTarget: Target? {
+    MainActor.assumeIsolated {
+      guard let screen = desktopScreen, let display = screen.displayID, let space = spaces.shown[screen].flatMap(spaces.space) else { return nil }
+      let ids = Dictionary(numbers.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a })
+      let windows = missionControl.windows(on: display, space: space).compactMap { w in ids[w.id].map { (id: $0, frame: w.frame) } }
+      let at = NSScreen.pointer
+      guard let one = windows.last(where: { $0.frame.contains(at) }) ?? recent.lazy.compactMap({ id in windows.first { $0.id == id } }).first else { return nil }
+      return (one.id, one.frame, windows.filter { wins[$0.id]?.pid == wins[one.id]?.pid }.count < 2)
+    }
+  }
+
+  private func describeTarget(_ target: Target) -> KeyHints.Window {
+    let app = names[target.id] ?? "Window", tiled = active.contains { $0.tree.enabled && $0.tree.contains(target.id) }
+    guard !target.alone, let w = wins[target.id], !unresponsive.contains(w.pid) else { return .init(title: app, tiled: tiled) }
+    if targetTitle?.id != target.id { targetTitle = (target.id, w.get(kAXTitleAttribute) ?? "") }
+    return .init(title: KeyHints.name(app, targetTitle?.title ?? ""), tiled: tiled)
+  }
 
   // MARK: commands
 
@@ -153,7 +193,7 @@ extension Manager {
         try await self.missionControl.remove(desktop)
         self.desktopChanges.removeLast()
       }
-    case .moved(let window, let from, let to):
+    case .moved(let window, let from, let to, let added):
       guard let n = spaces.number(of: to), let source = spaces.place(n), let target = spaces.number(of: from).flatMap(spaces.place) else {
         return .failed("nothing to undo")
       }
@@ -164,7 +204,7 @@ extension Manager {
           guard try await self.move([window], from: source, to: target).isEmpty else { throw Refused(why: "the window did not go back") }
           self.desktopChanges.removeLast()
           self.spaces.refresh()
-          let emptied = !self.fullDesktops().contains(n)
+          let emptied = added && !self.fullDesktops().contains(n)
           if emptied { try await self.missionControl.remove(source) }
           self.spaces.refresh()
           if let back = (emptied && here == to ? from : here).flatMap(self.spaces.number) { try await self.showInside(back) }
@@ -181,7 +221,7 @@ extension Manager {
       case .removed: return last
       case .added(let space):
         if let n = spaces.number(of: space), (row(of: n)?.count ?? 0) > 1, !fullDesktops().contains(n) { return last }
-      case .moved(let window, let from, let to):
+      case .moved(let window, let from, let to, _):
         if spaces.isOn(to, window), let a = spaces.number(of: from).flatMap(spaces.place), let b = spaces.number(of: to).flatMap(spaces.place),
           a.display == b.display
         { return last }
@@ -236,7 +276,7 @@ extension Manager {
           try? await self.missionControl.remove(target)
           throw Refused(why: "the window did not go to a new desktop")
         }
-        self.desktopChanges.append(.moved(window, from: source.space, to: new))
+        self.desktopChanges.append(.moved(window, from: source.space, to: new, added: true))
         if stay {
           if let here { try await self.showInside(here) }
         } else {
@@ -244,6 +284,25 @@ extension Manager {
         }
       }
       if !stay { self.activate(id) }
+    }
+  }
+
+  /// Drags the window's thumbnail, and stays in Mission Control on the same desktop.
+  func sendInside(_ call: Call) -> Outcome {
+    spaces.refresh()
+    guard let n = call.number, let id = call.id, let window = numbers[id] else { return .failed("no window to move") }
+    guard let target = spaces.place(n) else { return .failed(noDesktop(n)) }
+    guard let from = spaces.desktop(of: window), let source = spaces.place(from) else { return .failed("this window is not on one desktop") }
+    guard from != n else { return .failed("the window is on desktop \(n) already") }
+    guard source.display == target.display else { return .failed("desktop \(n) is on another display, where Mission Control can't send windows") }
+    return rearrange(call) {
+      try await self.missionControl.whileOpen(on: source.display) {
+        let here = self.shown(on: source.display)
+        try await self.showInside(from)
+        guard try await self.move([window], from: source, to: target).isEmpty else { throw Refused(why: "the window did not go to desktop \(n)") }
+        self.desktopChanges.append(.moved(window, from: source.space, to: target.space, added: false))
+        if let here { try await self.showInside(here) }
+      }
     }
   }
 
@@ -293,6 +352,7 @@ extension Manager {
   private func rearrange(_ call: Call, _ work: @escaping @MainActor () async throws -> Void) -> Outcome {
     guard !rearranging else { return .failed("desktops are still being rearranged") }
     rearranging = true
+    if missionControlOpen { showKeyHints() }
     let renumber = spaces.renumbering()
     Task { @MainActor in
       var failure: String?
