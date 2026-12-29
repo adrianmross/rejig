@@ -31,9 +31,13 @@ struct AboutView: View {
             DisclosureGroup(isExpanded: expanded) {
               notes(release)
             } label: {
-              LabeledContent(release.version) { Text(release.date?.formatted(day) ?? "") }
-                .contentShape(Rectangle())
-                .onTapGesture { withAnimation { expanded.wrappedValue.toggle() } }
+              HStack {
+                Text(release.version)
+                Spacer()
+                Text(release.date?.formatted(day) ?? "").foregroundStyle(.secondary)
+              }
+              .contentShape(Rectangle())
+              .onTapGesture { withAnimation { expanded.wrappedValue.toggle() } }
             }
           }
         }
