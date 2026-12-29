@@ -21,6 +21,7 @@ extension Manager {
     focusFollowsDrop = false
     restore(home)
     updateTrees(home)
+    if takeBackRefused() { schedule() }
     if adoptDrag {
       adoptDrag = false
       adoptManualChanges()
@@ -153,6 +154,20 @@ extension Manager {
     }
   }
 
+  /// Tiles windows again that floated because their tile was too small, once there is room.
+  private func takeBackRefused() -> Bool {
+    let fits = refusedTile.filter { id, needs in
+      guard let f = visibleFrames[id], let screen = NSScreen.holding(f), let tree = active.first(where: { $0.screen == screen })?.tree, tree.enabled
+      else { return false }
+      let room = tree.room(for: id, in: workArea(screen), gaps: gaps(screen))
+      return room.width >= needs.width && room.height >= needs.height
+    }
+    // One at a time, since each takes room from the next.
+    guard let id = fits.keys.min() else { return false }
+    refusedTile[id] = nil
+    return true
+  }
+
   private func announceNewWindows() {
     // Matching by frame fails while a window moves, so retry a few times.
     let unnumbered = wins.keys.contains { id in
@@ -169,7 +184,7 @@ extension Manager {
   /// An update can kill us without notice.
   private func saveFloating() {
     var floating = Dictionary(uniqueKeysWithValues: savedFloats.map { ("\($0.key)", $0.value) })
-    for id in userFloat.union(refusedTile) {
+    for id in userFloat.union(refusedTile.keys) {
       if let n = numbers[id], let pid = wins[id]?.pid, pid != getpid() { floating["\(n)"] = Int(pid) }
     }
     guard floating != savedFloating else { return }

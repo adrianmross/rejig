@@ -108,7 +108,7 @@ extension Manager {
     desktop[id] = nil
     frameBeforeSnap[id] = nil
     snapFrames[id] = nil
-    refusedTile.remove(id)
+    refusedTile[id] = nil
     fixedSizeFrames[id] = nil
     suspectedRefusals.remove(id)
     frameBeforeWrite[id] = nil
@@ -127,7 +127,7 @@ extension Manager {
     if userFloat.contains(id) { return false }
     if userTile.contains(id) { return true }
     if app.activationPolicy != .regular, app.processIdentifier != getpid() { return false }
-    if refusedTile.contains(id) || matchesTitleRule[id] == true { return false }
+    if refusedTile[id] != nil || matchesTitleRule[id] == true { return false }
     guard w.resizable else { return false }
     if config.tile.contains(app.bundleIdentifier ?? "") { return true }
     if named(app) { return false }

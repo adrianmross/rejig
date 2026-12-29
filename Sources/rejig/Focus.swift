@@ -24,7 +24,7 @@ extension Manager {
     // Picking an open window from the Dock or Command-Tab completes a split.
     if splitting, !pickingForSplit, let s = pendingSplit, id != s.beside, !s.tree.contains(id) {
       userFloat.remove(id)
-      refusedTile.remove(id)
+      refusedTile[id] = nil
       userTile.insert(id)
       schedule()
     }

@@ -214,6 +214,8 @@ extension Manager {
       let number = numbers[id] ?? windowNumbers().first { $0.value == id }?.key
       run("snap \(place)" + (number.map { " --window-id \($0)" } ?? ""))
     }
+    // Moved by hand, so it stays where it was put.
+    if let id = draggedID, refusedTile.removeValue(forKey: id) != nil { userFloat.insert(id) }
     snapTarget = nil
     draggedID = nil
     grabbedMidGlide = nil

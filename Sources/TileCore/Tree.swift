@@ -125,6 +125,15 @@ public final class Tree {
     return out
   }
 
+  /// The size `id` would get if it were inserted now.
+  public func room(for id: Int, in area: CGRect, gaps: Gaps) -> CGSize {
+    let trial = Tree(orientation: defaultOrientation)
+    trial.take(shape { $0 }, { $0 })
+    trial.focused = focused
+    trial.insert(id)
+    return trial.layout(in: area, gaps: gaps)[id]?.size ?? .zero
+  }
+
   /// Returns false at the edge of the workspace.
   public func move(_ id: Int, _ dir: Direction) -> Bool {
     guard let n = leaf(id) else { return false }
