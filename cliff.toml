@@ -1,0 +1,26 @@
+# `make changelog` drafts a release's section of CHANGELOG.md from the commits since the last tag.
+[changelog]
+header = ""
+body = """
+## {{ version | trim_start_matches(pat="v") }} ({{ timestamp | date(format="%Y-%m-%d") }})
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags }}
+
+{% for commit in commits -%}
+- {{ commit.message | upper_first }}.
+{% endfor %}{% endfor %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+filter_unconventional = true
+tag_pattern = "v[0-9].*"
+sort_commits = "oldest"
+# The numbers set the order and are dropped from the headings.
+commit_parsers = [
+  { message = "^feat", group = "<!-- 0 -->New" },
+  { message = "^fix", group = "<!-- 1 -->Fixed" },
+  { message = "^(perf|refactor)", group = "<!-- 2 -->Under the hood" },
+  { message = ".*", skip = true },
+]

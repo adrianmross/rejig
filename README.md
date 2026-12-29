@@ -99,6 +99,7 @@ undocumented event. [docs/public-api.md](docs/public-api.md) lists them all.
 
 ## More
 
+- [Changelog](CHANGELOG.md)
 - [Limitations](docs/limitations.md)
 - [Diagnostics, troubleshooting and removal](docs/diagnostics.md)
 - [Development](docs/development.md)
