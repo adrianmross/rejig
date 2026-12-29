@@ -103,7 +103,7 @@ extension Manager {
           // At the end of the row is good enough if this fails.
           try? await self.missionControl.reorder(desktop, to: old.index) {
             self.spaces.refresh()
-            return self.spaces.number(of: new).flatMap(self.spaces.place)?.index == old.index
+            return self.spaces.number(of: new).flatMap(self.spaces.place)?.index
           }
         }
         // `recall` lays the windows out when the desktop is shown.

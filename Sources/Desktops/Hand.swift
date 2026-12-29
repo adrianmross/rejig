@@ -9,7 +9,20 @@ final class Hand {
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
 
-  init() {
+  /// Gives the mouse back only once macOS has the button as released.
+  static func using<T>(_ work: @MainActor (Hand) async throws -> T) async throws -> T {
+    let hand = Hand()
+    do {
+      let out = try await work(hand)
+      await hand.finish()
+      return out
+    } catch {
+      await hand.finish()
+      throw error
+    }
+  }
+
+  private init() {
     home = CGEvent(source: nil)?.location ?? .zero
     at = home
     let mouse: [CGEventType] = [.mouseMoved, .leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .rightMouseUp, .scrollWheel]
@@ -45,6 +58,16 @@ final class Hand {
     guard pressed else { return }
     pressed = false
     post(.leftMouseUp)
+  }
+
+  /// A release can get lost, ours or one of the real mouse that was ignored, and macOS then has the button as held for good.
+  private func finish() async {
+    letGo()
+    for _ in 0..<20 {
+      try? await Task.sleep(nanoseconds: 30_000_000)
+      guard CGEventSource.buttonState(.hidSystemState, button: .left) else { return }
+      post(.leftMouseUp)
+    }
   }
 
   private func post(_ type: CGEventType) {

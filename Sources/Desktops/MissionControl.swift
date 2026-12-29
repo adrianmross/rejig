@@ -113,30 +113,41 @@ public final class MissionControl {
 
   // MARK: dragging
 
-  /// Drags a desktop to another position. `arrived` tells whether it is there.
-  public func reorder(_ desktop: Desktop, to index: Int, arrived: () -> Bool) async throws {
+  /// Drags a desktop to another position. `position` tells where it is now.
+  public func reorder(_ desktop: Desktop, to index: Int, position: () -> Int?) async throws {
     guard index != desktop.index else { return }
     try await whileOpen(on: desktop.display) {
       _ = try thumbnail(desktop)
-      let hand = Hand()
-      defer { hand.letGo() }
-      // Resting on the bar expands it, and only then can a thumbnail be picked up where it is drawn.
-      hand.move(to: CGPoint(x: drawn(try thumbnail(desktop)).x, y: 45))
-      guard await expanded(desktop.display) else { throw Failure.refused }
-      await settled { self.row(desktop.display) }
-      let row = row(desktop.display)
-      guard row.indices.contains(index) else { throw Failure.unknownRow }
-      let from = drawn(row[desktop.index]), over = drawn(row[index])
-      hand.move(to: from)
-      await rest(0.03)
-      hand.press()
-      await rest(0.04)
-      // Past the other one, so that it gives way.
-      await glide(hand, to: CGPoint(x: over.x + (index > desktop.index ? 20 : -20), y: over.y), steps: 12)
-      await rest(0.25)
-      hand.letGo()
-      guard await wait(1.2, arrived) else { throw Failure.refused }
+      try await Hand.using { hand in
+        var now = desktop.index
+        // A long way can end a place short.
+        for _ in 0..<3 {
+          try await drag(desktop.display, from: now, to: index, hand)
+          if await wait(1.2, { position() == index }) { return }
+          guard let landed = position() else { break }
+          now = landed
+        }
+        throw Failure.refused
+      }
     }
+  }
+
+  private func drag(_ display: CGDirectDisplayID, from: Int, to: Int, _ hand: Hand) async throws {
+    guard self.row(display).indices.contains(from) else { throw Failure.unknownRow }
+    // Resting on the bar expands it, and only then can a thumbnail be picked up where it is drawn.
+    hand.move(to: CGPoint(x: drawn(self.row(display)[from]).x, y: 45))
+    guard await expanded(display) else { throw Failure.refused }
+    let row = self.row(display)
+    guard row.indices.contains(from), row.indices.contains(to) else { throw Failure.unknownRow }
+    let over = drawn(row[to])
+    hand.move(to: drawn(row[from]))
+    await rest(0.03)
+    hand.press()
+    await rest(0.04)
+    // Past the other one, so that it gives way.
+    await glide(hand, to: CGPoint(x: over.x + (to > from ? 20 : -20), y: over.y), steps: 12)
+    await rest(0.25)
+    hand.letGo()
   }
 
   /// Drags windows from the desktop that is showing to another one on the same display. Returns those left behind.
@@ -148,27 +159,27 @@ public final class MissionControl {
   ) async throws -> Set<CGWindowID> {
     try await whileOpen(on: from.display) {
       _ = try thumbnail(to)
-      let hand = Hand()
-      defer { hand.letGo() }
-      var left = windows, raised = Set<CGWindowID>(), failures = 0
-      while !left.isEmpty, failures < 2 {
-        await settled { self.thumbnails(from) }
-        let here = thumbnails(from)
-        var front: [String: CGWindowID] = [:]
-        for t in here { front[t.identifier] = t.window }
-        guard let next = here.last(where: { t in t.window.map { left.contains($0) && front[t.identifier] == $0 } ?? false }),
-          let window = next.window
-        else {
-          guard let behind = here.compactMap(\.window).last(where: { left.contains($0) && !raised.contains($0) }) else { break }
-          raised.insert(behind)
-          raise(behind)
-          await rest(0.3)
-          continue
+      return try await Hand.using { hand in
+        var left = windows, raised = Set<CGWindowID>(), failures = 0
+        while !left.isEmpty, failures < 2 {
+          await settled { self.thumbnails(from) }
+          let here = thumbnails(from)
+          var front: [String: CGWindowID] = [:]
+          for t in here { front[t.identifier] = t.window }
+          guard let next = here.last(where: { t in t.window.map { left.contains($0) && front[t.identifier] == $0 } ?? false }),
+            let window = next.window
+          else {
+            guard let behind = here.compactMap(\.window).last(where: { left.contains($0) && !raised.contains($0) }) else { break }
+            raised.insert(behind)
+            raise(behind)
+            await rest(0.3)
+            continue
+          }
+          try await drag(next, to: to, hand)
+          if await wait(1.5, { arrived(window) }) { left.remove(window) } else { failures += 1 }
         }
-        try await drag(next, to: to, hand)
-        if await wait(1.5, { arrived(window) }) { left.remove(window) } else { failures += 1 }
+        return left
       }
-      return left
     }
   }
 
