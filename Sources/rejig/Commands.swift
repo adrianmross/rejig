@@ -80,7 +80,7 @@ extension Manager {
       if id == nil { return reply(false, "no Rex window showing session \(session) that Rejig has seen") }
     } else if !Manager.windowless.contains(name) {
       // Switching desktop shouldn't wait on the front app.
-      id = focusedID() ?? frontmostKnown()
+      id = (missionControlOpen ? lastShowing : nil) ?? focusedID() ?? frontmostKnown()
     }
     if id == nil, Manager.needsWindow.contains(name) { return reply(false, "no window to act on") }
     let tree = id.flatMap { id in active.first { $0.tree.enabled && $0.tree.contains(id) }?.tree }

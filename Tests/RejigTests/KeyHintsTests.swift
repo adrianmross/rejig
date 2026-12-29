@@ -3,22 +3,25 @@ import XCTest
 @testable import rejig
 
 final class KeyHintsTests: XCTestCase {
-  func testHintsNameTheDefaultKeys() {
-    let items = KeyHints.missionControl(Config.defaultModes("macos")[Config.missionControl]!)
-    XCTAssertEqual(items.map(\.keys), ["N", "M", "X", "U", "R", "E", "1–\u{2060}9", "⇧1–\u{2060}9"])
-  }
-
-  func testLayoutKeysOfMainAreNamedToo() {
+  func testHintsNameTheDefaultKeysInEveryPreset() {
     for preset in ["macos", "vim", "rex"] {
       let modes = Config.defaultModes(preset)
-      let items = KeyHints.missionControl(modes[Config.missionControl]!, main: modes["main"]!)
-      XCTAssertEqual(items.suffix(2).map(\.does), ["Even sizes", "Reset layout"], preset)
-      XCTAssertEqual(items.count, 10, preset)
+      let groups = KeyHints.missionControl(modes[Config.missionControl]!, main: modes["main"]!, app: "Safari")
+      XCTAssertEqual(groups.map(\.title), ["Desktops", "Layout", "Safari"], preset)
+      XCTAssertEqual(groups[0].items.map(\.keys), ["N", "X", "U", "R", "E", "1–\u{2060}9", "⇧1–\u{2060}9"], preset)
+      XCTAssertEqual(groups[1].items.map(\.does), ["Even sizes", "Reset"], preset)
+      XCTAssertEqual(groups[2].items.map(\.does), ["Float or tile", "To a new desktop"], preset)
+      XCTAssertEqual(groups[2].items.last?.keys, "M", preset)
     }
   }
 
+  func testWithoutAWindowThereAreNoWindowKeys() {
+    let modes = Config.defaultModes("macos")
+    XCTAssertEqual(KeyHints.missionControl(modes[Config.missionControl]!, main: modes["main"]!).map(\.title), ["Desktops", "Layout"])
+  }
+
   func testAnUnboundKeyHasNoHint() {
-    XCTAssertEqual(KeyHints.missionControl(["n": [], "a": ["workspace new"]]).map(\.does), ["New desktop"])
+    XCTAssertEqual(KeyHints.missionControl(["n": [], "a": ["workspace new"]]).flatMap(\.items).map(\.does), ["New"])
     XCTAssertEqual(KeyHints.missionControl([:]), [])
   }
 

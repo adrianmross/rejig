@@ -33,11 +33,17 @@ extension Manager {
   var desktopKeysActive: Bool { missionControlOpen && config.missionControlKeys && !paused && !locked }
 
   func showKeyHints() {
-    let items =
-      !config.keyHints || paused
-      ? [] : desktopKeysActive ? KeyHints.missionControl(config.modes[Config.missionControl] ?? [:], main: config.modes["main"] ?? [:]) : mode == "main" ? [] : KeyHints.mode(config.modes[mode] ?? [:])
-    keyHints.show(items)
+    guard config.keyHints, !paused else { return keyHints.show([]) }
+    if desktopKeysActive {
+      let app = lastShowing.flatMap { wins[$0]?.pid }.flatMap { NSRunningApplication(processIdentifier: $0) }?.localizedName
+      keyHints.show(KeyHints.missionControl(config.modes[Config.missionControl] ?? [:], main: config.modes["main"] ?? [:], app: app))
+    } else {
+      keyHints.show(mode == "main" ? [] : [.init(items: KeyHints.mode(config.modes[mode] ?? [:]))])
+    }
   }
+
+  /// In Mission Control no window has focus, so commands take the one used last.
+  var lastShowing: Int? { recent.first { id in numbers[id].flatMap(spaces.desktop).map(spaces.shown.values.contains) ?? false } }
 
   // MARK: commands
 
@@ -128,9 +134,7 @@ extension Manager {
 
   func moveToNewDesktop(_ call: Call) -> Outcome {
     spaces.refresh()
-    // In Mission Control no window has focus, so take the one used last.
-    let last = missionControlOpen && !call.named ? recent.first { id in numbers[id].flatMap(spaces.desktop).map(spaces.shown.values.contains) ?? false } : nil
-    guard let id = last ?? call.id, let window = numbers[id] ?? windowNumbers().first(where: { $0.value == id })?.key else { return .failed("no window to move") }
+    guard let id = call.id, let window = numbers[id] ?? windowNumbers().first(where: { $0.value == id })?.key else { return .failed("no window to move") }
     guard let n = spaces.desktop(of: window), let source = spaces.place(n) else { return .failed("this window is not on one desktop") }
     let stay = call.flags["--stay"] != nil
     return rearrange(call) {

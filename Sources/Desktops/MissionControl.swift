@@ -29,6 +29,9 @@ public final class MissionControl {
 
   public var isOpen: Bool { !displays().isEmpty }
 
+  /// Where the row of desktops ends, in Accessibility's coordinates.
+  public func barBottom(on display: CGDirectDisplayID) -> CGFloat? { bar(display).map(\.frame.maxY).flatMap { $0 > 0 ? $0 : nil } }
+
   public func open() { if !isOpen { toggle() } }
 
   public func close() async {

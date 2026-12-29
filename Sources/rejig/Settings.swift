@@ -447,7 +447,7 @@ private struct SettingsView: View {
     }
     Section {
       Toggle(isOn: setting("keyHints", config.keyHints)) {
-        Text("Show the keys at the bottom of the screen")
+        Text("Show the keys on the screen")
         Text("In service mode and in Mission Control.")
       }
     }

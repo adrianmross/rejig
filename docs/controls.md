@@ -48,7 +48,8 @@ seconds, takes the new half. `Option-[` and `Option-]` step through workspaces.
 
 ### In Mission Control
 
-However Mission Control is opened, a line at the bottom shows Rejig's keys for desktops:
+However Mission Control is opened, by a swipe too, Rejig's keys show next to what they act on: those for desktops under the
+row of desktops, those for the layout and for the window used last, by its app's name, at the bottom.
 
 | Key | |
 |---|---|
@@ -60,6 +61,9 @@ However Mission Control is opened, a line at the bottom shows Rejig's keys for d
 | `E` | remove every empty desktop |
 | `1` to `9` | go to a desktop |
 | `Shift-1` to `Shift-9` | remove that desktop |
+| `Control-Option-B` | make the tiles of the desktop you are on the same size |
+| `Control-Option-Shift-Delete` | reset its layout |
+| `Control-Option-F` | float or tile the window used last |
 
 - A removed desktop's windows go to the desktop on its left, or on its right if it was the first. Rejig drags them there in
   Mission Control, a little under a second for each, and ignores the mouse meanwhile. Minimized and hidden
@@ -73,7 +77,7 @@ Change the keys, or turn them off, in Settings › Keybindings. The same from a 
 `workspace remove [n]`, `workspace undo`, `workspace remove-empty`, `workspace name [n] mail` and
 `move-node-to-workspace new`. `N` in service mode does the last one too.
 
-Service mode shows its keys the same way. `"keyHints": false` leaves both lines out.
+Service mode shows its keys the same way. `"keyHints": false` leaves both out.
 
 ### App keys
 
@@ -83,7 +87,7 @@ again, to its next window; and it opens the app if it is not running. With `--to
 makes any floating window one to call up and put away. From a terminal: `rejig open Safari`.
 
 `Control-Option-B` (`balance`, or `B` in service mode) makes the desktop's tiles the same size again, and
-`Control-Option-Shift-Delete` (or `R` in service mode) resets its layout. Both work in Mission Control too.
+`Control-Option-Shift-Delete` (or `R` in service mode) resets its layout.
 
 `focus recent` goes back and forth between the last two windows used of those showing. It has no key until you give it one.
 

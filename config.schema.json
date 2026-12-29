@@ -166,7 +166,7 @@
     },
     "keyHints": {
       "type": "boolean",
-      "description": "Show the keys of service mode and of Mission Control at the bottom of the screen."
+      "description": "Show the keys of service mode and of Mission Control on the screen."
     },
     "missionControlKeys": {
       "type": "boolean",

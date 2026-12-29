@@ -163,6 +163,7 @@ extension Manager {
       visibleFrames = [:]
       drawBorders()
       onChange()
+      if missionControlOpen { showKeyHints() }
       onEvent(
         "workspace-changed",
         ["visible": spaces.shown.map { ["display": $0.key.localizedName, "number": $0.value] as [String: Any] }])
