@@ -122,6 +122,10 @@ extension Manager {
 
     case "workspace" where call.words[1] == "new": return addDesktop(call)
     case "workspace" where call.words[1] == "remove": return removeDesktop(call)
+    case "workspace" where call.words[1] == "remove-empty": return removeEmptyDesktops(call)
+    case "workspace" where call.words[1] == "undo": return undoRemoval(call)
+    case "workspace" where call.words[1] == "name": return nameDesktop(call)
+    case "move-node-to-workspace" where call.last == "new": return moveToNewDesktop(call)
     case "workspace", "workspace-back-and-forth": return goToWorkspace(call)
     case "move-node-to-workspace": return sendToWorkspace(call)
     case "move-workspace-to-monitor": return moveWorkspaceToDisplay(call)
@@ -170,7 +174,7 @@ extension Manager {
   private func setMode(_ call: Call) -> Outcome {
     // A mode without keys would have no way out.
     if call.last == Config.missionControl {
-      missionControl.open()  // its keys follow by themselves
+      Task { @MainActor in missionControl.open() }  // its keys follow by themselves
       return .done()
     }
     guard call.words.count > 1, call.last == "main" || config.modes[call.last] != nil else {
@@ -222,6 +226,7 @@ extension Manager {
       held: Set(table.filter { !$0.value.isEmpty && $0.value.allSatisfy { $0.hasPrefix("resize") } }.keys))
     problems.removeAll { $0.hasPrefix("could not register") }
     if !refused.isEmpty { problems.append("could not register: \(refused.joined(separator: ", "))") }
+    showKeyHints()
     onChange()
   }
 

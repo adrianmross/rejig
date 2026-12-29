@@ -164,6 +164,10 @@
       ],
       "description": "Moving or resizing a tiled window with the mouse."
     },
+    "keyHints": {
+      "type": "boolean",
+      "description": "Show the keys of service mode and of Mission Control at the bottom of the screen."
+    },
     "missionControlKeys": {
       "type": "boolean",
       "description": "Use the keys of the mission-control mode while Mission Control is open."

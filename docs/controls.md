@@ -53,14 +53,27 @@ However Mission Control is opened, a line at the bottom shows Rejig's keys for d
 | Key | |
 |---|---|
 | `N` | add a desktop |
+| `M` | add a desktop and send the window used last there |
 | `X` | remove the desktop you are on |
+| `U` | undo: bring back the desktop removed last, with its windows and layout; again for the one before |
+| `R` | name the desktop |
+| `E` | remove every empty desktop |
 | `1` to `9` | go to a desktop |
 | `Shift-1` to `Shift-9` | remove that desktop |
 
-Adding and removing leave Mission Control open for the next key. macOS moves a removed desktop's windows to desktop 1 (seen on
-27.2), and a display keeps at least one desktop. With several displays, `N` and `X` mean the one the pointer
-is on. Change the keys, or turn them off, in Settings › Keybindings. From a terminal: `rejig workspace new` and
-`rejig workspace remove 4`.
+- A removed desktop's windows go to the desktop on its left, or on its right if it was the first. Rejig drags them there in
+  Mission Control, a little under a second for each, and ignores the mouse meanwhile. Minimized and hidden
+  windows can't be dragged, so macOS puts them on the first desktop, as it does with all of them by itself.
+- Undo reaches back to when Rejig started.
+- `E` leaves desktops that are showing or have a name.
+- Names show in search and in `rejig list-workspaces`. macOS keeps its own "Desktop 1".
+- A display keeps at least one desktop. With several displays, `N`, `X`, `R` and `M` mean the one the pointer is on.
+
+Change the keys, or turn them off, in Settings › Keybindings. The same from a terminal: `rejig workspace new`,
+`workspace remove [n]`, `workspace undo`, `workspace remove-empty`, `workspace name [n] mail` and
+`move-node-to-workspace new`. `N` in service mode does the last one too.
+
+Service mode shows its keys the same way. `"keyHints": false` leaves both lines out.
 
 ### App keys
 

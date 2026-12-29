@@ -15,7 +15,7 @@ built with no Shortcuts actions.
 
 ## Source layout
 
-`Sources/Desktops` adds, removes and shows desktops and knows nothing of
+`Sources/Desktops` adds, removes, shows and reorders desktops, moves windows between them, and knows nothing of
 Rejig. `Sources/TileCore` is the layout engine, snap geometry and fuzzy matching, with
 no AppKit. `Sources/rejig` is the app and the CLI. `Sources/awkward` is the
 misbehaving window that `make awkward` uses.
@@ -27,7 +27,7 @@ In `Sources/rejig`:
 | `Manager`, `Events`, `Tracking`, `Reconcile`, `Layout` | the window manager: its state, what it listens to, which windows exist, updating the trees, placing windows |
 | `Focus`, `Marks`, `Borders`, `Motion` | keyboard focus, the marks around windows, animation |
 | `Win`, `Spaces`, `Swipe` | Accessibility calls for a window, desktops, switching without the slide |
-| `DesktopCommands`, `DesktopHints` | the keys inside Mission Control and the line that shows them |
+| `DesktopCommands`, `DesktopNames`, `KeyHints` | commands for desktops, their names, and the line that shows the keys |
 | `Tabs`, `Memory`, `Apps` | tabbed windows, layouts kept across a restart, going to an app |
 | `Grammar`, `Commands`, `*Commands`, `WindowQueries` | parsing a command, running it |
 | `Server`, `Help`, `main` | the socket and the CLI |

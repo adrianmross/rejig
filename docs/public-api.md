@@ -20,6 +20,7 @@
 | Turning on the desktop shortcuts | writes `com.apple.symbolichotkeys`, then runs macOS's `activateSettings -u` so it applies without logging out | public call, undocumented keys and tool |
 | Move a Space to another display | not possible | private API only; Mission Control lifts a desktop for a synthetic drag but refuses the drop on another display |
 | Add, remove or go to a desktop in Mission Control | presses its buttons through Accessibility, in `Sources/Desktops` | documented public API, undocumented elements |
+| Reorder desktops, and move windows between them | drags their thumbnails in Mission Control with synthetic mouse events | UI automation |
 | Open or close Mission Control for a command | `CoreDockSendNotification`, found by name at run time | **private API** |
 | Notice Mission Control opening | an invisible window that it hides (`.transient`), and `NSWindow.didChangeOcclusionStateNotification` | documented public API |
 | Permission-granted event | `com.apple.accessibility.api` distributed notification | public API, undocumented name |

@@ -56,6 +56,7 @@ final class Spaces {
   }()
   private var numbersFromServer = false
   private var desktopOfSpace: [Int: Int] = [:]
+  private var uuidOfDesktop: [Int: String] = [:]
   private var shortcutNumber: [Int: Int] = [:]  // our desktop number -> the N in "Switch to Desktop N"
   /// UUID of the agent screen, whose desktop isn't numbered.
   var hiddenDisplay: String? { didSet { spaceChanged() } }
@@ -86,6 +87,25 @@ final class Spaces {
   /// Whether a Space id still exists. True if we can't tell.
   func has(_ space: Int) -> Bool { !numbersFromServer || desktopOfSpace[space] != nil }
 
+  func uuid(of n: Int) -> String? { uuidOfDesktop[n] }
+  func space(of n: Int) -> Int? { desktopOfSpace.first { $0.value == n }?.key }
+
+  func number(of space: Int) -> Int? { desktopOfSpace[space] }
+  var all: Set<Int> { Set(desktopOfSpace.keys) }
+  func isOn(_ space: Int, _ window: CGWindowID) -> Bool { spacesOf(window) == [space] }
+  func isShowing(_ space: Int) -> Bool { active().contains { $0.1 == space } }
+
+  func pressShortcut(_ n: Int) -> Bool {
+    guard let s = shortcut(n) else { return false }
+    press(s, n)
+    return true
+  }
+
+  /// Desktops that hold one of these windows. A window on every desktop counts for none.
+  func occupied(by windows: [CGWindowID]) -> Set<Int> {
+    Set(windows.compactMap { spacesOf($0) }.filter { $0.count == 1 }.compactMap { desktopOfSpace[$0[0]] })
+  }
+
   func desktop(of window: CGWindowID) -> Int? {
     spacesOf(window)?.lazy.compactMap { self.desktopOfSpace[$0] }.first
   }
@@ -105,6 +125,7 @@ final class Spaces {
     desktops = 0
     ranges = [:]
     desktopOfSpace = [:]
+    uuidOfDesktop = [:]
     shortcutNumber = [:]
     var counted = 0
     let live = liveSpaces()
@@ -119,6 +140,8 @@ final class Spaces {
       if display != nil, display == hiddenDisplay { continue }
       for (i, space) in ordinary.enumerated() {
         if let id = space["id64"] as? Int { desktopOfSpace[id] = desktops + i + 1 }
+        // The first desktop's UUID is empty.
+        if let uuid = space["uuid"] as? String { uuidOfDesktop[desktops + i + 1] = uuid.isEmpty ? "first on \(display ?? "")" : uuid }
         shortcutNumber[desktops + i + 1] = counted + i + 1
       }
       defer { desktops += uuids.count }
@@ -350,13 +373,20 @@ final class Spaces {
 
   /// Call before adding or removing a desktop, and the result afterwards: later desktops get other numbers.
   func renumbering() -> () -> Void {
-    func space(_ n: Int?) -> Int? { n.flatMap { n in desktopOfSpace.first { $0.value == n }?.key } }
-    let (now, before) = (space(current), space(previous))
+    let (now, before) = (current.flatMap(space), previous.flatMap(space))
     return {
       self.spaceChanged()
       guard self.numbersFromServer else { return }
-      if let n = now.flatMap({ self.desktopOfSpace[$0] }) { self.current = n }
-      self.previous = before.flatMap { self.desktopOfSpace[$0] }
+      let was = now.flatMap { self.desktopOfSpace[$0] }
+      if let was, self.shown.values.contains(was) {
+        self.current = was
+        self.previous = before.flatMap { self.desktopOfSpace[$0] }
+      } else {
+        // The one that was showing is gone, or the command went to another.
+        let screen = self.ranges.first { $0.value.contains(self.current ?? 0) }?.key
+        self.current = screen.flatMap { self.shown[$0] } ?? self.shown.values.first
+        self.previous = was
+      }
     }
   }
 

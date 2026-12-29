@@ -158,7 +158,7 @@ extension Manager {
       if let pid = app?.processIdentifier, unresponsive.remove(pid) == nil { return }
     case NSWorkspace.activeSpaceDidChangeNotification:
       spaces.spaceChanged()
-      openWhatBelongs()
+      if !rearranging { openWhatBelongs() }
       tileFrames = [:]
       visibleFrames = [:]
       drawBorders()
@@ -208,6 +208,7 @@ extension Manager {
   }
 
   private func mouseUp() {
+    if rearranging { return }
     let snapping = snapTarget != nil && draggedID != nil
     if let place = snapTarget, let id = draggedID {
       footprint.show(nil)
@@ -246,6 +247,7 @@ extension Manager {
   }
 
   private func mouseDown() {
+    if rearranging { return }
     let at = NSScreen.pointer
     // Grabbing a gliding window finishes the glide, or it would fight the drag.
     if motion.moving,
