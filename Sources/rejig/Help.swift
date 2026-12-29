@@ -22,7 +22,7 @@ let commands: [(usage: String, does: String)] = [
   ("resize smart <n>", "grow or shrink the window by n points: a tile within the layout, a floating one about its centre"),
   ("workspace <n>|next|prev", "switch desktop; returns when it has arrived"),
   ("workspace new | workspace remove [n]", "add a desktop, or remove desktop n or the one showing, whose windows go next door; opens Mission Control for a moment"),
-  ("workspace undo", "bring back the desktop removed last, with its windows and layout; again for the one before"),
+  ("workspace undo", "take back the last desktop added or removed, or the window sent to a new one; again for the one before"),
   ("workspace remove-empty", "remove every desktop without windows, but not one that is showing or has a name"),
   ("workspace name [n] [text | --clear]", "name desktop n, or the one showing; without text, asks for it"),
   ("move-node-to-workspace new [--stay]", "add a desktop and send the window there"),

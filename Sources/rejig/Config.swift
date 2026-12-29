@@ -162,6 +162,7 @@ struct Config: Decodable {
     var keys = [
       "n": ["workspace new"], "m": ["move-node-to-workspace new"], "x": ["workspace remove"], "u": ["workspace undo"],
       "r": ["workspace name"], "e": ["workspace remove-empty"],
+      "b": ["balance"], "backspace": ["flatten-workspace-tree"], "f": ["layout floating tiling"],
     ]
     for n in 1...9 {
       keys["\(n)"] = ["workspace \(n)"]

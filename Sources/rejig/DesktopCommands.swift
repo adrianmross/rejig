@@ -2,7 +2,22 @@ import AppKit
 import Desktops
 import TileCore
 
-/// A desktop as it was before its removal, for `workspace undo`.
+/// What `workspace undo` can take back.
+enum DesktopChange {
+  case removed([RemovedDesktop])  // in the order they went
+  case added(Int)  // by Space id, like these
+  case moved(CGWindowID, from: Int, to: Int)  // to a desktop added for it
+
+  var undoing: String {
+    switch self {
+    case .removed: return "Undo remove"
+    case .added: return "Undo new"
+    case .moved: return "Undo move"
+    }
+  }
+}
+
+/// A desktop as it was before its removal.
 struct RemovedDesktop {
   let display: CGDirectDisplayID
   let index: Int
@@ -36,7 +51,9 @@ extension Manager {
     guard config.keyHints, !paused else { return keyHints.show([]) }
     if desktopKeysActive {
       let app = lastShowing.flatMap { wins[$0]?.pid }.flatMap { NSRunningApplication(processIdentifier: $0) }?.localizedName
-      keyHints.show(KeyHints.missionControl(config.modes[Config.missionControl] ?? [:], main: config.modes["main"] ?? [:], app: app))
+      keyHints.show(
+        KeyHints.missionControl(
+          config.modes[Config.missionControl] ?? [:], main: config.modes["main"] ?? [:], app: app, undo: lastUndoable()?.undoing, hasEmpty: !emptyDesktops().isEmpty))
     } else {
       keyHints.show(mode == "main" ? [] : [.init(items: KeyHints.mode(config.modes[mode] ?? [:]))])
     }
@@ -49,7 +66,9 @@ extension Manager {
 
   func addDesktop(_ call: Call) -> Outcome {
     guard let display = desktopScreen?.displayID else { return .failed("no display to add a desktop to") }
-    return rearrange(call) { try await self.missionControl.add(on: display) }
+    return rearrange(call) {
+      if let new = try await self.addedDesktop(on: display) { self.desktopChanges.append(.added(new)) }
+    }
   }
 
   func removeDesktop(_ call: Call) -> Outcome {
@@ -69,20 +88,29 @@ extension Manager {
         }
         let back = here.map { $0 == n ? beside : $0 }.flatMap(self.spaces.space)
         try await self.missionControl.remove(desktop)
-        self.removedDesktops.append(record)
+        self.desktopChanges.append(.removed([record]))
         self.spaces.refresh()
         if let back, let to = self.spaces.number(of: back) { try await self.showInside(to) }
       }
     }
   }
 
-  func removeEmptyDesktops(_ call: Call) -> Outcome {
+  private func fullDesktops() -> Set<Int> { spaces.occupied(by: unseenWindows(ServerWindow.list(), besides: []).map(\.number)) }
+
+  /// Those that `remove-empty` takes: not showing, and without a name.
+  private func emptyDesktops() -> [Int] {
     spaces.refresh()
-    let full = spaces.occupied(by: unseenWindows(ServerWindow.list(), besides: []).map(\.number))
-    let empty = spaces.ranges.values.joined().filter { !full.contains($0) && !spaces.shown.values.contains($0) && spaces.name(of: $0) == nil }
+    let full = fullDesktops()
+    return spaces.ranges.values.joined().filter { !full.contains($0) && !spaces.shown.values.contains($0) && spaces.name(of: $0) == nil }
+  }
+
+  func removeEmptyDesktops(_ call: Call) -> Outcome {
+    let empty = emptyDesktops()
     guard !empty.isEmpty else { return .failed("no empty desktops") }
     guard let display = empty.first.flatMap(spaces.place)?.display else { return .failed("no empty desktops") }
     return rearrange(call) {
+      var gone: [RemovedDesktop] = []
+      defer { if !gone.isEmpty { self.desktopChanges.append(.removed(gone)) } }
       try await self.missionControl.whileOpen(on: display) {
         // From the last one, so that the numbers of the others stay right.
         for n in empty.sorted(by: >) {
@@ -90,46 +118,106 @@ extension Manager {
           let record = self.record(n, desktop)
           guard record.windows.isEmpty else { continue }
           try await self.missionControl.remove(desktop)
-          self.removedDesktops.append(record)
+          gone.append(record)
         }
       }
     }
   }
 
-  func undoRemoval(_ call: Call) -> Outcome {
-    guard let old = removedDesktops.last else { return .failed("no removed desktop to bring back") }
-    guard NSScreen.screens.contains(where: { $0.displayID == old.display }) else { return .failed("its display is not connected") }
-    return rearrange(call) {
-      try await self.missionControl.whileOpen(on: old.display) {
-        let here = self.shown(on: old.display).flatMap(self.spaces.space)
-        guard let new = try await self.addedDesktop(on: old.display) else { throw MissionControl.Failure.refused }
-        self.removedDesktops.removeLast()
-        if let n = self.spaces.number(of: new), let uuid = self.spaces.uuid(of: n) { DesktopNames.set(old.name, uuid) }
-        if let desktop = self.spaces.number(of: new).flatMap(self.spaces.place), old.index < desktop.count {
-          // At the end of the row is good enough if this fails.
-          try? await self.missionControl.reorder(desktop, to: old.index) {
-            self.spaces.refresh()
-            return self.spaces.number(of: new).flatMap(self.spaces.place)?.index
+  func undoDesktops(_ call: Call) -> Outcome {
+    guard let last = lastUndoable() else { return .failed("nothing to undo") }
+    switch last {
+    case .removed(let desktops):
+      guard let display = desktops.last?.display, NSScreen.screens.contains(where: { $0.displayID == display }) else {
+        return .failed("its display is not connected")
+      }
+      return rearrange(call) {
+        self.desktopChanges.removeLast()
+        var left = desktops
+        do {
+          try await self.missionControl.whileOpen(on: display) {
+            while let old = left.last {
+              guard let new = try await self.addedDesktop(on: display) else { throw MissionControl.Failure.refused }
+              left.removeLast()
+              try await self.refill(new, as: old)
+            }
           }
+        } catch {
+          if !left.isEmpty { self.desktopChanges.append(.removed(left)) }
+          throw error
         }
-        // `recall` lays the windows out when the desktop is shown.
-        if let layout = old.layout {
-          self.remembered.desks[new] = layout
-          for (window, pid) in old.windows { self.remembered.owners[Int(window)] = pid }
-        }
-        let alive = Set(ServerWindow.list().filter { old.windows[$0.number] == $0.pid }.map(\.number))
-        for (space, windows) in Dictionary(grouping: alive, by: { self.spaces.desktop(of: $0).flatMap(self.spaces.space) }) {
+      }
+    case .added(let space):
+      guard let desktop = spaces.number(of: space).flatMap(spaces.place) else { return .failed("nothing to undo") }
+      return rearrange(call) {
+        try await self.missionControl.remove(desktop)
+        self.desktopChanges.removeLast()
+      }
+    case .moved(let window, let from, let to):
+      guard let n = spaces.number(of: to), let source = spaces.place(n), let target = spaces.number(of: from).flatMap(spaces.place) else {
+        return .failed("nothing to undo")
+      }
+      return rearrange(call) {
+        try await self.missionControl.whileOpen(on: source.display) {
+          let here = self.shown(on: source.display).flatMap(self.spaces.space)
+          try await self.showInside(n)
+          guard try await self.move([window], from: source, to: target).isEmpty else { throw Refused(why: "the window did not go back") }
+          self.desktopChanges.removeLast()
           self.spaces.refresh()
-          guard let space, space != new, let from = self.spaces.number(of: space), let source = self.spaces.place(from),
-            let target = self.spaces.number(of: new).flatMap(self.spaces.place), source.display == target.display
-          else { continue }
-          try await self.showInside(from)
-          _ = try await self.move(Set(windows), from: source, to: target)
+          let emptied = !self.fullDesktops().contains(n)
+          if emptied { try await self.missionControl.remove(source) }
+          self.spaces.refresh()
+          if let back = (emptied && here == to ? from : here).flatMap(self.spaces.number) { try await self.showInside(back) }
         }
-        self.spaces.refresh()
-        if let n = (old.showing ? new : here).flatMap(self.spaces.number) { try await self.showInside(n) }
       }
     }
+  }
+
+  /// Forgets changes that can't be undone any more.
+  private func lastUndoable() -> DesktopChange? {
+    spaces.refresh()
+    while let last = desktopChanges.last {
+      switch last {
+      case .removed: return last
+      case .added(let space):
+        if let n = spaces.number(of: space), (row(of: n)?.count ?? 0) > 1, !fullDesktops().contains(n) { return last }
+      case .moved(let window, let from, let to):
+        if spaces.isOn(to, window), let a = spaces.number(of: from).flatMap(spaces.place), let b = spaces.number(of: to).flatMap(spaces.place),
+          a.display == b.display
+        { return last }
+      }
+      desktopChanges.removeLast()
+    }
+    return nil
+  }
+
+  /// Makes a new desktop what a removed one was. Mission Control has to be open.
+  @MainActor private func refill(_ new: Int, as old: RemovedDesktop) async throws {
+    let here = shown(on: old.display).flatMap(spaces.space)
+    if let n = spaces.number(of: new), let uuid = spaces.uuid(of: n) { DesktopNames.set(old.name, uuid) }
+    if let desktop = spaces.number(of: new).flatMap(spaces.place), old.index < desktop.count {
+      // At the end of the row is good enough if this fails.
+      try? await missionControl.reorder(desktop, to: old.index) {
+        self.spaces.refresh()
+        return self.spaces.number(of: new).flatMap(self.spaces.place)?.index
+      }
+    }
+    // `recall` lays the windows out when the desktop is shown.
+    if let layout = old.layout {
+      remembered.desks[new] = layout
+      for (window, pid) in old.windows { remembered.owners[Int(window)] = pid }
+    }
+    let alive = Set(ServerWindow.list().filter { old.windows[$0.number] == $0.pid }.map(\.number))
+    for (space, windows) in Dictionary(grouping: alive, by: { self.spaces.desktop(of: $0).flatMap(self.spaces.space) }) {
+      spaces.refresh()
+      guard let space, space != new, let from = spaces.number(of: space), let source = spaces.place(from),
+        let target = spaces.number(of: new).flatMap(spaces.place), source.display == target.display
+      else { continue }
+      try await showInside(from)
+      _ = try await move(Set(windows), from: source, to: target)
+    }
+    spaces.refresh()
+    if let n = (old.showing ? new : here).flatMap(spaces.number) { try await showInside(n) }
   }
 
   func moveToNewDesktop(_ call: Call) -> Outcome {
@@ -148,6 +236,7 @@ extension Manager {
           try? await self.missionControl.remove(target)
           throw Refused(why: "the window did not go to a new desktop")
         }
+        self.desktopChanges.append(.moved(window, from: source.space, to: new))
         if stay {
           if let here { try await self.showInside(here) }
         } else {
@@ -212,6 +301,7 @@ extension Manager {
       renumber()
       needsFullRefresh = true
       schedule()
+      if missionControlOpen { showKeyHints() }  // there may be something else to undo now
       onChange()
       call.finish(failure)
     }

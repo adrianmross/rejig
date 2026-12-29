@@ -3,21 +3,29 @@ import XCTest
 @testable import rejig
 
 final class KeyHintsTests: XCTestCase {
-  func testHintsNameTheDefaultKeysInEveryPreset() {
+  func testHintsNameThePlainKeysInEveryPreset() {
     for preset in ["macos", "vim", "rex"] {
       let modes = Config.defaultModes(preset)
-      let groups = KeyHints.missionControl(modes[Config.missionControl]!, main: modes["main"]!, app: "Safari")
-      XCTAssertEqual(groups.map(\.title), ["Desktops", "Layout", "Safari"], preset)
-      XCTAssertEqual(groups[0].items.map(\.keys), ["N", "X", "U", "R", "E", "1–\u{2060}9", "⇧1–\u{2060}9"], preset)
-      XCTAssertEqual(groups[1].items.map(\.does), ["Even sizes", "Reset"], preset)
-      XCTAssertEqual(groups[2].items.map(\.does), ["Float or tile", "To a new desktop"], preset)
-      XCTAssertEqual(groups[2].items.last?.keys, "M", preset)
+      func groups(_ undo: String?, _ hasEmpty: Bool) -> [KeyHints.Group] {
+        KeyHints.missionControl(modes[Config.missionControl]!, main: modes["main"]!, app: "Safari", undo: undo, hasEmpty: hasEmpty)
+      }
+      let all = groups("Undo new", true)
+      XCTAssertEqual(all.map(\.title), ["Desktops", "Remove", "Layout", "Safari"], preset)
+      XCTAssertEqual(all.map { $0.items.map(\.keys) }, [["N", "1–\u{2060}9", "R", "U"], ["X", "⇧1–\u{2060}9", "E"], ["B", glyphs("backspace")], ["F", "M"]], preset)
+      XCTAssertEqual(all[0].items.last?.does, "Undo new", preset)
+      let less = groups(nil, false)
+      XCTAssertEqual(less[0].items.map(\.does), ["New", "Go to", "Name"], preset)
+      XCTAssertEqual(less[1].items.map(\.does), ["This one", "Another"], preset)
     }
   }
 
+  func testAKeyOfMainStandsInForAMissingOne() {
+    let groups = KeyHints.missionControl([:], main: ["alt-ctrl-f": ["layout floating tiling"]], app: "Safari")
+    XCTAssertEqual(groups.map { $0.items.map(\.keys) }, [[glyphs("alt-ctrl-f")]])
+  }
+
   func testWithoutAWindowThereAreNoWindowKeys() {
-    let modes = Config.defaultModes("macos")
-    XCTAssertEqual(KeyHints.missionControl(modes[Config.missionControl]!, main: modes["main"]!).map(\.title), ["Desktops", "Layout"])
+    XCTAssertEqual(KeyHints.missionControl(Config.defaultModes("macos")[Config.missionControl]!).map(\.title), ["Desktops", "Remove", "Layout"])
   }
 
   func testAnUnboundKeyHasNoHint() {

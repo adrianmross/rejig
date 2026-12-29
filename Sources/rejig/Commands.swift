@@ -124,7 +124,7 @@ extension Manager {
     case "workspace" where call.words[1] == "new": return addDesktop(call)
     case "workspace" where call.words[1] == "remove": return removeDesktop(call)
     case "workspace" where call.words[1] == "remove-empty": return removeEmptyDesktops(call)
-    case "workspace" where call.words[1] == "undo": return undoRemoval(call)
+    case "workspace" where call.words[1] == "undo": return undoDesktops(call)
     case "workspace" where call.words[1] == "name": return nameDesktop(call)
     case "move-node-to-workspace" where call.last == "new": return moveToNewDesktop(call)
     case "workspace", "workspace-back-and-forth": return goToWorkspace(call)

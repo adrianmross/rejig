@@ -20,11 +20,13 @@ final class KeyHints {
 
   // MARK: what to say
 
-  /// The keys in Mission Control, where those of `main` work too. `app` has the window they act on. The nine number
-  /// keys share an item.
-  static func missionControl(_ table: [String: [String]], main: [String: [String]] = [:], app: String? = nil) -> [Group] {
-    let all = main.merging(table) { $1 }
-    func key(_ command: String) -> String? { all.filter { $0.value == [command] }.keys.min().map { glyphs($0) } }
+  /// The keys in Mission Control, or those of `main` for what has none. `app` has the window they act on, and `undo`
+  /// says what can be undone. The nine number keys share an item.
+  static func missionControl(_ table: [String: [String]], main: [String: [String]] = [:], app: String? = nil, undo: String? = nil, hasEmpty: Bool = false) -> [Group] {
+    func key(_ command: String) -> String? {
+      func bound(_ keys: [String: [String]]) -> String? { keys.filter { $0.value == [command] }.keys.min() }
+      return (bound(table) ?? bound(main)).map { glyphs($0) }
+    }
     func digits(_ command: String) -> String? {
       guard let first = key("\(command) 1"), let last = key("\(command) 9"), first.hasSuffix("1"), last.hasSuffix("9") else { return nil }
       return "\(first)–\u{2060}9"  // word joiner: the line must not break here
@@ -33,9 +35,11 @@ final class KeyHints {
     return [
       Group(
         title: "Desktops",
+        items: items([(key("workspace new"), "New"), (digits("workspace"), "Go to"), (key("workspace name"), "Name"), (undo == nil ? nil : key("workspace undo"), undo ?? "")]), place: .underDesktops),
+      Group(
+        title: "Remove",
         items: items([
-          (key("workspace new"), "New"), (key("workspace remove"), "Remove this one"), (key("workspace undo"), "Undo remove"),
-          (key("workspace name"), "Name"), (key("workspace remove-empty"), "Remove empty"), (digits("workspace"), "Go to"), (digits("workspace remove"), "Remove"),
+          (key("workspace remove"), "This one"), (digits("workspace remove"), "Another"), (hasEmpty ? key("workspace remove-empty") : nil, "All empty"),
         ]), place: .underDesktops),
       Group(title: "Layout", items: items([(key("balance"), "Even sizes"), (key("flatten-workspace-tree"), "Reset")])),
       Group(
@@ -88,17 +92,28 @@ final class KeyHints {
     for screen in Set(panels.map(\.screen)) {
       let mine = panels.filter { $0.screen == screen }
       let v = screen.visibleFrame
-      let row = mine.filter { $0.place == .bottom }.map(\.panel)
+      func sideBySide(_ place: Group.Place, _ y: (NSPanel) -> CGFloat) {
+        let row = mine.filter { $0.place == place }.map(\.panel)
+        if row.reduce(0, { $0 + $1.frame.width + 12 }) > v.width - 28 {
+          // Too wide for one row, so they stack away from the edge.
+          var step: CGFloat = 0
+          for p in row {
+            move(p, to: CGPoint(x: v.midX - p.frame.width / 2, y: y(p) + step), gliding)
+            step += (p.frame.height + 8) * (place == .bottom ? 1 : -1)
+          }
+          return
+        }
+        var x = v.midX - (row.reduce(0) { $0 + $1.frame.width } + CGFloat(max(row.count - 1, 0)) * 12) / 2
+        for p in row {
+          move(p, to: CGPoint(x: x, y: y(p)), gliding)
+          x += p.frame.width + 12
+        }
+      }
       let floor = (manager.missionControlOpen ? max(v.minY, screen.frame.minY + Self.dockHeight()) : v.minY) + 14
-      var x = v.midX - (row.reduce(0) { $0 + $1.frame.width } + CGFloat(max(row.count - 1, 0)) * 12) / 2
-      for p in row {
-        move(p, to: CGPoint(x: x, y: floor), gliding)
-        x += p.frame.width + 12
-      }
-      for p in mine.filter({ $0.place == .underDesktops }).map(\.panel) {
-        let bar = screen.displayID.flatMap { id in MainActor.assumeIsolated { manager.missionControl.barBottom(on: id) } }.map { $0 - screen.axFrame.minY } ?? 72
-        move(p, to: CGPoint(x: v.midX - p.frame.width / 2, y: screen.frame.maxY - bar - 12 - p.frame.height), gliding)
-      }
+      sideBySide(.bottom) { _ in floor }
+      guard mine.contains(where: { $0.place == .underDesktops }) else { continue }
+      let bar = screen.displayID.flatMap { id in MainActor.assumeIsolated { manager.missionControl.barBottom(on: id) } }.map { $0 - screen.axFrame.minY } ?? 72
+      sideBySide(.underDesktops) { screen.frame.maxY - bar - 12 - $0.frame.height }
     }
   }
 

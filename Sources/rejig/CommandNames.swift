@@ -71,7 +71,7 @@ func title(_ cmds: [String]) -> String {
     ][last] ?? cmds[0]
   case "workspace" where a.contains("new"): return "New desktop"
   case "workspace" where a.contains("remove-empty"): return "Remove empty desktops"
-  case "workspace" where a.contains("undo"): return "Undo removing a desktop"
+  case "workspace" where a.contains("undo"): return "Undo the last desktop change"
   case "workspace" where a[1] == "name": return a.count > 2 ? "Name desktop: \(a.dropFirst(2).joined(separator: " "))" : "Name this desktop"
   case "workspace" where a.contains("remove"): return Int(last) != nil ? "Remove desktop \(last)" : "Remove current desktop"
   case "workspace": return Int(last) != nil ? "Workspace \(last)" : last == "next" ? "Next workspace" : "Previous workspace"
