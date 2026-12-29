@@ -14,8 +14,8 @@ struct RemovedDesktop {
 
 extension Manager {
   func watchMissionControl() {
-    Task { @MainActor in
-      missionControl.watch { [unowned self] open in
+    Task { @MainActor [unowned self] in
+      self.missionControl.watch { open in
         self.missionControlOpen = open
         if open {
           self.mode = "main"
