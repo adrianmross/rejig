@@ -20,7 +20,7 @@ ENT = $(if $(filter Developer ID%,$(SIGN)),,--entitlements Rejig.entitlements)
 SPARKLE = $(APP)/Contents/Frameworks/Sparkle.framework
 TOOLS = .build/artifacts/sparkle/Sparkle/bin
 
-.PHONY: app test smoke awkward install uninstall clean icon notarize release
+.PHONY: app test smoke awkward install uninstall clean icon notarize changelog notes release
 
 # what App Intents' processor reads afterwards: see Scripts/app-intents.sh
 CONST = -Xswiftc -emit-const-values -Xswiftc -Xfrontend -Xswiftc -const-gather-protocols-file \
@@ -35,7 +35,7 @@ app:
 		-output $(APP)/Contents/MacOS/rejig .build/release/rejig
 	cp Info.plist $(APP)/Contents/Info.plist
 	mkdir -p $(APP)/Contents/Resources
-	cp Resources/AppIcon.icns Resources/Assets.car THIRD-PARTY.md $(APP)/Contents/Resources/
+	cp Resources/AppIcon.icns Resources/Assets.car THIRD-PARTY.md CHANGELOG.md $(APP)/Contents/Resources/
 	Scripts/app-intents.sh $(APP)
 	mkdir -p $(APP)/Contents/Frameworks
 	cp -R .build/release/Sparkle.framework $(APP)/Contents/Frameworks/
@@ -58,21 +58,30 @@ icon:
 # Credentials: a keychain profile (once: xcrun notarytool store-credentials rejig --team-id <team>),
 # or an App Store Connect key: make notarize NOTARY="--key <p8> --key-id <id> --issuer <uuid>"
 NOTARY ?= --keychain-profile rejig
-notarize: app
+notarize: notes app
 	ditto -c -k --keepParent $(APP) build/Rejig.zip
 	xcrun notarytool submit build/Rejig.zip $(NOTARY) --wait
 	xcrun stapler staple $(APP)
 	rm -rf build/feed && mkdir -p build/feed
 	ditto -c -k --keepParent $(APP) build/feed/Rejig.zip
+	cp build/notes.md build/feed/Rejig.md
 	# the feed Sparkle reads: signed with the key generate_keys left in the login keychain
-	$(TOOLS)/generate_appcast build/feed --download-url-prefix https://github.com/adrianmross/rejig/releases/download/v$(VERSION)/
+	$(TOOLS)/generate_appcast build/feed --embed-release-notes --download-url-prefix https://github.com/adrianmross/rejig/releases/download/v$(VERSION)/
 	cp build/feed/Rejig.zip build/feed/appcast.xml build/
 
-# The version in Info.plist, notarized, as a GitHub release; then the tap's job moves the cask to it.
-# Notes written by hand: make release NOTES=notes.md
+# The version in Info.plist, notarized, as a GitHub release with its section of CHANGELOG.md
+# as the notes; then the tap's job moves the cask to it.
 VERSION = $(shell /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" Info.plist)
+changelog:
+	Scripts/changelog.sh draft $(VERSION)
+
+notes:
+	mkdir -p build
+	Scripts/changelog.sh notes $(VERSION) > build/notes.md
+
 release: notarize
-	gh release create v$(VERSION) build/Rejig.zip build/appcast.xml --target "$$(git rev-parse HEAD)" $(if $(NOTES),--notes-file $(NOTES),--generate-notes)
+	cat build/notes.md Resources/install.md > build/release.md
+	gh release create v$(VERSION) build/Rejig.zip build/appcast.xml --target "$$(git rev-parse HEAD)" --notes-file build/release.md
 	gh workflow run bump-formulae.yml -R adrianmross/homebrew-tap
 
 test:

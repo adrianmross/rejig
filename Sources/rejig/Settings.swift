@@ -26,12 +26,16 @@ final class Settings {
     tabs.tabStyle = .toolbar
     let names = [
       ("General", "gearshape"), ("Appearance", "paintbrush"), ("Keybindings", "keyboard"),
-      ("Apps", "macwindow.on.rectangle"), ("Tips", "lightbulb"), ("Advanced", "gearshape.2"),
+      ("Apps", "macwindow.on.rectangle"), ("Tips", "lightbulb"), ("Advanced", "gearshape.2"), ("About", "info.circle"),
     ]
     for (name, symbol) in names {
-      let host =
-        name == "Tips"
-        ? NSHostingController(rootView: AnyView(TipsView())) : NSHostingController(rootView: AnyView(SettingsView(tab: name)))
+      let page =
+        switch name {
+        case "Tips": AnyView(TipsView())
+        case "About": AnyView(AboutView(checkForUpdates: delegate.checkForUpdates))
+        default: AnyView(SettingsView(tab: name))
+        }
+      let host = NSHostingController(rootView: page)
       host.title = name
       host.sizingOptions = []  // otherwise the window opens too small for the form
       let item = NSTabViewItem(viewController: host)

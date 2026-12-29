@@ -324,8 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         parts.dropLast().compactMap { ["cmd": .command, "alt": .option, "ctrl": .control, "shift": .shift][$0] })
       return i
     }
-    let info = Bundle.main.infoDictionary
-    add("Rejig – v\(info?["CFBundleShortVersionString"] ?? "?") (\(info?["CFBundleVersion"] ?? "?"))", nil)
+    add("About Rejig \(rejig.version)", #selector(openAbout))
     let main = manager.config.modes["main"] ?? [:]
     if !Access.granted || !onboarding.missing.isEmpty { add("Finish Setup…", #selector(setUp)) }
     for problem in manager.problems { add(problem, nil) }
@@ -412,6 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   @objc private func releaseHeld() { manager.run("release") }
   @objc private func openSearch() { manager.run("search") }
   @objc private func openSettings() { settings.show() }
+  @objc private func openAbout() { settings.show("About") }
   func tour() { onboarding.show(.hello) }
   func practice() { onboarding.addPractice() }
   @objc private func quit() { NSApp.terminate(nil) }
@@ -419,7 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   // Sparkle checks daily unless "updates" is false in the config.
   private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
-  @objc private func checkForUpdates() {
+  @objc func checkForUpdates() {
     NSApp.activate(ignoringOtherApps: true)
     updater.checkForUpdates(nil)
   }

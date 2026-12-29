@@ -29,7 +29,7 @@ In `Sources/rejig`:
 | `Tabs`, `Memory`, `Apps` | tabbed windows, layouts kept across a restart, going to an app |
 | `Grammar`, `Commands`, `*Commands`, `WindowQueries` | parsing a command, running it |
 | `Server`, `Help`, `main` | the socket and the CLI |
-| `AppDelegate`, `Settings`, `Search`, `Onboarding`, `WelcomeViews`, `Tips`, `Toast` | menu bar, windows and messages |
+| `AppDelegate`, `Settings`, `About`, `Changelog`, `Search`, `Onboarding`, `WelcomeViews`, `Tips`, `Toast` | menu bar, windows and messages |
 | `Spotlight`, `Intents` | commands and windows in Spotlight and Shortcuts |
 | `Notices`, `Rex` | what is waiting for the user, and hearing it from Rex |
 
@@ -60,7 +60,14 @@ copy will accept a new release: export a copy with
 
 ## Releasing
 
-`make release`, on `main` after `CFBundleShortVersionString` and
-`CFBundleVersion` in `Info.plist` have both been raised, notarizes, signs the
-feed, publishes `Rejig.zip` and `appcast.xml` as GitHub release `v<version>`
-and starts the tap's bump job, which moves the cask to it for new installs.
+1. Raise `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist`.
+2. `make changelog` adds the version to `CHANGELOG.md`, drafted by
+   [git-cliff](https://git-cliff.org) (`brew install git-cliff`) from the `feat`,
+   `fix`, `perf` and `refactor` commits since the last tag. Rewrite the draft for
+   people who use Rejig. The unit tests fail until the version has its section.
+3. `make release`, on `main`, notarizes, signs the feed, publishes `Rejig.zip` and
+   `appcast.xml` as GitHub release `v<version>` and starts the tap's bump job,
+   which moves the cask to it for new installs.
+
+That one section is what Settings > About, the update window and the GitHub
+release show.
