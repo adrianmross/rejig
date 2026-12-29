@@ -12,8 +12,9 @@ final class KeyHints {
 
   // MARK: what to say
 
-  /// The keys in Mission Control. The nine number keys share an item.
-  static func missionControl(_ table: [String: [String]]) -> [Item] {
+  /// The keys in Mission Control, where those of `main` work too. The nine number keys share an item.
+  static func missionControl(_ table: [String: [String]], main: [String: [String]] = [:]) -> [Item] {
+    let table = main.filter { table[$0.key] == nil && layout.contains($0.value) }.merging(table) { $1 }
     func key(_ command: String) -> String? { table.filter { $0.value == [command] }.keys.min().map { glyphs($0) } }
     func digits(_ command: String) -> String? {
       guard let first = key("\(command) 1"), let last = key("\(command) 9"), first.hasSuffix("1"), last.hasSuffix("9") else { return nil }
@@ -23,6 +24,7 @@ final class KeyHints {
       (key("workspace new"), "New desktop"), (key("move-node-to-workspace new"), "New with this window"), (key("workspace remove"), "Remove current"),
       (key("workspace undo"), "Undo remove"), (key("workspace name"), "Name"), (key("workspace remove-empty"), "Remove empty"),
       (digits("workspace"), "Go to"), (digits("workspace remove"), "Remove"),
+      (key("balance"), short["balance"]!), (key("flatten-workspace-tree"), short["flatten-workspace-tree"]!),
     ].compactMap { keys, does in keys.map { Item(keys: $0, does: does) } }
   }
 
@@ -44,6 +46,9 @@ final class KeyHints {
     }
     return rest.map { Item(keys: glyphs($0.key), does: short[$0.command] ?? title([$0.command])) }.sorted { $0.does < $1.does } + joined
   }
+
+  /// What `main` has for a whole desktop.
+  private static let layout = [["balance"], ["flatten-workspace-tree"]]
 
   private static let short = [
     "reload-config": "Reload settings", "flatten-workspace-tree": "Reset layout", "layout floating tiling": "Float or tile",

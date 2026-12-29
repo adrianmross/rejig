@@ -8,6 +8,15 @@ final class KeyHintsTests: XCTestCase {
     XCTAssertEqual(items.map(\.keys), ["N", "M", "X", "U", "R", "E", "1–\u{2060}9", "⇧1–\u{2060}9"])
   }
 
+  func testLayoutKeysOfMainAreNamedToo() {
+    for preset in ["macos", "vim", "rex"] {
+      let modes = Config.defaultModes(preset)
+      let items = KeyHints.missionControl(modes[Config.missionControl]!, main: modes["main"]!)
+      XCTAssertEqual(items.suffix(2).map(\.does), ["Even sizes", "Reset layout"], preset)
+      XCTAssertEqual(items.count, 10, preset)
+    }
+  }
+
   func testAnUnboundKeyHasNoHint() {
     XCTAssertEqual(KeyHints.missionControl(["n": [], "a": ["workspace new"]]).map(\.does), ["New desktop"])
     XCTAssertEqual(KeyHints.missionControl([:]), [])

@@ -35,7 +35,7 @@ extension Manager {
   func showKeyHints() {
     let items =
       !config.keyHints || paused
-      ? [] : desktopKeysActive ? KeyHints.missionControl(config.modes[Config.missionControl] ?? [:]) : mode == "main" ? [] : KeyHints.mode(config.modes[mode] ?? [:])
+      ? [] : desktopKeysActive ? KeyHints.missionControl(config.modes[Config.missionControl] ?? [:], main: config.modes["main"] ?? [:]) : mode == "main" ? [] : KeyHints.mode(config.modes[mode] ?? [:])
     keyHints.show(items)
   }
 
@@ -261,7 +261,7 @@ extension Manager {
   private func row(of n: Int) -> Range<Int>? { spaces.ranges.values.first { $0.contains(n) } }
 
   /// In Mission Control no window has focus, so the pointer says which display is meant.
-  private var desktopScreen: NSScreen? {
+  var desktopScreen: NSScreen? {
     let pointed = missionControlOpen ? NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } : nil
     return pointed ?? lastScreen ?? NSScreen.screens.first
   }

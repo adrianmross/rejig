@@ -82,8 +82,10 @@ A key can go to an app: Settings › Apps › App Keys, or in the config
 again, to its next window; and it opens the app if it is not running. With `--toggle` a second press hides the app instead, which
 makes any floating window one to call up and put away. From a terminal: `rejig open Safari`.
 
-`focus recent` goes back and forth between the last two windows used of those showing, and `balance` (`B` in service
-mode) makes the workspace's tiles the same size again. `focus recent` has no key until you give it one.
+`Control-Option-B` (`balance`, or `B` in service mode) makes the desktop's tiles the same size again, and
+`Control-Option-Shift-Delete` (or `R` in service mode) resets its layout. Both work in Mission Control too.
+
+`focus recent` goes back and forth between the last two windows used of those showing. It has no key until you give it one.
 
 A window with tabs, in Finder, Safari or a terminal, is one tile, whichever tab is chosen.
 

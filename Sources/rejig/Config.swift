@@ -188,6 +188,8 @@ struct Config: Decodable {
       "alt-ctrl-t": ["tiling toggle"],
       "ctrl-alt-p": ["search"],
       "ctrl-alt-n": ["attend"],
+      "ctrl-alt-b": ["balance"],
+      "ctrl-alt-shift-backspace": ["flatten-workspace-tree"],
       "\(mod)-leftSquareBracket": ["workspace prev"],
       "\(mod)-rightSquareBracket": ["workspace next"],
       "\(mod)-d": ["split right"],

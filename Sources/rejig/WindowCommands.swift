@@ -245,8 +245,19 @@ extension Manager {
     relayout()
   }
 
+  /// These are about the whole desktop, so a floating window in front, or none in Mission Control, doesn't matter.
+  func evenOut(_ call: Call) -> Outcome {
+    let showing = active.first { $0.screen == desktopScreen }?.tree
+    guard let tree = call.named ? call.tree : missionControlOpen ? showing : call.tree ?? showing, tree.enabled, !tree.windows.isEmpty
+    else { return .failed("nothing is tiled here") }
+    madeRoomFor = [:]
+    if call.name == "balance" { tree.balance() } else { tree.flatten() }
+    relayout()
+    return .done()
+  }
+
   func editLayout(_ call: Call) -> Outcome {
-    let tiled = ["move", "join-with", "resize", "layout", "fullscreen", "flatten-workspace-tree", "balance", "close-all-windows-but-current"]
+    let tiled = ["move", "join-with", "resize", "layout", "fullscreen", "close-all-windows-but-current"]
     guard let id = call.id, let tree = call.tree else {
       return .failed(tiled.contains(call.name) ? Manager.notInLayout : "\(call.name) can't be run from here")
     }
@@ -264,10 +275,6 @@ extension Manager {
     case "fullscreen":
       tree.zoomed = tree.zoomed == id ? nil : id
       activate(id)
-    case "flatten-workspace-tree":
-      tree.flatten()
-    case "balance":
-      tree.balance()
     case "close-all-windows-but-current":
       // Uses the close button, so apps still ask about unsaved work.
       for other in tree.windows where other != id {

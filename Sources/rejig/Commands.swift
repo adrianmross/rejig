@@ -117,6 +117,7 @@ extension Manager {
     case "layout" where call.words.contains("floating") || call.words.contains("tiling"): return setFloating(call)
     case "snap": return snapWindow(call)
     case "minimize": return minimizeWindow(call)
+    case "balance", "flatten-workspace-tree": return evenOut(call)
     case "move-to-display": return moveToDisplay(call)
     case "split": return splitWindow(call)
 
